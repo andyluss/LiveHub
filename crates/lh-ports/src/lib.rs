@@ -131,6 +131,8 @@ pub enum SearchError {
     Backend(String),
     #[error("search index is invalid: {0}")]
     InvalidIndex(String),
+    #[error("invalid query: {0}")]
+    InvalidQuery(String),
 }
 
 /// Derived full-text index. Implementations may be rebuilt from `ItemStore`

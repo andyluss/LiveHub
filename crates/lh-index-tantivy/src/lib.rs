@@ -18,7 +18,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tantivy::collector::{Collector, SegmentCollector};
-use tantivy::query::{BooleanQuery, BoostQuery, Occur, PhraseQuery, Query, TermQuery};
+use tantivy::query::{AllQuery, BooleanQuery, BoostQuery, Occur, PhraseQuery, Query, TermQuery};
 use tantivy::schema::{Field, IndexRecordOption, STORED, STRING, Schema, TEXT, Value};
 use tantivy::{
     DocAddress, DocId, Index, IndexReader, IndexWriter, Score, SegmentOrdinal, SegmentReader,
@@ -29,7 +29,13 @@ const WRITER_MEMORY_BYTES: usize = 50_000_000;
 const TITLE_BOOST: f32 = 2.0;
 const INDEX_VERSION: u32 = 2;
 
-type BuiltQuery = (Box<dyn Query>, Vec<String>);
+type BuiltQuery = (Box<dyn Query>, HighlightTerms);
+
+#[derive(Debug, Default)]
+struct HighlightTerms {
+    title: Vec<String>,
+    body: Vec<String>,
+}
 
 #[derive(Clone, Copy)]
 struct Fields {
@@ -110,80 +116,149 @@ impl TantivyIndex {
         query: &str,
         lifecycle: Option<Lifecycle>,
     ) -> Result<Option<BuiltQuery>, SearchError> {
-        let parsed = parse_query(query);
-        if parsed.terms.is_empty() && parsed.phrases.is_empty() {
+        let Some(ast) = parse_query(query)? else {
+            return Ok(None);
+        };
+        let Some(mut query) = self.build_node_query(&ast)? else {
+            return Ok(None);
+        };
+
+        if let Some(lifecycle) = lifecycle {
+            let lifecycle_query = TermQuery::new(
+                Term::from_field_text(self.fields.lifecycle, lifecycle.as_str()),
+                IndexRecordOption::Basic,
+            );
+            query = Box::new(BooleanQuery::new(vec![
+                (Occur::Must, query),
+                (Occur::Must, Box::new(lifecycle_query)),
+            ]));
+        }
+
+        let mut terms = HighlightTerms::default();
+        collect_highlight_terms(&ast, &mut terms);
+        dedupe_terms(&mut terms.title);
+        dedupe_terms(&mut terms.body);
+        Ok(Some((query, terms)))
+    }
+
+    fn build_node_query(&self, node: &QueryNode) -> Result<Option<Box<dyn Query>>, SearchError> {
+        match node {
+            QueryNode::Term {
+                field,
+                text,
+                phrase,
+            } => self.build_term_query(field.as_deref(), text, *phrase),
+            QueryNode::And(nodes) => self.build_boolean(nodes, Occur::Must),
+            QueryNode::Or(nodes) => self.build_boolean(nodes, Occur::Should),
+            QueryNode::Not(inner) => {
+                let Some(inner) = self.build_node_query(inner)? else {
+                    return Ok(None);
+                };
+                Ok(Some(Box::new(BooleanQuery::new(vec![
+                    (Occur::Must, Box::new(AllQuery) as Box<dyn Query>),
+                    (Occur::MustNot, inner),
+                ]))))
+            }
+        }
+    }
+
+    fn build_boolean(
+        &self,
+        nodes: &[QueryNode],
+        occur: Occur,
+    ) -> Result<Option<Box<dyn Query>>, SearchError> {
+        let mut clauses = Vec::new();
+        let mut has_positive = false;
+
+        for node in nodes {
+            if matches!(occur, Occur::Must)
+                && let QueryNode::Not(inner) = node
+            {
+                if let Some(query) = self.build_node_query(inner)? {
+                    clauses.push((Occur::MustNot, query));
+                }
+                continue;
+            }
+
+            if let Some(query) = self.build_node_query(node)? {
+                if !matches!(occur, Occur::MustNot) {
+                    has_positive = true;
+                }
+                clauses.push((occur, query));
+            }
+        }
+
+        if matches!(occur, Occur::Must) && !has_positive {
+            clauses.push((Occur::Must, Box::new(AllQuery) as Box<dyn Query>));
+        }
+
+        match clauses.len() {
+            0 => Ok(None),
+            1 => Ok(clauses.pop().map(|(_, query)| query)),
+            _ => Ok(Some(Box::new(BooleanQuery::new(clauses)))),
+        }
+    }
+
+    fn build_term_query(
+        &self,
+        field: Option<&str>,
+        text: &str,
+        phrase: bool,
+    ) -> Result<Option<Box<dyn Query>>, SearchError> {
+        let tokens = if phrase {
+            phrase_terms(text)
+        } else {
+            query_terms(text)
+        };
+        if tokens.is_empty() {
             return Ok(None);
         }
 
-        let mut highlight_terms = parsed.terms.clone();
-        for phrase in &parsed.phrases {
-            highlight_terms.extend(phrase_terms(phrase));
-        }
-        dedupe_terms(&mut highlight_terms);
-
-        let mut should = Vec::with_capacity(parsed.terms.len() * 2 + parsed.phrases.len() * 2);
-        for term in &parsed.terms {
-            let title_term = Term::from_field_text(self.fields.title_index, term);
-            should.push((
-                Occur::Should,
-                Box::new(BoostQuery::new(
-                    Box::new(TermQuery::new(title_term, IndexRecordOption::WithFreqs)),
+        let targets: Vec<(Field, Field, f32)> = match field {
+            Some("title") => vec![(
+                self.fields.title_index,
+                self.fields.title_phrase,
+                TITLE_BOOST,
+            )],
+            Some("body") => vec![(self.fields.body_index, self.fields.body_phrase, 1.0)],
+            None => vec![
+                (
+                    self.fields.title_index,
+                    self.fields.title_phrase,
                     TITLE_BOOST,
-                )) as Box<dyn Query>,
-            ));
-
-            let body_term = Term::from_field_text(self.fields.body_index, term);
-            should.push((
-                Occur::Should,
-                Box::new(TermQuery::new(body_term, IndexRecordOption::WithFreqs)) as Box<dyn Query>,
-            ));
-        }
-
-        for phrase in &parsed.phrases {
-            let tokens = phrase_terms(phrase);
-            if tokens.is_empty() {
-                continue;
+                ),
+                (self.fields.body_index, self.fields.body_phrase, 1.0),
+            ],
+            Some(other) => {
+                return Err(SearchError::InvalidQuery(format!("unknown field: {other}")));
             }
-            let title_terms: Vec<Term> = tokens
-                .iter()
-                .map(|token| Term::from_field_text(self.fields.title_phrase, token))
-                .collect();
-            should.push((
-                Occur::Should,
-                Box::new(BoostQuery::new(
-                    Box::new(PhraseQuery::new(title_terms)),
-                    TITLE_BOOST,
-                )) as Box<dyn Query>,
-            ));
-
-            let body_terms: Vec<Term> = tokens
-                .iter()
-                .map(|token| Term::from_field_text(self.fields.body_phrase, token))
-                .collect();
-            should.push((
-                Occur::Should,
-                Box::new(PhraseQuery::new(body_terms)) as Box<dyn Query>,
-            ));
-        }
-
-        let text_query: Box<dyn Query> = Box::new(BooleanQuery::new(should));
-        let query: Box<dyn Query> = match lifecycle {
-            Some(lifecycle) => {
-                let lifecycle_query = TermQuery::new(
-                    Term::from_field_text(self.fields.lifecycle, lifecycle.as_str()),
-                    IndexRecordOption::Basic,
-                );
-                Box::new(BooleanQuery::new(vec![
-                    (Occur::Must, text_query),
-                    (Occur::Must, Box::new(lifecycle_query)),
-                ]))
-            }
-            None => text_query,
         };
 
-        Ok(Some((query, highlight_terms)))
-    }
+        let mut clauses = Vec::new();
+        for (index_field, phrase_field, boost) in targets {
+            if phrase {
+                let terms: Vec<Term> = tokens
+                    .iter()
+                    .map(|token| Term::from_field_text(phrase_field, token))
+                    .collect();
+                let query: Box<dyn Query> = Box::new(PhraseQuery::new(terms));
+                clauses.push((Occur::Should, boost_query(query, boost)));
+            } else {
+                for token in &tokens {
+                    let term = Term::from_field_text(index_field, token);
+                    let query: Box<dyn Query> =
+                        Box::new(TermQuery::new(term, IndexRecordOption::WithFreqs));
+                    clauses.push((Occur::Should, boost_query(query, boost)));
+                }
+            }
+        }
 
+        match clauses.len() {
+            0 => Ok(None),
+            1 => Ok(clauses.pop().map(|(_, query)| query)),
+            _ => Ok(Some(Box::new(BooleanQuery::new(clauses)))),
+        }
+    }
     fn run_search(
         &self,
         query: &str,
@@ -243,7 +318,12 @@ impl TantivyIndex {
             hits.push(SearchHit {
                 id: id.to_owned(),
                 score,
-                highlights: build_highlights(&highlight_terms, title, body),
+                highlights: build_highlights(
+                    &highlight_terms.title,
+                    &highlight_terms.body,
+                    title,
+                    body,
+                ),
             });
         }
 
@@ -330,6 +410,47 @@ impl SearchIndex for TantivyIndex {
 
     fn generation(&self) -> u64 {
         self.generation.load(Ordering::SeqCst)
+    }
+}
+
+fn boost_query(query: Box<dyn Query>, boost: f32) -> Box<dyn Query> {
+    if (boost - 1.0).abs() < f32::EPSILON {
+        query
+    } else {
+        Box::new(BoostQuery::new(query, boost))
+    }
+}
+
+fn collect_highlight_terms(node: &QueryNode, terms: &mut HighlightTerms) {
+    match node {
+        QueryNode::Term {
+            field,
+            text,
+            phrase,
+        } => {
+            let tokens = if *phrase {
+                phrase_terms(text)
+            } else {
+                query_terms(text)
+            };
+            match field.as_deref() {
+                Some("title") => terms.title.extend(tokens),
+                Some("body") => terms.body.extend(tokens),
+                _ => {
+                    terms.title.extend(tokens.iter().cloned());
+                    terms.body.extend(tokens);
+                }
+            }
+        }
+        QueryNode::And(nodes) | QueryNode::Or(nodes) => {
+            for node in nodes {
+                collect_highlight_terms(node, terms);
+            }
+        }
+        QueryNode::Not(node) => {
+            // Negated terms are not highlights.
+            let _ = node;
+        }
     }
 }
 
@@ -428,12 +549,17 @@ fn is_after(score: Score, address: DocAddress, cursor: SearchCursor) -> bool {
     ) == CmpOrdering::Greater
 }
 
-fn build_highlights(terms: &[String], title: &str, body: &str) -> Vec<SearchHighlight> {
+fn build_highlights(
+    title_terms: &[String],
+    body_terms: &[String],
+    title: &str,
+    body: &str,
+) -> Vec<SearchHighlight> {
     let mut highlights = Vec::new();
-    if let Some(highlight) = highlight_field("title", title, terms, false) {
+    if let Some(highlight) = highlight_field("title", title, title_terms, false) {
         highlights.push(highlight);
     }
-    if let Some(highlight) = highlight_field("body", body, terms, true) {
+    if let Some(highlight) = highlight_field("body", body, body_terms, true) {
         highlights.push(highlight);
     }
     highlights
@@ -573,70 +699,303 @@ fn build_schema() -> Schema {
 /// Index text as lower-cased Latin words plus CJK unigrams and bigrams.
 /// Duplicates are preserved so Tantivy can compute term frequencies.
 fn index_text(input: &str) -> String {
-    tokenize(input, false, true).join(" ")
+    tokenize(input, false, true, true).join(" ")
 }
 
 /// Phrase fields use unigrams/Latin words only so positions are contiguous
 /// and PhraseQuery can match Chinese phrases.
 fn phrase_text(input: &str) -> String {
-    tokenize(input, false, false).join(" ")
+    tokenize(input, false, true, false).join(" ")
 }
 
 /// Query terms are de-duplicated to avoid artificially inflating scores.
 fn query_terms(input: &str) -> Vec<String> {
-    tokenize(input, true, true)
+    tokenize(input, true, false, true)
 }
 
 fn phrase_terms(input: &str) -> Vec<String> {
-    tokenize(input, true, false)
+    tokenize(input, true, true, false)
 }
 
-#[derive(Debug, Default)]
-struct ParsedQuery {
-    terms: Vec<String>,
-    phrases: Vec<String>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum QueryNode {
+    Term {
+        field: Option<String>,
+        text: String,
+        phrase: bool,
+    },
+    And(Vec<QueryNode>),
+    Or(Vec<QueryNode>),
+    Not(Box<QueryNode>),
 }
 
-fn parse_query(input: &str) -> ParsedQuery {
-    let mut parsed = ParsedQuery::default();
-    let mut buffer = String::new();
-    let mut quoted = false;
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Token {
+    Word(String),
+    Phrase(String),
+    Field(String),
+    And,
+    Or,
+    Not,
+    LParen,
+    RParen,
+}
 
-    for ch in input.chars() {
-        if ch == '"' {
-            if quoted {
-                if !buffer.trim().is_empty() {
-                    parsed.phrases.push(buffer.trim().to_owned());
-                }
-                buffer.clear();
-                quoted = false;
-            } else {
-                if !buffer.trim().is_empty() {
-                    parsed.terms.extend(query_terms(&buffer));
-                }
-                buffer.clear();
-                quoted = true;
+fn parse_query(input: &str) -> Result<Option<QueryNode>, SearchError> {
+    let tokens = lex(input)?;
+    if tokens.is_empty() {
+        return Ok(None);
+    }
+    let mut parser = Parser { tokens, pos: 0 };
+    let node = parser.parse_or()?;
+    if parser.pos != parser.tokens.len() {
+        return Err(SearchError::InvalidQuery(
+            "unexpected token at end of query".to_owned(),
+        ));
+    }
+    Ok(Some(node))
+}
+
+fn lex(input: &str) -> Result<Vec<Token>, SearchError> {
+    let chars: Vec<char> = input.chars().collect();
+    let mut tokens = Vec::new();
+    let mut index = 0;
+
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch.is_whitespace() {
+            index += 1;
+            continue;
+        }
+        match ch {
+            '(' => {
+                tokens.push(Token::LParen);
+                index += 1;
             }
-        } else if ch.is_whitespace() && !quoted {
-            if !buffer.trim().is_empty() {
-                parsed.terms.extend(query_terms(&buffer));
+            ')' => {
+                tokens.push(Token::RParen);
+                index += 1;
             }
-            buffer.clear();
-        } else {
-            buffer.push(ch);
+            '"' => {
+                index += 1;
+                let mut text = String::new();
+                let mut closed = false;
+                while index < chars.len() {
+                    match chars[index] {
+                        '\\' => {
+                            index += 1;
+                            if index < chars.len() {
+                                text.push(chars[index]);
+                                index += 1;
+                            }
+                        }
+                        '"' => {
+                            index += 1;
+                            closed = true;
+                            break;
+                        }
+                        value => {
+                            text.push(value);
+                            index += 1;
+                        }
+                    }
+                }
+                if !closed {
+                    return Err(SearchError::InvalidQuery(
+                        "unterminated quoted phrase".to_owned(),
+                    ));
+                }
+                tokens.push(Token::Phrase(text));
+            }
+            '-' => {
+                tokens.push(Token::Not);
+                index += 1;
+            }
+            _ => {
+                let mut word = String::new();
+                let mut escaped = false;
+                while index < chars.len()
+                    && !chars[index].is_whitespace()
+                    && !matches!(chars[index], '(' | ')' | '"')
+                {
+                    if chars[index] == '\\' {
+                        escaped = true;
+                        index += 1;
+                        if index < chars.len() {
+                            word.push(chars[index]);
+                            index += 1;
+                        }
+                    } else {
+                        word.push(chars[index]);
+                        index += 1;
+                    }
+                }
+                if word.is_empty() {
+                    index += 1;
+                    continue;
+                }
+                if !escaped {
+                    match word.as_str() {
+                        "AND" => {
+                            tokens.push(Token::And);
+                            continue;
+                        }
+                        "OR" => {
+                            tokens.push(Token::Or);
+                            continue;
+                        }
+                        "NOT" => {
+                            tokens.push(Token::Not);
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    if let Some((field, rest)) = split_field(&word) {
+                        tokens.push(Token::Field(field.to_owned()));
+                        if !rest.is_empty() {
+                            tokens.push(Token::Word(rest.to_owned()));
+                        }
+                        continue;
+                    }
+                }
+                tokens.push(Token::Word(word));
+            }
         }
     }
 
-    if !buffer.trim().is_empty() {
-        if quoted {
-            parsed.phrases.push(buffer.trim().to_owned());
-        } else {
-            parsed.terms.extend(query_terms(&buffer));
-        }
+    Ok(tokens)
+}
+
+fn split_field(word: &str) -> Option<(&str, &str)> {
+    let (field, rest) = word.split_once(':')?;
+    if field == "title" || field == "body" {
+        Some((field, rest))
+    } else {
+        None
+    }
+}
+
+struct Parser {
+    tokens: Vec<Token>,
+    pos: usize,
+}
+
+impl Parser {
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.pos)
     }
 
-    dedupe_terms(&mut parsed.terms);
-    parsed
+    fn next(&mut self) -> Option<Token> {
+        let token = self.tokens.get(self.pos).cloned();
+        if token.is_some() {
+            self.pos += 1;
+        }
+        token
+    }
+
+    fn parse_or(&mut self) -> Result<QueryNode, SearchError> {
+        let mut nodes = vec![self.parse_and()?];
+        loop {
+            match self.peek() {
+                Some(Token::Or) => {
+                    self.pos += 1;
+                    nodes.push(self.parse_and()?);
+                }
+                Some(Token::Word(_))
+                | Some(Token::Phrase(_))
+                | Some(Token::Field(_))
+                | Some(Token::LParen)
+                | Some(Token::Not) => {
+                    nodes.push(self.parse_and()?);
+                }
+                _ => break,
+            }
+        }
+        Ok(if nodes.len() == 1 {
+            nodes.pop().expect("one node")
+        } else {
+            QueryNode::Or(nodes)
+        })
+    }
+
+    fn parse_and(&mut self) -> Result<QueryNode, SearchError> {
+        let mut nodes = vec![self.parse_unary()?];
+        while matches!(self.peek(), Some(Token::And)) {
+            self.pos += 1;
+            nodes.push(self.parse_unary()?);
+        }
+        Ok(if nodes.len() == 1 {
+            nodes.pop().expect("one node")
+        } else {
+            QueryNode::And(nodes)
+        })
+    }
+
+    fn parse_unary(&mut self) -> Result<QueryNode, SearchError> {
+        if matches!(self.peek(), Some(Token::Not)) {
+            self.pos += 1;
+            return Ok(QueryNode::Not(Box::new(self.parse_unary()?)));
+        }
+        self.parse_primary()
+    }
+
+    fn parse_primary(&mut self) -> Result<QueryNode, SearchError> {
+        match self.next() {
+            Some(Token::LParen) => {
+                let node = self.parse_or()?;
+                match self.next() {
+                    Some(Token::RParen) => Ok(node),
+                    _ => Err(SearchError::InvalidQuery(
+                        "missing closing parenthesis".to_owned(),
+                    )),
+                }
+            }
+            Some(Token::Word(text)) => Ok(QueryNode::Term {
+                field: None,
+                text,
+                phrase: false,
+            }),
+            Some(Token::Phrase(text)) => Ok(QueryNode::Term {
+                field: None,
+                text,
+                phrase: true,
+            }),
+            Some(Token::Field(field)) => {
+                let node = self.parse_primary()?;
+                Ok(apply_field(node, &field))
+            }
+            _ => Err(SearchError::InvalidQuery(
+                "expected a term, phrase, or group".to_owned(),
+            )),
+        }
+    }
+}
+
+fn apply_field(node: QueryNode, field: &str) -> QueryNode {
+    match node {
+        QueryNode::Term {
+            text,
+            phrase,
+            field: _,
+        } => QueryNode::Term {
+            field: Some(field.to_owned()),
+            text,
+            phrase,
+        },
+        QueryNode::And(nodes) => QueryNode::And(
+            nodes
+                .into_iter()
+                .map(|node| apply_field(node, field))
+                .collect(),
+        ),
+        QueryNode::Or(nodes) => QueryNode::Or(
+            nodes
+                .into_iter()
+                .map(|node| apply_field(node, field))
+                .collect(),
+        ),
+        QueryNode::Not(node) => QueryNode::Not(Box::new(apply_field(*node, field))),
+    }
 }
 
 fn dedupe_terms(terms: &mut Vec<String>) {
@@ -644,7 +1003,7 @@ fn dedupe_terms(terms: &mut Vec<String>) {
     terms.retain(|term| seen.insert(term.clone()));
 }
 
-fn tokenize(input: &str, dedupe: bool, bigrams: bool) -> Vec<String> {
+fn tokenize(input: &str, dedupe: bool, unigrams: bool, bigrams: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cjk = Vec::new();
     let mut latin = String::new();
@@ -654,14 +1013,14 @@ fn tokenize(input: &str, dedupe: bool, bigrams: bool) -> Vec<String> {
             flush_latin(&mut latin, &mut out);
             cjk.push(ch);
         } else if ch.is_alphanumeric() || ch == '_' {
-            flush_cjk(&mut cjk, &mut out, bigrams);
+            flush_cjk(&mut cjk, &mut out, unigrams, bigrams);
             latin.extend(ch.to_lowercase());
         } else {
-            flush_cjk(&mut cjk, &mut out, bigrams);
+            flush_cjk(&mut cjk, &mut out, unigrams, bigrams);
             flush_latin(&mut latin, &mut out);
         }
     }
-    flush_cjk(&mut cjk, &mut out, bigrams);
+    flush_cjk(&mut cjk, &mut out, unigrams, bigrams);
     flush_latin(&mut latin, &mut out);
 
     if dedupe {
@@ -670,12 +1029,14 @@ fn tokenize(input: &str, dedupe: bool, bigrams: bool) -> Vec<String> {
     out
 }
 
-fn flush_cjk(cjk: &mut Vec<char>, out: &mut Vec<String>, bigrams: bool) {
+fn flush_cjk(cjk: &mut Vec<char>, out: &mut Vec<String>, unigrams: bool, bigrams: bool) {
     if cjk.is_empty() {
         return;
     }
     for (index, ch) in cjk.iter().enumerate() {
-        out.push(ch.to_string());
+        if unigrams || cjk.len() == 1 {
+            out.push(ch.to_string());
+        }
         if bigrams && let Some(next) = cjk.get(index + 1) {
             out.push(format!("{ch}{next}"));
         }
@@ -725,9 +1086,24 @@ mod tests {
         }
     }
 
+    fn titles(page: &SearchPage) -> Vec<&str> {
+        let mut titles: Vec<&str> = page
+            .hits
+            .iter()
+            .map(|hit| match hit.id.as_str() {
+                "a" => "中文 分页",
+                "b" => "英文 搜索",
+                "c" => "中文 检索",
+                other => other,
+            })
+            .collect();
+        titles.sort_unstable();
+        titles
+    }
+
     #[test]
     fn tokenizes_chinese_as_unigrams_and_bigrams() {
-        let tokens = tokenize("本地优先", false, true);
+        let tokens = tokenize("本地优先", false, true, true);
         assert!(tokens.contains(&"本".to_owned()));
         assert!(tokens.contains(&"本地".to_owned()));
         assert!(tokens.contains(&"地优".to_owned()));
@@ -736,9 +1112,49 @@ mod tests {
 
     #[test]
     fn tokenizes_mixed_latin_and_chinese() {
-        let tokens = tokenize("LiveHub 中文", true, true);
+        let tokens = tokenize("LiveHub 中文", true, false, true);
         assert!(tokens.contains(&"livehub".to_owned()));
         assert!(tokens.contains(&"中文".to_owned()));
+    }
+
+    #[test]
+    fn query_syntax_supports_boolean_and_fields() {
+        let dir = tempdir().expect("temp dir");
+        let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
+        index
+            .rebuild(&[
+                item("a", "中文 分页", "AND 语法", Lifecycle::Active),
+                item("b", "英文 搜索", "OR 语法", Lifecycle::Active),
+                item("c", "中文 检索", "NOT 语法", Lifecycle::Active),
+            ])
+            .expect("rebuild");
+
+        let and = index.search("中文 AND 分页", None, 0, 10).expect("and");
+        assert_eq!(titles(&and), vec!["中文 分页"]);
+
+        let or = index.search("中文 OR 英文", None, 0, 10).expect("or");
+        assert_eq!(or.hits.len(), 3);
+
+        let not = index.search("中文 AND NOT 分页", None, 0, 10).expect("not");
+        assert_eq!(titles(&not), vec!["中文 检索"]);
+
+        let field = index.search("title:英文", None, 0, 10).expect("field");
+        assert_eq!(titles(&field), vec!["英文 搜索"]);
+
+        let phrase = index
+            .search("title:\"中文 分页\"", None, 0, 10)
+            .expect("field phrase");
+        assert_eq!(titles(&phrase), vec!["中文 分页"]);
+
+        let grouped = index
+            .search("中文 AND (分页 OR 检索)", None, 0, 10)
+            .expect("grouped");
+        assert_eq!(grouped.hits.len(), 2);
+
+        assert!(matches!(
+            index.search("\"unterminated", None, 0, 10),
+            Err(SearchError::InvalidQuery(_))
+        ));
     }
 
     #[test]
