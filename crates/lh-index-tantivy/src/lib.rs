@@ -8,12 +8,12 @@
 #![forbid(unsafe_code)]
 
 use lh_domain::{Item, Lifecycle};
-use lh_ports::{SearchError, SearchHit, SearchIndex};
+use lh_ports::{SearchError, SearchHighlight, SearchHit, SearchIndex, SearchPage, TextRange};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
-use tantivy::collector::TopDocs;
+use tantivy::collector::{Count, TopDocs};
 use tantivy::query::{BooleanQuery, BoostQuery, Occur, Query, TermQuery};
 use tantivy::schema::{Field, IndexRecordOption, STORED, STRING, Schema, TEXT, Value};
 use tantivy::{Index, IndexReader, IndexWriter, TantivyDocument, Term};
@@ -118,16 +118,29 @@ impl SearchIndex for TantivyIndex {
         &self,
         query: &str,
         lifecycle: Option<Lifecycle>,
+        offset: usize,
         limit: usize,
-    ) -> Result<Vec<SearchHit>, SearchError> {
+    ) -> Result<SearchPage, SearchError> {
         if limit == 0 {
-            return Ok(Vec::new());
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                total: 0,
+                offset,
+                limit,
+                has_more: false,
+            });
         }
         self.reader.reload().map_err(tantivy_error)?;
         let searcher = self.reader.searcher();
         let terms = query_terms(query);
         if terms.is_empty() {
-            return Ok(Vec::new());
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                total: 0,
+                offset,
+                limit,
+                has_more: false,
+            });
         }
 
         let mut should = Vec::with_capacity(terms.len() * 2);
@@ -163,8 +176,16 @@ impl SearchIndex for TantivyIndex {
             None => text_query,
         };
 
-        let top_docs = searcher
-            .search(query.as_ref(), &TopDocs::with_limit(limit).order_by_score())
+        let (top_docs, total) = searcher
+            .search(
+                query.as_ref(),
+                &(
+                    TopDocs::with_limit(limit)
+                        .and_offset(offset)
+                        .order_by_score(),
+                    Count,
+                ),
+            )
             .map_err(tantivy_error)?;
 
         let mut hits = Vec::with_capacity(top_docs.len());
@@ -174,17 +195,141 @@ impl SearchIndex for TantivyIndex {
                 .get_first(self.fields.id)
                 .and_then(|value| value.as_str())
                 .ok_or_else(|| SearchError::InvalidIndex("search hit has no id".to_owned()))?;
+            let title = doc
+                .get_first(self.fields.title)
+                .and_then(|value| value.as_str())
+                .unwrap_or_default();
+            let body = doc
+                .get_first(self.fields.body)
+                .and_then(|value| value.as_str())
+                .unwrap_or_default();
             hits.push(SearchHit {
                 id: id.to_owned(),
                 score,
+                highlights: build_highlights(&terms, title, body),
             });
         }
-        Ok(hits)
+        let has_more = offset.saturating_add(hits.len()) < total;
+        Ok(SearchPage {
+            hits,
+            total,
+            offset,
+            limit,
+            has_more,
+        })
     }
 
     fn is_empty(&self) -> Result<bool, SearchError> {
         self.reader.reload().map_err(tantivy_error)?;
         Ok(self.reader.searcher().num_docs() == 0)
+    }
+}
+
+fn build_highlights(terms: &[String], title: &str, body: &str) -> Vec<SearchHighlight> {
+    let mut highlights = Vec::new();
+    if let Some(highlight) = highlight_field("title", title, terms, false) {
+        highlights.push(highlight);
+    }
+    if let Some(highlight) = highlight_field("body", body, terms, true) {
+        highlights.push(highlight);
+    }
+    highlights
+}
+
+fn highlight_field(
+    field: &str,
+    text: &str,
+    terms: &[String],
+    window: bool,
+) -> Option<SearchHighlight> {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.is_empty() || terms.is_empty() {
+        return None;
+    }
+
+    let folded: Vec<char> = chars.iter().map(|ch| fold_ascii(*ch)).collect();
+    let matches = find_matches(&folded, terms);
+    let (first_start, first_end) = *matches.first()?;
+    let (start, end) = if window {
+        (
+            first_start.saturating_sub(40),
+            first_end.saturating_add(80).min(chars.len()),
+        )
+    } else {
+        (0, chars.len())
+    };
+    if start >= end {
+        return None;
+    }
+
+    let prefix = start > 0;
+    let suffix = end < chars.len();
+    let mut snippet = String::new();
+    if prefix {
+        snippet.push('…');
+    }
+    let shift = usize::from(prefix);
+    snippet.extend(chars[start..end].iter().copied());
+    if suffix {
+        snippet.push('…');
+    }
+
+    let ranges: Vec<TextRange> = matches
+        .iter()
+        .filter(|(match_start, match_end)| *match_start >= start && *match_end <= end)
+        .map(|(match_start, match_end)| TextRange {
+            start: *match_start - start + shift,
+            end: *match_end - start + shift,
+        })
+        .collect();
+    if ranges.is_empty() {
+        return None;
+    }
+
+    Some(SearchHighlight {
+        field: field.to_owned(),
+        snippet,
+        ranges,
+    })
+}
+
+fn find_matches(haystack: &[char], terms: &[String]) -> Vec<(usize, usize)> {
+    let mut needles: Vec<Vec<char>> = terms
+        .iter()
+        .map(|term| term.chars().map(fold_ascii).collect())
+        .filter(|needle: &Vec<char>| !needle.is_empty())
+        .collect();
+    needles.sort_by_key(|needle| std::cmp::Reverse(needle.len()));
+
+    let mut raw = Vec::new();
+    for needle in needles {
+        if needle.len() > haystack.len() {
+            continue;
+        }
+        for start in 0..=haystack.len() - needle.len() {
+            if haystack[start..start + needle.len()] == needle[..] {
+                raw.push((start, start + needle.len()));
+            }
+        }
+    }
+
+    raw.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| right.1.cmp(&left.1)));
+    let mut selected = Vec::new();
+    let mut last_end = 0;
+    for (start, end) in raw {
+        if start >= last_end {
+            selected.push((start, end));
+            last_end = end;
+        }
+    }
+    selected
+}
+
+fn fold_ascii(ch: char) -> char {
+    if ch.is_ascii() {
+        ch.to_ascii_lowercase()
+    } else {
+        ch
     }
 }
 
@@ -328,6 +473,34 @@ mod tests {
     }
 
     #[test]
+    fn paginates_and_highlights_matches() {
+        let dir = tempdir().expect("temp dir");
+        let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
+        index
+            .rebuild(&[
+                item("a", "中文标题 A", "正文也包含中文", Lifecycle::Active),
+                item("b", "中文标题 B", "另一段中文正文", Lifecycle::Active),
+                item("c", "中文标题 C", "第三段中文正文", Lifecycle::Active),
+            ])
+            .expect("rebuild");
+
+        let first = index.search("中文", None, 0, 1).expect("page 1");
+        assert_eq!(first.total, 3);
+        assert_eq!(first.hits.len(), 1);
+        assert!(first.has_more);
+        assert!(
+            first.hits[0]
+                .highlights
+                .iter()
+                .any(|highlight| highlight.field == "title")
+        );
+
+        let second = index.search("中文", None, 1, 1).expect("page 2");
+        assert_eq!(second.hits.len(), 1);
+        assert_ne!(first.hits[0].id, second.hits[0].id);
+    }
+
+    #[test]
     fn indexes_searches_and_filters_lifecycle() {
         let dir = tempdir().expect("temp dir");
         let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
@@ -348,13 +521,18 @@ mod tests {
             ])
             .expect("rebuild");
 
-        let hits = index
-            .search("中文", Some(Lifecycle::Active), 10)
+        let page = index
+            .search("中文", Some(Lifecycle::Active), 0, 10)
             .expect("search chinese");
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, "a");
+        assert_eq!(page.hits.len(), 1);
+        assert_eq!(page.hits[0].id, "a");
+        assert!(!page.hits[0].highlights.is_empty());
+        assert!(page.hits[0].highlights.iter().any(|highlight| {
+            highlight.field == "body"
+                && highlight.ranges.iter().any(|range| range.end > range.start)
+        }));
 
-        let hits = index.search("LiveHub", None, 10).expect("search latin");
-        assert_eq!(hits.len(), 1);
+        let page = index.search("LiveHub", None, 0, 10).expect("search latin");
+        assert_eq!(page.hits.len(), 1);
     }
 }

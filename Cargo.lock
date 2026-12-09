@@ -690,6 +690,7 @@ version = "0.1.0"
 dependencies = [
  "lh-domain",
  "lh-ports",
+ "serde",
  "thiserror",
  "time",
  "ulid",

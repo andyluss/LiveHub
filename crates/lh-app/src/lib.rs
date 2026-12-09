@@ -9,9 +9,10 @@ use lh_domain::{
     CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
 };
 use lh_ports::{
-    AuditEvent, AuditVerification, ImportReport, ItemStore, SearchError, SearchIndex, Snapshot,
-    Stats, StoreError,
+    AuditEvent, AuditVerification, ImportReport, ItemStore, SearchError, SearchHighlight,
+    SearchIndex, Snapshot, Stats, StoreError,
 };
+use serde::Serialize;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -32,6 +33,22 @@ pub enum AppError {
     EmptyQuery,
     #[error("domain decision produced no events")]
     EmptyDecision,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchPageItem {
+    pub item: Item,
+    pub score: f32,
+    pub highlights: Vec<SearchHighlight>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchPageResult {
+    pub items: Vec<SearchPageItem>,
+    pub total: usize,
+    pub offset: usize,
+    pub limit: usize,
+    pub has_more: bool,
 }
 
 #[derive(Clone)]
@@ -142,22 +159,60 @@ impl<S: ItemStore> ItemService<S> {
         lifecycle: Option<Lifecycle>,
         limit: Option<usize>,
     ) -> Result<Vec<Item>, AppError> {
+        let page = self.search_page(query, lifecycle, 0, limit)?;
+        Ok(page.items.into_iter().map(|entry| entry.item).collect())
+    }
+
+    pub fn search_page(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        offset: usize,
+        limit: Option<usize>,
+    ) -> Result<SearchPageResult, AppError> {
         let query = query.trim();
         if query.is_empty() {
             return Err(AppError::EmptyQuery);
         }
         let limit = clamp_limit(limit);
+
         if let Some(search) = &self.search {
-            let hits = search.search(query, lifecycle, limit)?;
-            let mut items = Vec::with_capacity(hits.len());
-            for hit in hits {
+            let page = search.search(query, lifecycle, offset, limit)?;
+            let mut items = Vec::with_capacity(page.hits.len());
+            for hit in page.hits {
                 if let Some(item) = self.store.get_item(&hit.id)? {
-                    items.push(item);
+                    items.push(SearchPageItem {
+                        item,
+                        score: hit.score,
+                        highlights: hit.highlights,
+                    });
                 }
             }
-            return Ok(items);
+            return Ok(SearchPageResult {
+                items,
+                total: page.total,
+                offset: page.offset,
+                limit: page.limit,
+                has_more: page.has_more,
+            });
         }
-        Ok(self.store.search_items(query, lifecycle, limit)?)
+
+        let items = self.store.search_items(query, lifecycle, limit)?;
+        let total = items.len();
+        Ok(SearchPageResult {
+            items: items
+                .into_iter()
+                .map(|item| SearchPageItem {
+                    item,
+                    score: 0.0,
+                    highlights: Vec::new(),
+                })
+                .collect(),
+            total,
+            offset: 0,
+            limit,
+            has_more: false,
+        })
     }
 
     pub fn get(&self, id: &str) -> Result<Item, AppError> {

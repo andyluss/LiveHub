@@ -364,6 +364,20 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(items)
         }
+        "items.search_page" => {
+            let params: SearchPageParams = parse_params(params)?;
+            let lifecycle = parse_lifecycle(params.lifecycle)?;
+            let page = state
+                .service
+                .search_page(
+                    &params.query,
+                    lifecycle,
+                    params.offset.unwrap_or(0),
+                    params.limit,
+                )
+                .map_err(map_app_error)?;
+            to_value(page)
+        }
         "items.get" => {
             let params: GetParams = parse_params(params)?;
             let item = state.service.get(&params.id).map_err(map_app_error)?;
@@ -489,6 +503,14 @@ struct ListParams {
 struct SearchParams {
     query: String,
     lifecycle: Option<String>,
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SearchPageParams {
+    query: String,
+    lifecycle: Option<String>,
+    offset: Option<usize>,
     limit: Option<usize>,
 }
 

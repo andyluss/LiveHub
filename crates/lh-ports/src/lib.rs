@@ -85,10 +85,34 @@ pub struct AuditVerification {
     pub truncated: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextRange {
+    /// 以 Unicode 标量（char）为单位的起始位置，便于前端按字符渲染。
+    pub start: usize,
+    pub end: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchHighlight {
+    pub field: String,
+    pub snippet: String,
+    pub ranges: Vec<TextRange>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchHit {
     pub id: String,
     pub score: f32,
+    pub highlights: Vec<SearchHighlight>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SearchPage {
+    pub hits: Vec<SearchHit>,
+    pub total: usize,
+    pub offset: usize,
+    pub limit: usize,
+    pub has_more: bool,
 }
 
 #[derive(Debug, Error)]
@@ -109,8 +133,9 @@ pub trait SearchIndex: Send + Sync {
         &self,
         query: &str,
         lifecycle: Option<Lifecycle>,
+        offset: usize,
         limit: usize,
-    ) -> Result<Vec<SearchHit>, SearchError>;
+    ) -> Result<SearchPage, SearchError>;
     fn is_empty(&self) -> Result<bool, SearchError>;
 }
 
