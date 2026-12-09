@@ -468,6 +468,73 @@ textarea {
   font-size: 0.72rem;
 }
 
+.meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  border-radius: 999px;
+  padding: 0.16rem 0.5rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.chip.tag {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.chip.collection {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+}
+
+.chip.relation {
+  color: var(--text);
+}
+
+button.chip.removable {
+  cursor: pointer;
+}
+
+button.chip.removable:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.item-taxonomy {
+  margin-top: 0.55rem;
+}
+
+.relation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem;
+}
+
+.relation-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  gap: 0.35rem;
+}
+
+.relation-add select,
+.relation-add input {
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.75rem;
+}
+
 .item h3 mark,
 .item-body mark {
   background: color-mix(in srgb, var(--accent) 28%, transparent);

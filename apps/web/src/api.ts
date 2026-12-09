@@ -1,5 +1,10 @@
 export type Lifecycle = "active" | "archived" | "trashed";
 
+export type ItemRelation = {
+  predicate: string;
+  target_id: string;
+};
+
 export type Item = {
   id: string;
   title: string;
@@ -8,6 +13,9 @@ export type Item = {
   updated_at: string;
   version: number;
   lifecycle: Lifecycle;
+  tags: string[];
+  collections: string[];
+  relations: ItemRelation[];
 };
 
 export type AuditEvent = {
@@ -171,12 +179,18 @@ export function updateItem(
   id: string,
   title: string,
   body: string,
+  tags: string[],
+  collections: string[],
+  relations: ItemRelation[],
   expectedVersion: number,
 ): Promise<Item> {
   return rpc<Item>("items.update", {
     id,
     title,
     body,
+    tags,
+    collections,
+    relations,
     expected_version: expectedVersion,
   });
 }

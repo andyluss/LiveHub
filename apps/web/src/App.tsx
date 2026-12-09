@@ -25,6 +25,7 @@ import {
   type AuditEvent,
   type AuditVerification,
   type Item,
+  type ItemRelation,
   type Lifecycle,
   type SearchHighlight,
   type SearchPageItem,
@@ -67,6 +68,11 @@ export default function App() {
   const [activeQuery, setActiveQuery] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [tagsText, setTagsText] = useState("");
+  const [collectionsText, setCollectionsText] = useState("");
+  const [editingRelations, setEditingRelations] = useState<ItemRelation[]>([]);
+  const [relationTarget, setRelationTarget] = useState("");
+  const [relationPredicate, setRelationPredicate] = useState("related_to");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("active");
   const [editing, setEditing] = useState<Item | null>(null);
@@ -124,7 +130,15 @@ export default function App() {
     setError(null);
     try {
       if (editing) {
-        await updateItem(editing.id, title, body, editing.version);
+        await updateItem(
+          editing.id,
+          title,
+          body,
+          splitLabels(tagsText),
+          splitLabels(collectionsText),
+          editingRelations,
+          editing.version,
+        );
         setStatus("已更新条目");
       } else {
         await createItem(title, body);
@@ -132,6 +146,9 @@ export default function App() {
       }
       setTitle("");
       setBody("");
+      setTagsText("");
+      setCollectionsText("");
+      setEditingRelations([]);
       setEditing(null);
       setQuery("");
       await refresh();
@@ -269,6 +286,11 @@ export default function App() {
     setEditing(item);
     setTitle(item.title);
     setBody(item.body);
+    setTagsText(item.tags.join(", "));
+    setCollectionsText(item.collections.join(", "));
+    setEditingRelations(item.relations);
+    setRelationTarget("");
+    setRelationPredicate("related_to");
     setError(null);
   }
 
@@ -276,6 +298,43 @@ export default function App() {
     setEditing(null);
     setTitle("");
     setBody("");
+    setTagsText("");
+    setCollectionsText("");
+    setEditingRelations([]);
+  }
+
+  function addRelation() {
+    const predicate = relationPredicate.trim();
+    if (!editing || !relationTarget || !predicate) {
+      return;
+    }
+    if (
+      editingRelations.some(
+        (relation) =>
+          relation.target_id === relationTarget &&
+          relation.predicate === predicate,
+      )
+    ) {
+      return;
+    }
+    setEditingRelations((previous) => [
+      ...previous,
+      { predicate, target_id: relationTarget },
+    ]);
+    setRelationTarget("");
+  }
+
+  function removeRelation(index: number) {
+    setEditingRelations((previous) =>
+      previous.filter((_, current) => current !== index),
+    );
+  }
+
+  function itemLabel(id: string): string {
+    const found =
+      items.find((item) => item.id === id) ??
+      searchResults.find((entry) => entry.item.id === id)?.item;
+    return found?.title ?? `${id.slice(0, 10)}…`;
   }
 
   async function handleLifecycle(
@@ -331,7 +390,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.7</span>
+            <span>local-first information hub · P1.8</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -383,6 +442,76 @@ export default function App() {
               placeholder="纯文本。P1 仍保留为最小编辑体验。"
               rows={8}
             />
+            {editing ? (
+              <>
+                <label htmlFor="tags">标签（逗号分隔）</label>
+                <input
+                  id="tags"
+                  value={tagsText}
+                  onChange={(event) => setTagsText(event.target.value)}
+                  placeholder="rust, local-first"
+                />
+                <label htmlFor="collections">集合（逗号分隔）</label>
+                <input
+                  id="collections"
+                  value={collectionsText}
+                  onChange={(event) => setCollectionsText(event.target.value)}
+                  placeholder="reading, work"
+                />
+                <label>关系</label>
+                <div className="relation-editor">
+                  {editingRelations.length === 0 ? (
+                    <p className="hint">还没有出边关系。</p>
+                  ) : (
+                    <div className="meta-chips">
+                      {editingRelations.map((relation, index) => (
+                        <button
+                          type="button"
+                          className="chip removable"
+                          key={`${relation.predicate}-${relation.target_id}`}
+                          onClick={() => removeRelation(index)}
+                          title="移除关系"
+                        >
+                          {relation.predicate} → {itemLabel(relation.target_id)} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="relation-add">
+                    <select
+                      value={relationTarget}
+                      onChange={(event) => setRelationTarget(event.target.value)}
+                      aria-label="关系目标"
+                    >
+                      <option value="">选择目标…</option>
+                      {items
+                        .filter((candidate) => candidate.id !== editing.id)
+                        .map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.title}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      value={relationPredicate}
+                      onChange={(event) =>
+                        setRelationPredicate(event.target.value)
+                      }
+                      placeholder="predicate"
+                      aria-label="关系谓词"
+                    />
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={addRelation}
+                      disabled={!relationTarget || !relationPredicate.trim()}
+                    >
+                      添加
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : null}
             <button type="submit" className="primary" disabled={busy}>
               {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
             </button>
@@ -480,6 +609,30 @@ export default function App() {
                     </p>
                   ) : item.body ? (
                     <p className="item-body">{item.body}</p>
+                  ) : null}
+                  {item.tags.length > 0 ||
+                  item.collections.length > 0 ||
+                  item.relations.length > 0 ? (
+                    <div className="meta-chips item-taxonomy">
+                      {item.tags.map((tag) => (
+                        <span className="chip tag" key={`tag-${tag}`}>
+                          #{tag}
+                        </span>
+                      ))}
+                      {item.collections.map((collection) => (
+                        <span className="chip collection" key={`col-${collection}`}>
+                          {collection}
+                        </span>
+                      ))}
+                      {item.relations.map((relation) => (
+                        <span
+                          className="chip relation"
+                          key={`${relation.predicate}-${relation.target_id}`}
+                        >
+                          {relation.predicate} → {itemLabel(relation.target_id)}
+                        </span>
+                      ))}
+                    </div>
                   ) : null}
                   <div className="item-meta">
                     <span>{formatDate(item.updated_at)}</span>
@@ -616,11 +769,24 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.7 skeleton</span>
+        <span>LiveHub P1.8 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
   );
+}
+
+function splitLabels(value: string): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const part of value.split(/[,，]/)) {
+    const label = part.trim();
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      labels.push(label);
+    }
+  }
+  return labels;
 }
 
 function downloadJson(filename: string, value: unknown) {
