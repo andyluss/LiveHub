@@ -17,6 +17,7 @@
 | P1.9 | [P1.9：集合实体与反链表](11-P1.9-collections-backlinks.md) | 已完成 |
 | P1.10 | [P1.10：tag:/collection: 搜索](12-P1.10-tag-collection-search.md) | 已完成 |
 | P1.11 | [P1.11：Tauri 桌面壳](13-P1.11-tauri-shell.md) | 基础版完成 |
+| P1.12 | [P1.12：块编辑器基础版](14-P1.12-block-editor.md) | 基础版完成 |
 
 ## 约定
 
