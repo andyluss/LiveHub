@@ -427,6 +427,22 @@ fn dispatch<S: ItemStore>(
             let collections = state.service.list_collections().map_err(map_app_error)?;
             to_value(collections)
         }
+        "collections.rename" => {
+            let params: RenameCollectionParams = parse_params(params)?;
+            let collection = state
+                .service
+                .rename_collection(&params.id, &params.name)
+                .map_err(map_app_error)?;
+            to_value(collection)
+        }
+        "collections.delete" => {
+            let params: CollectionIdParams = parse_params(params)?;
+            state
+                .service
+                .delete_collection(&params.id)
+                .map_err(map_app_error)?;
+            to_value(serde_json::json!({ "deleted": true }))
+        }
         "relations.backlinks" => {
             let params: BacklinkParams = parse_params(params)?;
             let backlinks = state
@@ -598,6 +614,17 @@ struct CheckpointParams {
 #[derive(Debug, Deserialize)]
 struct CollectionParams {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RenameCollectionParams {
+    id: String,
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CollectionIdParams {
+    id: String,
 }
 
 #[derive(Debug, Deserialize)]

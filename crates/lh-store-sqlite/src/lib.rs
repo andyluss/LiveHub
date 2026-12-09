@@ -85,7 +85,8 @@ impl SqliteStore {
             );
 
             CREATE TABLE IF NOT EXISTS collections (
-                name       TEXT PRIMARY KEY,
+                id         TEXT PRIMARY KEY,
+                name       TEXT NOT NULL UNIQUE,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -108,6 +109,7 @@ impl SqliteStore {
         .map_err(db_error)?;
 
         ensure_item_columns(&conn)?;
+        ensure_collection_columns(&conn)?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_items_lifecycle ON items (lifecycle)",
             [],
@@ -613,20 +615,21 @@ impl ItemStore for SqliteStore {
     fn create_collection(&self, name: &str, now: &str) -> Result<Collection, StoreError> {
         let conn = self.connect()?;
         conn.execute(
-            "INSERT INTO collections (name, created_at, updated_at)
-             VALUES (?1, ?2, ?2)
+            "INSERT INTO collections (id, name, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?3)
              ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at",
-            params![name, now],
+            params![ulid::Ulid::new().to_string(), name, now],
         )
         .map_err(db_error)?;
         conn.query_row(
-            "SELECT name, created_at, updated_at FROM collections WHERE name = ?1",
+            "SELECT id, name, created_at, updated_at FROM collections WHERE name = ?1",
             params![name],
             |row| {
                 Ok(Collection {
-                    name: row.get(0)?,
-                    created_at: row.get(1)?,
-                    updated_at: row.get(2)?,
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
                 })
             },
         )
@@ -636,18 +639,75 @@ impl ItemStore for SqliteStore {
     fn list_collections(&self) -> Result<Vec<Collection>, StoreError> {
         let conn = self.connect()?;
         let mut stmt = conn
-            .prepare("SELECT name, created_at, updated_at FROM collections ORDER BY name")
+            .prepare("SELECT id, name, created_at, updated_at FROM collections ORDER BY name")
             .map_err(db_error)?;
         let rows = stmt
             .query_map([], |row| {
                 Ok(Collection {
-                    name: row.get(0)?,
-                    created_at: row.get(1)?,
-                    updated_at: row.get(2)?,
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
                 })
             })
             .map_err(db_error)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn collection_by_id(&self, id: &str) -> Result<Option<Collection>, StoreError> {
+        let conn = self.connect()?;
+        conn.query_row(
+            "SELECT id, name, created_at, updated_at FROM collections WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(Collection {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(db_error)
+    }
+
+    fn rename_collection(
+        &self,
+        id: &str,
+        name: &str,
+        now: &str,
+    ) -> Result<Option<Collection>, StoreError> {
+        let conn = self.connect()?;
+        let conflict: Option<String> = conn
+            .query_row(
+                "SELECT id FROM collections WHERE name = ?1 AND id <> ?2",
+                params![name, id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        if conflict.is_some() {
+            return Ok(None);
+        }
+        let changed = conn
+            .execute(
+                "UPDATE collections SET name = ?2, updated_at = ?3 WHERE id = ?1",
+                params![id, name, now],
+            )
+            .map_err(db_error)?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        self.collection_by_id(id)
+    }
+
+    fn delete_collection(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.connect()?;
+        let changed = conn
+            .execute("DELETE FROM collections WHERE id = ?1", params![id])
+            .map_err(db_error)?;
+        Ok(changed > 0)
     }
 
     fn ensure_collections(&self, names: &[String], now: &str) -> Result<(), StoreError> {
@@ -661,10 +721,10 @@ impl ItemStore for SqliteStore {
                 continue;
             }
             tx.execute(
-                "INSERT INTO collections (name, created_at, updated_at)
-                 VALUES (?1, ?2, ?2)
+                "INSERT INTO collections (id, name, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?3)
                  ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at",
-                params![name.trim(), now],
+                params![ulid::Ulid::new().to_string(), name.trim(), now],
             )
             .map_err(db_error)?;
         }
@@ -776,6 +836,45 @@ impl ItemStore for SqliteStore {
             events: snapshot.events.len(),
         })
     }
+}
+
+fn ensure_collection_columns(conn: &Connection) -> Result<(), StoreError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(collections)")
+        .map_err(db_error)?;
+    let columns: Vec<String> = stmt
+        .query_map([], |row| row.get(1))
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    drop(stmt);
+
+    if !columns.iter().any(|name| name == "id") {
+        conn.execute("ALTER TABLE collections ADD COLUMN id TEXT", [])
+            .map_err(db_error)?;
+    }
+    let mut stmt = conn
+        .prepare("SELECT name FROM collections WHERE id IS NULL OR id = ''")
+        .map_err(db_error)?;
+    let missing: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    drop(stmt);
+    for name in missing {
+        conn.execute(
+            "UPDATE collections SET id = ?1 WHERE name = ?2",
+            params![ulid::Ulid::new().to_string(), name],
+        )
+        .map_err(db_error)?;
+    }
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_collections_id ON collections(id)",
+        [],
+    )
+    .map_err(db_error)?;
+    Ok(())
 }
 
 fn ensure_item_columns(conn: &Connection) -> Result<(), StoreError> {
@@ -1075,7 +1174,26 @@ mod tests {
             .create_collection("reading", "2026-12-09T07:00:00Z")
             .expect("create collection");
         assert_eq!(collection.name, "reading");
+        assert!(!collection.id.is_empty());
         assert_eq!(store.list_collections().expect("list").len(), 1);
+        let renamed = store
+            .rename_collection(&collection.id, "reading-list", "2026-12-09T07:01:00Z")
+            .expect("rename")
+            .expect("exists");
+        assert_eq!(renamed.name, "reading-list");
+        assert_eq!(
+            store
+                .collection_by_id(&collection.id)
+                .expect("get")
+                .expect("exists")
+                .name,
+            "reading-list"
+        );
+        assert!(store.delete_collection(&collection.id).expect("delete"));
+        assert!(store.list_collections().expect("list").is_empty());
+        store
+            .create_collection("reading", "2026-12-09T07:02:00Z")
+            .expect("recreate collection");
 
         let (target, target_event) = make_item("Target", "01JTARGET0000000000000000");
         store.append_event(&target_event, &target).expect("target");
@@ -1226,6 +1344,33 @@ mod tests {
         let items = store.list_items(None, 10).expect("list");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].lifecycle, Lifecycle::Active);
+    }
+
+    #[test]
+    fn migrates_name_only_collections_to_ids() {
+        let dir = tempdir().expect("temp dir");
+        let path = dir.path().join("vault.sqlite");
+        let store = SqliteStore::open(&path).expect("open");
+        drop(store);
+        let conn = Connection::open(&path).expect("raw open");
+        conn.execute_batch(
+            "DROP TABLE collections;
+             CREATE TABLE collections (
+               name TEXT PRIMARY KEY,
+               created_at TEXT NOT NULL,
+               updated_at TEXT NOT NULL
+             );
+             INSERT INTO collections (name, created_at, updated_at)
+             VALUES ('legacy', '2026-12-09T07:00:00Z', '2026-12-09T07:00:00Z');",
+        )
+        .expect("legacy schema");
+        drop(conn);
+
+        let store = SqliteStore::open(&path).expect("reopen");
+        let collections = store.list_collections().expect("list");
+        assert_eq!(collections.len(), 1);
+        assert_eq!(collections[0].name, "legacy");
+        assert!(!collections[0].id.is_empty());
     }
 
     #[test]

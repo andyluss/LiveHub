@@ -51,6 +51,7 @@ pub struct Stats {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Collection {
+    pub id: String,
     pub name: String,
     pub created_at: String,
     pub updated_at: String,
@@ -234,6 +235,14 @@ pub trait ItemStore: Send + Sync {
     fn event_hash_at(&self, seq: i64) -> Result<Option<String>, StoreError>;
     fn create_collection(&self, name: &str, now: &str) -> Result<Collection, StoreError>;
     fn list_collections(&self) -> Result<Vec<Collection>, StoreError>;
+    fn collection_by_id(&self, id: &str) -> Result<Option<Collection>, StoreError>;
+    fn rename_collection(
+        &self,
+        id: &str,
+        name: &str,
+        now: &str,
+    ) -> Result<Option<Collection>, StoreError>;
+    fn delete_collection(&self, id: &str) -> Result<bool, StoreError>;
     fn ensure_collections(&self, names: &[String], now: &str) -> Result<(), StoreError>;
     fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, StoreError>;
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;

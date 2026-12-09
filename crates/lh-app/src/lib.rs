@@ -198,6 +198,82 @@ impl<S: ItemStore> ItemService<S> {
         Ok(self.store.list_collections()?)
     }
 
+    pub fn rename_collection(&self, id: &str, name: &str) -> Result<Collection, AppError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 64 {
+            return Err(AppError::InvalidCollection);
+        }
+        let collection = self
+            .store
+            .collection_by_id(id)?
+            .ok_or_else(|| AppError::NotFound(id.to_owned()))?;
+        if collection.name == name {
+            return Ok(collection);
+        }
+        if self
+            .store
+            .list_collections()?
+            .iter()
+            .any(|existing| existing.name == name && existing.id != id)
+        {
+            return Err(AppError::InvalidCollection);
+        }
+
+        self.replace_collection_name(&collection.name, name)?;
+        self.store
+            .rename_collection(id, name, &now_rfc3339())?
+            .ok_or(AppError::InvalidCollection)
+    }
+
+    pub fn delete_collection(&self, id: &str) -> Result<(), AppError> {
+        let collection = self
+            .store
+            .collection_by_id(id)?
+            .ok_or_else(|| AppError::NotFound(id.to_owned()))?;
+        self.replace_collection_name(&collection.name, "")?;
+        if !self.store.delete_collection(id)? {
+            return Err(AppError::NotFound(id.to_owned()));
+        }
+        Ok(())
+    }
+
+    fn replace_collection_name(&self, old: &str, new: &str) -> Result<(), AppError> {
+        let items = self.store.list_items(None, 1_000_000)?;
+        for item in items {
+            if !item.collections.iter().any(|name| name == old) {
+                continue;
+            }
+            let collections: Vec<String> = item
+                .collections
+                .iter()
+                .map(|name| {
+                    if name == old {
+                        new.to_owned()
+                    } else {
+                        name.clone()
+                    }
+                })
+                .filter(|name| !name.is_empty())
+                .collect();
+            let current = self.get(&item.id)?;
+            let decision = decide(
+                Some(&current),
+                ItemCommand::Update {
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                    body: item.body.clone(),
+                    tags: None,
+                    collections: Some(collections),
+                    relations: None,
+                    expected_version: item.version,
+                },
+                &context_for(&item.id),
+            )?;
+            self.persist(Some(&current), decision)?;
+        }
+        Ok(())
+    }
+
     pub fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, AppError> {
         Ok(self.store.backlinks(item_id)?)
     }
