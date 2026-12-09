@@ -69,6 +69,17 @@ export type AuditVerification = {
   truncated: boolean;
 };
 
+export type AuditCheckpoint = {
+  schema_version: number;
+  checkpoint_id: string;
+  created_at: string;
+  head_seq: number;
+  head_hash: string;
+  event_count: number;
+  note: string | null;
+  checkpoint_hash: string;
+};
+
 type RpcPayload<T> = {
   result?: T;
   error?: {
@@ -192,6 +203,10 @@ export function getStats(): Promise<Stats> {
 
 export function verifyAudit(): Promise<AuditVerification> {
   return rpc<AuditVerification>("audit.verify", {});
+}
+
+export function createCheckpoint(note?: string): Promise<AuditCheckpoint> {
+  return rpc<AuditCheckpoint>("audit.checkpoint", { note });
 }
 
 export async function importSnapshot(file: File): Promise<{

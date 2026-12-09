@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   archiveItem,
+  createCheckpoint,
   createItem,
   ensureSession,
   formatDate,
@@ -58,6 +59,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [auditReport, setAuditReport] = useState<AuditVerification | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
+  const [checkpointBusy, setCheckpointBusy] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
@@ -210,6 +212,25 @@ export default function App() {
     }
   }
 
+  async function handleCreateCheckpoint() {
+    setCheckpointBusy(true);
+    setError(null);
+    try {
+      const checkpoint = await createCheckpoint("created from web UI");
+      downloadJson(
+        `livehub-checkpoint-${checkpoint.head_seq}.json`,
+        checkpoint,
+      );
+      setStatus(
+        `已创建审计锚点 #${checkpoint.head_seq} · ${shortHash(checkpoint.checkpoint_hash)}`,
+      );
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setCheckpointBusy(false);
+    }
+  }
+
   async function handleImport(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -310,7 +331,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.6</span>
+            <span>local-first information hub · P1.7</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -538,6 +559,15 @@ export default function App() {
               >
                 {auditBusy ? "校验中…" : "校验链"}
               </button>
+              <button
+                type="button"
+                className="small"
+                onClick={() => void handleCreateCheckpoint()}
+                disabled={busy || checkpointBusy}
+                title="创建并下载审计锚点"
+              >
+                {checkpointBusy ? "锚定中…" : "锚定"}
+              </button>
             </div>
           </div>
           {auditReport ? (
@@ -586,11 +616,25 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.6 skeleton</span>
+        <span>LiveHub P1.7 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
   );
+}
+
+function downloadJson(filename: string, value: unknown) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 function highlightFor(

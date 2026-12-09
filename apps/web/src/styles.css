@@ -545,6 +545,8 @@ button.small.danger {
 .activity-tools {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 0.45rem;
 }
 
