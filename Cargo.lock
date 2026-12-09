@@ -676,6 +676,7 @@ name = "lh-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "lh-app",
  "lh-blocks",
  "lh-domain",

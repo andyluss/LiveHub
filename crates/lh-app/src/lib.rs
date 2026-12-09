@@ -11,8 +11,8 @@ use lh_domain::{
     evolve,
 };
 use lh_ports::{
-    AuditCheckpoint, AuditEvent, AuditVerification, Backlink, CheckpointVerification, Collection,
-    ImportReport, ItemStore, SearchCursor, SearchError, SearchHighlight, SearchIndex,
+    Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, CheckpointVerification,
+    Collection, ImportReport, ItemStore, SearchCursor, SearchError, SearchHighlight, SearchIndex,
     SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
@@ -36,6 +36,8 @@ pub enum AppError {
     EmptyQuery,
     #[error("invalid collection name")]
     InvalidCollection,
+    #[error("invalid asset")]
+    InvalidAsset,
     #[error("domain decision produced no events")]
     EmptyDecision,
     #[error("invalid search cursor")]
@@ -297,6 +299,32 @@ impl<S: ItemStore> ItemService<S> {
 
     pub fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, AppError> {
         Ok(self.store.backlinks(item_id)?)
+    }
+
+    pub fn upload_asset(&self, name: &str, mime: &str, bytes: &[u8]) -> Result<Asset, AppError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 255 || bytes.is_empty() {
+            return Err(AppError::InvalidAsset);
+        }
+        if bytes.len() > 10 * 1024 * 1024 {
+            return Err(AppError::InvalidAsset);
+        }
+        let mime = if mime.trim().is_empty() {
+            "application/octet-stream"
+        } else {
+            mime.trim()
+        };
+        Ok(self.store.put_asset(name, mime, bytes, &now_rfc3339())?)
+    }
+
+    pub fn get_asset(&self, id: &str) -> Result<(Asset, Vec<u8>), AppError> {
+        self.store
+            .get_asset(id)?
+            .ok_or_else(|| AppError::NotFound(id.to_owned()))
+    }
+
+    pub fn list_assets(&self, limit: Option<usize>) -> Result<Vec<Asset>, AppError> {
+        Ok(self.store.list_assets(clamp_limit(limit))?)
     }
 
     pub fn list(

@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 axum.workspace = true
+base64 = "0.23"
 lh-app = { path = "../lh-app" }
 lh-blocks = { path = "../lh-blocks" }
 lh-domain = { path = "../lh-domain" }

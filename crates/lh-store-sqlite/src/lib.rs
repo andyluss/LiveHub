@@ -7,7 +7,7 @@
 
 use lh_domain::{Item, ItemEvent, Lifecycle};
 use lh_ports::{
-    AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
+    Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
     Collection, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError,
     StoredEvent,
 };
@@ -103,6 +103,14 @@ impl SqliteStore {
             CREATE INDEX IF NOT EXISTS idx_item_relations_target
                 ON item_relations (to_id);
 
+            CREATE TABLE IF NOT EXISTS assets (
+                id         TEXT PRIMARY KEY,
+                name       TEXT NOT NULL,
+                mime       TEXT NOT NULL,
+                size       INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_items_created
                 ON items (created_at DESC, id DESC);
             "#,
@@ -193,6 +201,13 @@ impl SqliteStore {
             .map_err(db_error)?;
         }
         tx.commit().map_err(db_error)
+    }
+
+    fn assets_dir(&self) -> PathBuf {
+        self.path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("assets")
     }
 
     fn connect(&self) -> Result<Connection, StoreError> {
@@ -563,6 +578,93 @@ impl ItemStore for SqliteStore {
         )
         .optional()
         .map_err(db_error)
+    }
+
+    fn put_asset(
+        &self,
+        name: &str,
+        mime: &str,
+        bytes: &[u8],
+        now: &str,
+    ) -> Result<Asset, StoreError> {
+        let id = blake3::hash(bytes).to_hex().to_string();
+        let dir = self.assets_dir();
+        std::fs::create_dir_all(&dir).map_err(|error| StoreError::Backend(error.to_string()))?;
+        let path = dir.join(&id);
+        if !path.exists() {
+            let tmp = dir.join(format!("{id}.tmp"));
+            std::fs::write(&tmp, bytes).map_err(|e| StoreError::Backend(e.to_string()))?;
+            std::fs::rename(&tmp, &path).map_err(|e| StoreError::Backend(e.to_string()))?;
+        }
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT OR IGNORE INTO assets (id, name, mime, size, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, name, mime, bytes.len() as i64, now],
+        )
+        .map_err(db_error)?;
+        conn.query_row(
+            "SELECT id, name, mime, size, created_at FROM assets WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(Asset {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    mime: row.get(2)?,
+                    size: row.get::<_, i64>(3)? as usize,
+                    created_at: row.get(4)?,
+                })
+            },
+        )
+        .map_err(db_error)
+    }
+
+    fn get_asset(&self, id: &str) -> Result<Option<(Asset, Vec<u8>)>, StoreError> {
+        let conn = self.connect()?;
+        let asset = conn
+            .query_row(
+                "SELECT id, name, mime, size, created_at FROM assets WHERE id = ?1",
+                params![id],
+                |row| {
+                    Ok(Asset {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        mime: row.get(2)?,
+                        size: row.get::<_, i64>(3)? as usize,
+                        created_at: row.get(4)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db_error)?;
+        let Some(asset) = asset else {
+            return Ok(None);
+        };
+        let bytes = std::fs::read(self.assets_dir().join(id))
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        Ok(Some((asset, bytes)))
+    }
+
+    fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, mime, size, created_at FROM assets
+                 ORDER BY created_at DESC, id LIMIT ?1",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![limit_to_i64(limit)], |row| {
+                Ok(Asset {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    mime: row.get(2)?,
+                    size: row.get::<_, i64>(3)? as usize,
+                    created_at: row.get(4)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError> {
@@ -1234,6 +1336,34 @@ mod tests {
         assert_eq!(backlinks[0].source_id, updated.id);
         assert_eq!(backlinks[0].predicate, "references");
         assert_eq!(store.list_collections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn stores_and_deduplicates_assets() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let first = store
+            .put_asset(
+                "a.txt",
+                "text/plain",
+                b"hello asset",
+                "2026-12-09T07:00:00Z",
+            )
+            .expect("first");
+        let second = store
+            .put_asset(
+                "b.txt",
+                "text/plain",
+                b"hello asset",
+                "2026-12-09T07:01:00Z",
+            )
+            .expect("second");
+        assert_eq!(first.id, second.id);
+        let (asset, bytes) = store.get_asset(&first.id).expect("get").expect("exists");
+        assert_eq!(asset.name, "a.txt");
+        assert_eq!(bytes, b"hello asset");
+        assert_eq!(store.list_assets(10).expect("list").len(), 1);
+        assert!(store.get_asset("missing").expect("missing").is_none());
     }
 
     #[test]

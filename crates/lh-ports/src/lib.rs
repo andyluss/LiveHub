@@ -58,6 +58,15 @@ pub struct Collection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asset {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: usize,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Backlink {
     pub source_id: String,
     pub source_title: String,
@@ -245,6 +254,15 @@ pub trait ItemStore: Send + Sync {
     fn delete_collection(&self, id: &str) -> Result<bool, StoreError>;
     fn ensure_collections(&self, names: &[String], now: &str) -> Result<(), StoreError>;
     fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, StoreError>;
+    fn put_asset(
+        &self,
+        name: &str,
+        mime: &str,
+        bytes: &[u8],
+        now: &str,
+    ) -> Result<Asset, StoreError>;
+    fn get_asset(&self, id: &str) -> Result<Option<(Asset, Vec<u8>)>, StoreError>;
+    fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError>;
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;
     fn list_checkpoints(&self, limit: usize) -> Result<Vec<AuditCheckpoint>, StoreError>;
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError>;

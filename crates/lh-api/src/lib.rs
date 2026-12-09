@@ -9,18 +9,20 @@
 
 #![forbid(unsafe_code)]
 
-use axum::extract::{Request, State};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use base64::Engine;
 use lh_app::{AppError, ItemService, MetadataUpdate};
 use lh_blocks::BlockDocument;
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
 use lh_ports::{
-    AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats,
-    StoreError,
+    Asset, AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot,
+    Stats, StoreError,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -86,6 +88,13 @@ where
         .route("/api/import", post(import_snapshot::<S>))
         .route("/api/stats", get(stats::<S>))
         .route("/api/audit/verify", get(verify_audit::<S>))
+        .route(
+            "/api/assets",
+            get(list_assets::<S>)
+                .post(upload_asset::<S>)
+                .layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
+        )
+        .route("/api/assets/{id}", get(get_asset::<S>))
         .route("/api/audit/checkpoint", post(create_checkpoint::<S>))
         .route("/api/audit/checkpoints", get(list_checkpoints::<S>))
         .route("/api/audit/checkpoint/verify", post(verify_checkpoint::<S>))
@@ -453,6 +462,30 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(backlinks)
         }
+        "assets.upload" => {
+            let params: AssetUploadParams = parse_params(params)?;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(params.data)
+                .map_err(|_| RpcError::invalid_params("invalid base64 asset data"))?;
+            let asset = state
+                .service
+                .upload_asset(&params.name, &params.mime, &bytes)
+                .map_err(map_app_error)?;
+            to_value(asset_json(&asset))
+        }
+        "assets.list" => {
+            let params: LimitParams = parse_params(params)?;
+            let assets = state
+                .service
+                .list_assets(params.limit)
+                .map_err(map_app_error)?;
+            to_value(
+                assets
+                    .into_iter()
+                    .map(|asset| asset_json(&asset))
+                    .collect::<Vec<_>>(),
+            )
+        }
         "audit.checkpoint" => {
             let params: CheckpointParams = parse_params(params)?;
             let checkpoint = state
@@ -543,6 +576,7 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::NotFound(id) => RpcError::new(-32004, format!("item not found: {id}"), None),
         AppError::EmptyQuery => RpcError::invalid_params("query must not be empty"),
         AppError::InvalidCollection => RpcError::invalid_params("invalid collection name"),
+        AppError::InvalidAsset => RpcError::invalid_params("invalid asset"),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
         AppError::InvalidCursor => RpcError::invalid_params("invalid search cursor"),
         AppError::StaleCursor => RpcError::new(
@@ -621,6 +655,14 @@ struct CollectionParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct AssetUploadParams {
+    name: String,
+    #[serde(default)]
+    mime: String,
+    data: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct RenameCollectionParams {
     id: String,
     name: String,
@@ -693,6 +735,67 @@ where
     }
 }
 
+fn asset_json(asset: &Asset) -> Value {
+    json!({
+        "id": asset.id,
+        "name": asset.name,
+        "mime": asset.mime,
+        "size": asset.size,
+        "created_at": asset.created_at,
+        "url": format!("/api/assets/{}", asset.id),
+    })
+}
+
+async fn upload_asset<S>(
+    State(state): State<ApiState<S>>,
+    Json(params): Json<AssetUploadParams>,
+) -> Response
+where
+    S: ItemStore + 'static,
+{
+    let bytes = match base64::engine::general_purpose::STANDARD.decode(params.data) {
+        Ok(bytes) => bytes,
+        Err(_) => return api_error(AppError::InvalidAsset),
+    };
+    match state
+        .service
+        .upload_asset(&params.name, &params.mime, &bytes)
+    {
+        Ok(asset) => Json(asset_json(&asset)).into_response(),
+        Err(err) => api_error(err),
+    }
+}
+
+async fn list_assets<S>(State(state): State<ApiState<S>>) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.list_assets(Some(100)) {
+        Ok(assets) => Json(
+            assets
+                .into_iter()
+                .map(|asset| asset_json(&asset))
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(err) => api_error(err),
+    }
+}
+
+async fn get_asset<S>(State(state): State<ApiState<S>>, Path(id): Path<String>) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.get_asset(&id) {
+        Ok((asset, bytes)) => {
+            let mime = HeaderValue::from_str(&asset.mime)
+                .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+            ([(header::CONTENT_TYPE, mime)], Bytes::from(bytes)).into_response()
+        }
+        Err(err) => api_error(err),
+    }
+}
+
 async fn create_checkpoint<S>(
     State(state): State<ApiState<S>>,
     Json(params): Json<CheckpointParams>,
@@ -739,6 +842,7 @@ fn api_error(error: AppError) -> Response {
         | AppError::EmptyQuery
         | AppError::EmptyDecision
         | AppError::InvalidCollection
+        | AppError::InvalidAsset
         | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
         AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
