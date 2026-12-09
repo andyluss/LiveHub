@@ -34,6 +34,7 @@
 - 结构化 block schema：新增 lh-blocks crate，稳定 ULID、嵌套 bullet、inline marks、校验与 Markdown 渲染。
 - Tauri sidecar/托盘：自动拉起 livehubd、托盘显示/退出、关闭隐藏、退出清理。
 - 富内容块/协同 spike：table/image/attachment/callout 与顺序 BlockOp 操作日志。
+- block 持久化：Item.blocks、blocks_json、快照 v4、API/编辑器提交结构化块。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
