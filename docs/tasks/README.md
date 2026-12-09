@@ -9,6 +9,7 @@
 | P1.1 | [P1.1：审计链校验](03-P1.1-audit-verify.md) | 已完成 |
 | P1.2 | [P1.2：Tantivy 中文检索](04-P1.2-tantivy-search.md) | 已完成 |
 | P1.3 | [P1.3：搜索高亮与分页](05-P1.3-search-highlight-pagination.md) | 已完成 |
+| P1.4 | [P1.4：短语查询与游标分页](06-P1.4-cursor-phrase.md) | 已完成 |
 
 ## 约定
 
