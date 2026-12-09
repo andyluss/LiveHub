@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import BlockEditor from "./BlockEditor";
+import { toBlockDocument } from "./blocks";
 import {
   archiveItem,
   createCheckpoint,
@@ -35,6 +36,7 @@ import {
   type Item,
   type ItemRelation,
   type Lifecycle,
+  type StructuredBlock,
   type SearchHighlight,
   type SearchPageItem,
   type Stats,
@@ -83,6 +85,7 @@ export default function App() {
   const [tagsText, setTagsText] = useState("");
   const [collectionsText, setCollectionsText] = useState("");
   const [editingRelations, setEditingRelations] = useState<ItemRelation[]>([]);
+  const [editingBlocks, setEditingBlocks] = useState<StructuredBlock[]>([]);
   const [relationTarget, setRelationTarget] = useState("");
   const [relationPredicate, setRelationPredicate] = useState("related_to");
   const [query, setQuery] = useState("");
@@ -144,6 +147,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
+      const blocks = toBlockDocument(body, editingBlocks);
       if (editing) {
         await updateItem(
           editing.id,
@@ -152,11 +156,12 @@ export default function App() {
           splitLabels(tagsText),
           splitLabels(collectionsText),
           editingRelations,
+          blocks,
           editing.version,
         );
         setStatus("已更新条目");
       } else {
-        await createItem(title, body);
+        await createItem(title, body, blocks);
         setStatus("已创建条目");
       }
       setTitle("");
@@ -164,6 +169,7 @@ export default function App() {
       setTagsText("");
       setCollectionsText("");
       setEditingRelations([]);
+      setEditingBlocks([]);
       setEditing(null);
       setQuery("");
       await refresh();
@@ -376,6 +382,7 @@ export default function App() {
     setTagsText(item.tags.join(", "));
     setCollectionsText(item.collections.join(", "));
     setEditingRelations(item.relations);
+    setEditingBlocks(item.blocks?.blocks ?? []);
     setRelationTarget("");
     setRelationPredicate("related_to");
     setError(null);
@@ -388,6 +395,7 @@ export default function App() {
     setTagsText("");
     setCollectionsText("");
     setEditingRelations([]);
+    setEditingBlocks([]);
   }
 
   function addRelation() {
@@ -477,7 +485,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.13</span>
+            <span>local-first information hub · P1.17</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -934,7 +942,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.13 skeleton</span>
+        <span>LiveHub P1.17 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

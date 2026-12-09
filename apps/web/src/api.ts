@@ -5,6 +5,37 @@ export type ItemRelation = {
   target_id: string;
 };
 
+export type InlineMark = {
+  start: number;
+  end: number;
+  kind: "bold" | "italic" | "code" | "link";
+  href?: string;
+};
+
+export type StructuredBlock = {
+  id: string;
+  kind:
+    | "paragraph"
+    | "heading1"
+    | "heading2"
+    | "quote"
+    | "bullet"
+    | "code"
+    | "table"
+    | "image"
+    | "attachment"
+    | "callout";
+  text: string;
+  marks: InlineMark[];
+  data: { type: "none" } | Record<string, unknown>;
+  children: StructuredBlock[];
+};
+
+export type BlockDocument = {
+  schema_version: number;
+  blocks: StructuredBlock[];
+};
+
 export type Item = {
   id: string;
   title: string;
@@ -16,6 +47,7 @@ export type Item = {
   tags: string[];
   collections: string[];
   relations: ItemRelation[];
+  blocks: BlockDocument;
 };
 
 export type AuditEvent = {
@@ -185,8 +217,12 @@ export function searchPage(
   });
 }
 
-export function createItem(title: string, body: string): Promise<Item> {
-  return rpc<Item>("items.create", { title, body });
+export function createItem(
+  title: string,
+  body: string,
+  blocks?: BlockDocument,
+): Promise<Item> {
+  return rpc<Item>("items.create", { title, body, blocks });
 }
 
 export function updateItem(
@@ -196,6 +232,7 @@ export function updateItem(
   tags: string[],
   collections: string[],
   relations: ItemRelation[],
+  blocks: BlockDocument,
   expectedVersion: number,
 ): Promise<Item> {
   return rpc<Item>("items.update", {
@@ -205,6 +242,7 @@ export function updateItem(
     tags,
     collections,
     relations,
+    blocks,
     expected_version: expectedVersion,
   });
 }

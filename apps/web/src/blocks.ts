@@ -1,3 +1,5 @@
+import type { BlockDocument, StructuredBlock } from "./api";
+
 export type BlockKind =
   | "paragraph"
   | "heading1"
@@ -95,4 +97,35 @@ export function serializeBlocks(blocks: Block[]): string {
     }
   }
   return lines.join("\n\n").trimEnd();
+}
+
+/**
+ * 把 Markdown 编辑结果转成服务端结构化文档。
+ * 同一位置、同类型、同文本的旧块会复用 id；其余块生成新 id。
+ * P1.17 仍不重建 marks/嵌套，复杂块保存时会被扁平化。
+ */
+export function toBlockDocument(
+  markdown: string,
+  existing: StructuredBlock[] = [],
+): BlockDocument {
+  const flat = parseBlocks(markdown);
+  return {
+    schema_version: 1,
+    blocks: flat.map((block, index) => {
+      const previous = existing[index];
+      const reusable =
+        previous &&
+        previous.kind === block.kind &&
+        previous.text === block.text &&
+        previous.children.length === 0;
+      return {
+        id: reusable ? previous.id : crypto.randomUUID(),
+        kind: block.kind,
+        text: block.text,
+        marks: reusable ? previous.marks : [],
+        data: { type: "none" },
+        children: [],
+      };
+    }),
+  };
 }
