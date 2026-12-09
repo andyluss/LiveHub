@@ -2,13 +2,14 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1 第一切片**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证与条目生命周期（更新/归档/回收站/恢复）。
+当前仓库是 **P1.1**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期，以及可定位到具体事件的审计链校验。
 
-![LiveHub P1 UI](docs/assets/livehub-p1.png)
+![LiveHub P1.1 UI](docs/assets/livehub-p1.1.png)
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - P0 任务拆解：[docs/01-P0-任务拆解.md](docs/01-P0-任务拆解.md)
 - P1 任务拆解：[docs/02-P1-任务拆解.md](docs/02-P1-任务拆解.md)
+- P1.1 审计链校验：[docs/03-P1.1-audit-verify.md](docs/03-P1.1-audit-verify.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -18,7 +19,8 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **状态筛选**：活跃 / 已归档 / 回收站 / 全部；Web UI 支持编辑与状态操作。
 - **事件日志 + item 投影**：同一 SQLite 事务提交。
 - **事件哈希链**：`BLAKE3(prev_hash | event_id | recorded_at | payload)`。
-- **活动/审计面板**：显示事件类型、时间、哈希。
+- **活动/审计面板**：显示事件类型、时间、哈希；支持一键校验链。
+- **审计链校验**：`audit.verify` 重算 BLAKE3 链，报告 `prev_hash_mismatch` / `hash_mismatch` 与 head hash。
 - **快照导出/恢复**：items + events；v2 保留 lifecycle/版本；兼容 v1 快照；只允许恢复到空 vault。
 - **搜索**：`LIKE` 子串搜索（中文可用）；P1 后续换 Tantivy 分词。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
@@ -76,6 +78,9 @@ curl -s http://127.0.0.1:8787/rpc \
 curl -s http://127.0.0.1:8787/api/export \
   -H "Authorization: Bearer $TOKEN" \
   -o snapshot.json
+
+curl -s http://127.0.0.1:8787/api/audit/verify \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [P1 任务拆解](docs/02-P1-任务拆解.md)。
@@ -93,13 +98,14 @@ apps/web                React + TypeScript + Vite
 docs                    方案、ADR、P0/P1 计划
 ```
 
-## 安全边界（P1）
+## 安全边界（P1.1）
 
 - daemon 默认只监听 `127.0.0.1`；**本地认证不是公网安全方案**。
 - 没有 TLS、OIDC、多用户 ACL、速率限制；不要直接暴露公网。
 - token 文件与 vault 同权限；本机其他同用户进程仍可读取，这是本地信任边界。
 - Web cookie 为 HttpOnly + SameSite=Strict；写操作要求自定义 CSRF header。
 - 导入只允许空 vault；合并/迁移策略在后续阶段实现。
+- `audit.verify` 只证明本机链自洽，不证明外部真实性；可对比 head hash 做外部锚定。
 - 仍处于 pre-1.0，不建议保存唯一副本的敏感生产数据。
 
 ## 开发检查
@@ -111,7 +117,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：domain 6、store 6、api 4，共 16 个。
+当前测试：domain 6、store 8、api 4，共 18 个。
 
 ## 仓库规范
 

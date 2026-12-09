@@ -1,11 +1,11 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.4（P1 第一切片已落地）
+> **文档版本**：v0.5（P1.1 审计链校验已落地）
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0 闭环 + P1 本地认证/条目生命周期已完成；见 `docs/01-P0-任务拆解.md`、`docs/02-P1-任务拆解.md`
+> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链校验已完成；见 `docs/01-P0-任务拆解.md`、`docs/02-P1-任务拆解.md`、`docs/03-P1.1-audit-verify.md`
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。
@@ -1713,7 +1713,7 @@ lh doctor
 hash_n = BLAKE3(hash_{n-1} || canonical_json(entry_n))
 ```
 
-- 提供 `lh audit verify`；UI 可显示“链完整/某段被修改”。
+- 提供 `audit.verify` / `lh audit verify`；UI 可显示“链完整/某段被修改”，并给出 head hash 供外部锚定。
 - 支持按 actor/action/resource/time 过滤；导出 JSONL/CSV。
 - 保留策略可配置；删除审计需 Owner + 二次确认（并记录）。
 - 审计不是监控用户：默认不记录普通阅读行为，除非用户开启敏感数据策略。
@@ -2168,4 +2168,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.4 已记录六项决策；P0 骨架、ADR-0001~0007、P1 第一切片（本地 session 认证 + 条目生命周期）已完成。下一步：audit.verify、Tantivy 检索、标签/关系、块编辑器与 Tauri 壳。*
+*v0.5 已记录六项决策；P0 骨架、ADR-0001~0007、P1 第一切片与 P1.1 审计链校验已完成。下一步：审计 checkpoint/外部锚定、Tantivy 检索、标签/关系、块编辑器与 Tauri 壳。*

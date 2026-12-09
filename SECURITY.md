@@ -34,9 +34,9 @@ Out of scope:
 - Issues requiring a fully compromised local account/OS.
 - Social engineering, physical access, denial of service from a local admin.
 
-## Current P1 security boundary
+## Current P1.1 security boundary
 
-The P1 slice is **loopback-only** and uses local session authentication:
+The P1.1 slice is **loopback-only** and uses local session authentication:
 
 - bearer token in `vault/session-token` (`0600`) for CLI/scripts;
 - HttpOnly/SameSite=Strict cookie for the web UI;
@@ -46,6 +46,11 @@ The P1 slice is **loopback-only** and uses local session authentication:
 There is **no TLS, OIDC, multi-user ACL, rate limiting, or CSP yet**. Do not
 expose the daemon to a network interface or the public internet. A local
 same-user process can still read the token file; that is the local trust boundary.
+
+`audit.verify` recomputes the local hash chain and reports internal consistency.
+It is **not** an authenticity proof: an attacker with database write access can
+rewrite the whole chain. Anchor the reported head hash externally for stronger
+tamper evidence.
 
 ## Disclosure
 
