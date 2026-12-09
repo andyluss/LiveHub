@@ -29,6 +29,7 @@
 | 盘点 | [P1 盘点：已完成、部分完成与剩余项](23-P1-inventory.md) | 2026-12-09 |
 | P1.21 | [P1.21：保存视图、排序与筛选](24-P1.21-saved-views.md) | 已完成 |
 | P1.22 | [P1.22：命令面板、检查器与撤销](25-P1.22-command-palette-inspector-undo.md) | 已完成 |
+| P1.23 | [P1.23：备份轮转、恢复与诊断](26-P1.23-backup-recovery-diagnostics.md) | 已完成 |
 
 ## 约定
 
