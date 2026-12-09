@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 axum.workspace = true
 lh-app = { path = "../lh-app" }
+lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }
 serde.workspace = true
 serde_json.workspace = true

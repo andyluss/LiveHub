@@ -387,6 +387,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "lh-app",
+ "lh-domain",
  "lh-ports",
  "serde",
  "serde_json",
@@ -430,6 +431,7 @@ dependencies = [
  "lh-api",
  "lh-app",
  "lh-store-sqlite",
+ "rand",
  "tokio",
  "tracing",
  "tracing-subscriber",

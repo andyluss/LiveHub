@@ -2,11 +2,11 @@
 
 #![forbid(unsafe_code)]
 
-use lh_domain::{Item, ItemEvent};
+use lh_domain::{Item, ItemEvent, Lifecycle};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 2;
 
 /// A raw event as stored in the append-only journal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,16 +63,27 @@ pub enum StoreError {
     Serialization(String),
     #[error("snapshot is invalid: {0}")]
     InvalidSnapshot(String),
-    #[error("target vault is not empty; P0 restore requires an empty vault")]
+    #[error("invalid event: {0}")]
+    InvalidEvent(String),
+    #[error("target vault is not empty; restore requires an empty vault")]
     NotEmpty,
 }
 
 /// Storage port. Implementations must make appending an event and updating the
 /// item projection atomic.
 pub trait ItemStore: Send + Sync {
-    fn append_created(&self, event: &ItemEvent, item: &Item) -> Result<(), StoreError>;
-    fn list_items(&self, limit: usize) -> Result<Vec<Item>, StoreError>;
-    fn search_items(&self, query: &str, limit: usize) -> Result<Vec<Item>, StoreError>;
+    fn append_event(&self, event: &ItemEvent, item: &Item) -> Result<(), StoreError>;
+    fn list_items(
+        &self,
+        lifecycle: Option<Lifecycle>,
+        limit: usize,
+    ) -> Result<Vec<Item>, StoreError>;
+    fn search_items(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        limit: usize,
+    ) -> Result<Vec<Item>, StoreError>;
     fn get_item(&self, id: &str) -> Result<Option<Item>, StoreError>;
     fn recent_events(&self, limit: usize) -> Result<Vec<AuditEvent>, StoreError>;
     fn stats(&self) -> Result<Stats, StoreError>;

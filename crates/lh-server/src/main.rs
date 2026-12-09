@@ -1,13 +1,17 @@
-use anyhow::{Context, Result};
-use lh_api::{ApiState, router};
+use anyhow::{Context, Result, bail};
+use lh_api::{ApiState, SessionAuth, router};
 use lh_app::ItemService;
 use lh_store_sqlite::SqliteStore;
+use rand::RngCore;
+use std::fs;
+use std::io::Write;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const TOKEN_FILE: &str = "session-token";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -24,11 +28,22 @@ async fn main() -> Result<()> {
         .parse()
         .context("LIVEHUB_ADDR must be a socket address, e.g. 127.0.0.1:8787")?;
 
+    if !addr.ip().is_loopback() {
+        tracing::warn!(
+            %addr,
+            "LIVEHUB_ADDR is not loopback; P1 local auth is not a substitute for TLS/reverse-proxy hardening"
+        );
+    }
+
     let db_path = vault.join("livehub.sqlite");
     let store = SqliteStore::open(&db_path)
         .with_context(|| format!("failed to open vault database at {}", db_path.display()))?;
+    let token = load_or_create_token(&vault)?;
     let service = ItemService::new(store);
-    let app = router(ApiState::new(service, VERSION), web_dir.clone());
+    let app = router(
+        ApiState::new(service, VERSION, SessionAuth::new(token)),
+        web_dir.clone(),
+    );
 
     if !web_dir.join("index.html").is_file() {
         tracing::warn!(
@@ -43,8 +58,9 @@ async fn main() -> Result<()> {
     tracing::info!(
         url = %format!("http://{addr}"),
         vault = %vault.display(),
+        token_file = %vault.join(TOKEN_FILE).display(),
         version = VERSION,
-        "LiveHub daemon started"
+        "LiveHub daemon started; use the session token for CLI/API clients"
     );
 
     axum::serve(listener, app)
@@ -59,6 +75,57 @@ fn env_path(key: &str, fallback: &str) -> PathBuf {
     std::env::var(key)
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(fallback))
+}
+
+fn load_or_create_token(vault: &Path) -> Result<String> {
+    if let Ok(token) = std::env::var("LIVEHUB_TOKEN") {
+        if token.len() < 32 {
+            bail!("LIVEHUB_TOKEN must be at least 32 characters");
+        }
+        return Ok(token);
+    }
+
+    let path = vault.join(TOKEN_FILE);
+    if let Ok(existing) = fs::read_to_string(&path) {
+        let existing = existing.trim();
+        if existing.len() >= 32 {
+            return Ok(existing.to_owned());
+        }
+    }
+
+    let mut bytes = [0u8; 32];
+    rand::rng().fill_bytes(&mut bytes);
+    let token = bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    write_token(&path, &token)?;
+    Ok(token)
+}
+
+fn write_token(path: &Path, token: &str) -> Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let mut file = options
+        .open(path)
+        .with_context(|| format!("failed to write session token at {}", path.display()))?;
+    file.write_all(token.as_bytes())?;
+    file.write_all(b"\n")?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+
+    Ok(())
 }
 
 async fn shutdown_signal() {

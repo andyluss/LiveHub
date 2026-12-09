@@ -5,7 +5,9 @@
 
 #![forbid(unsafe_code)]
 
-use lh_domain::{CommandContext, DomainError, Item, ItemCommand, decide, evolve};
+use lh_domain::{
+    CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
+};
 use lh_ports::{AuditEvent, ImportReport, ItemStore, Snapshot, Stats, StoreError};
 use std::sync::Arc;
 use thiserror::Error;
@@ -44,29 +46,95 @@ impl<S: ItemStore> ItemService<S> {
             id: ulid::Ulid::new().to_string(),
             now: now_rfc3339(),
         };
-
-        let decision = decide(ItemCommand::Create { title, body }, &ctx)?;
-        let event = decision
-            .events
-            .first()
-            .ok_or(AppError::EmptyDecision)?
-            .clone();
-        let item = evolve(None, &event).ok_or(AppError::EmptyDecision)?;
-
-        self.store.append_created(&event, &item)?;
-        Ok(item)
+        let decision = decide(None, ItemCommand::Create { title, body }, &ctx)?;
+        self.persist(None, decision)
     }
 
-    pub fn list(&self, limit: Option<usize>) -> Result<Vec<Item>, AppError> {
-        Ok(self.store.list_items(clamp_limit(limit))?)
+    pub fn update(
+        &self,
+        id: &str,
+        title: String,
+        body: String,
+        expected_version: u64,
+    ) -> Result<Item, AppError> {
+        let current = self.get(id)?;
+        let ctx = context_for(id);
+        let decision = decide(
+            Some(&current),
+            ItemCommand::Update {
+                id: id.to_owned(),
+                title,
+                body,
+                expected_version,
+            },
+            &ctx,
+        )?;
+        self.persist(Some(&current), decision)
     }
 
-    pub fn search(&self, query: &str, limit: Option<usize>) -> Result<Vec<Item>, AppError> {
+    pub fn archive(&self, id: &str, expected_version: u64) -> Result<Item, AppError> {
+        let current = self.get(id)?;
+        let ctx = context_for(id);
+        let decision = decide(
+            Some(&current),
+            ItemCommand::Archive {
+                id: id.to_owned(),
+                expected_version,
+            },
+            &ctx,
+        )?;
+        self.persist(Some(&current), decision)
+    }
+
+    pub fn trash(&self, id: &str, expected_version: u64) -> Result<Item, AppError> {
+        let current = self.get(id)?;
+        let ctx = context_for(id);
+        let decision = decide(
+            Some(&current),
+            ItemCommand::Trash {
+                id: id.to_owned(),
+                expected_version,
+            },
+            &ctx,
+        )?;
+        self.persist(Some(&current), decision)
+    }
+
+    pub fn restore(&self, id: &str, expected_version: u64) -> Result<Item, AppError> {
+        let current = self.get(id)?;
+        let ctx = context_for(id);
+        let decision = decide(
+            Some(&current),
+            ItemCommand::Restore {
+                id: id.to_owned(),
+                expected_version,
+            },
+            &ctx,
+        )?;
+        self.persist(Some(&current), decision)
+    }
+
+    pub fn list(
+        &self,
+        lifecycle: Option<Lifecycle>,
+        limit: Option<usize>,
+    ) -> Result<Vec<Item>, AppError> {
+        Ok(self.store.list_items(lifecycle, clamp_limit(limit))?)
+    }
+
+    pub fn search(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        limit: Option<usize>,
+    ) -> Result<Vec<Item>, AppError> {
         let query = query.trim();
         if query.is_empty() {
             return Err(AppError::EmptyQuery);
         }
-        Ok(self.store.search_items(query, clamp_limit(limit))?)
+        Ok(self
+            .store
+            .search_items(query, lifecycle, clamp_limit(limit))?)
     }
 
     pub fn get(&self, id: &str) -> Result<Item, AppError> {
@@ -90,10 +158,28 @@ impl<S: ItemStore> ItemService<S> {
     pub fn import(&self, snapshot: &Snapshot) -> Result<ImportReport, AppError> {
         Ok(self.store.import_snapshot(snapshot)?)
     }
+
+    fn persist(&self, before: Option<&Item>, decision: Decision) -> Result<Item, AppError> {
+        let event = decision
+            .events
+            .into_iter()
+            .next()
+            .ok_or(AppError::EmptyDecision)?;
+        let item = evolve(before, &event).ok_or(AppError::EmptyDecision)?;
+        self.store.append_event(&event, &item)?;
+        Ok(item)
+    }
 }
 
 fn clamp_limit(limit: Option<usize>) -> usize {
     limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT)
+}
+
+fn context_for(id: &str) -> CommandContext {
+    CommandContext {
+        id: id.to_owned(),
+        now: now_rfc3339(),
+    }
 }
 
 fn now_rfc3339() -> String {

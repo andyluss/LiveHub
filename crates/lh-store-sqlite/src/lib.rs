@@ -1,15 +1,16 @@
 //! SQLite adapter: append-only event journal + item projection.
 //!
-//! P0 uses a single-writer model (one short-lived connection per operation).
+//! P0/P1 use a single-writer model (one short-lived connection per operation).
 //! SQLite WAL + busy_timeout keeps reads/writes safe for a local daemon.
 
 #![forbid(unsafe_code)]
 
-use lh_domain::{Item, ItemEvent};
+use lh_domain::{Item, ItemEvent, Lifecycle};
 use lh_ports::{
     AuditEvent, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError,
     StoredEvent,
 };
+use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,12 +63,20 @@ impl SqliteStore {
                 body        TEXT NOT NULL,
                 created_at  TEXT NOT NULL,
                 updated_at  TEXT NOT NULL,
-                version     INTEGER NOT NULL
+                version     INTEGER NOT NULL,
+                lifecycle   TEXT NOT NULL DEFAULT 'active'
             );
 
             CREATE INDEX IF NOT EXISTS idx_items_created
                 ON items (created_at DESC, id DESC);
             "#,
+        )
+        .map_err(db_error)?;
+
+        ensure_lifecycle_column(&conn)?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_items_lifecycle ON items (lifecycle)",
+            [],
         )
         .map_err(db_error)?;
 
@@ -89,7 +98,7 @@ impl SqliteStore {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, title, body, created_at, updated_at, version
+                "SELECT id, title, body, created_at, updated_at, version, lifecycle
                  FROM items
                  ORDER BY created_at ASC, id ASC",
             )
@@ -114,7 +123,15 @@ impl SqliteStore {
 }
 
 impl ItemStore for SqliteStore {
-    fn append_created(&self, event: &ItemEvent, item: &Item) -> Result<(), StoreError> {
+    fn append_event(&self, event: &ItemEvent, item: &Item) -> Result<(), StoreError> {
+        if event.item_id() != &item.id {
+            return Err(StoreError::InvalidEvent(format!(
+                "event item id {} does not match projection id {}",
+                event.item_id(),
+                item.id
+            )));
+        }
+
         let payload = serde_json::to_string(event)
             .map_err(|err| StoreError::Serialization(err.to_string()))?;
 
@@ -141,7 +158,7 @@ impl ItemStore for SqliteStore {
             .unwrap_or_else(|| "genesis".to_owned());
 
         let event_id = ulid::Ulid::new().to_string();
-        let recorded_at = item.created_at.clone();
+        let recorded_at = event.occurred_at().to_owned();
         let event_type = event_type(event);
         let hash = event_hash(&prev_hash, &event_id, &payload, &recorded_at);
 
@@ -164,20 +181,23 @@ impl ItemStore for SqliteStore {
         .map_err(db_error)?;
 
         tx.execute(
-            "INSERT INTO items (id, title, body, created_at, updated_at, version)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO items
+                (id, title, body, created_at, updated_at, version, lifecycle)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 body = excluded.body,
                 updated_at = excluded.updated_at,
-                version = excluded.version",
+                version = excluded.version,
+                lifecycle = excluded.lifecycle",
             params![
                 item.id,
                 item.title,
                 item.body,
                 item.created_at,
                 item.updated_at,
-                item.version as i64
+                item.version as i64,
+                item.lifecycle.as_str()
             ],
         )
         .map_err(db_error)?;
@@ -185,45 +205,86 @@ impl ItemStore for SqliteStore {
         tx.commit().map_err(db_error)
     }
 
-    fn list_items(&self, limit: usize) -> Result<Vec<Item>, StoreError> {
+    fn list_items(
+        &self,
+        lifecycle: Option<Lifecycle>,
+        limit: usize,
+    ) -> Result<Vec<Item>, StoreError> {
         let conn = self.connect()?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, title, body, created_at, updated_at, version
+        let mut stmt = if lifecycle.is_some() {
+            conn.prepare(
+                "SELECT id, title, body, created_at, updated_at, version, lifecycle
+                 FROM items
+                 WHERE lifecycle = ?1
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT ?2",
+            )
+        } else {
+            conn.prepare(
+                "SELECT id, title, body, created_at, updated_at, version, lifecycle
                  FROM items
                  ORDER BY created_at DESC, id DESC
                  LIMIT ?1",
             )
-            .map_err(db_error)?;
-        let rows = stmt
-            .query_map(params![limit_to_i64(limit)], row_to_item)
-            .map_err(db_error)?;
+        }
+        .map_err(db_error)?;
+
+        let rows = match lifecycle {
+            Some(lifecycle) => stmt.query_map(
+                params![lifecycle.as_str(), limit_to_i64(limit)],
+                row_to_item,
+            ),
+            None => stmt.query_map(params![limit_to_i64(limit)], row_to_item),
+        }
+        .map_err(db_error)?;
+
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
-    fn search_items(&self, query: &str, limit: usize) -> Result<Vec<Item>, StoreError> {
+    fn search_items(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        limit: usize,
+    ) -> Result<Vec<Item>, StoreError> {
         let pattern = format!("%{}%", escape_like(query));
         let conn = self.connect()?;
-        let mut stmt = conn
-            .prepare(
-                r"SELECT id, title, body, created_at, updated_at, version
+        let mut stmt = if lifecycle.is_some() {
+            conn.prepare(
+                r"SELECT id, title, body, created_at, updated_at, version, lifecycle
                   FROM items
-                  WHERE title LIKE ?1 ESCAPE '\'
-                     OR body  LIKE ?1 ESCAPE '\'
+                  WHERE (title LIKE ?1 ESCAPE '\' OR body LIKE ?1 ESCAPE '\')
+                    AND lifecycle = ?2
+                  ORDER BY updated_at DESC, id DESC
+                  LIMIT ?3",
+            )
+        } else {
+            conn.prepare(
+                r"SELECT id, title, body, created_at, updated_at, version, lifecycle
+                  FROM items
+                  WHERE title LIKE ?1 ESCAPE '\' OR body LIKE ?1 ESCAPE '\'
                   ORDER BY updated_at DESC, id DESC
                   LIMIT ?2",
             )
-            .map_err(db_error)?;
-        let rows = stmt
-            .query_map(params![pattern, limit_to_i64(limit)], row_to_item)
-            .map_err(db_error)?;
+        }
+        .map_err(db_error)?;
+
+        let rows = match lifecycle {
+            Some(lifecycle) => stmt.query_map(
+                params![pattern, lifecycle.as_str(), limit_to_i64(limit)],
+                row_to_item,
+            ),
+            None => stmt.query_map(params![pattern, limit_to_i64(limit)], row_to_item),
+        }
+        .map_err(db_error)?;
+
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
     fn get_item(&self, id: &str) -> Result<Option<Item>, StoreError> {
         let conn = self.connect()?;
         conn.query_row(
-            "SELECT id, title, body, created_at, updated_at, version
+            "SELECT id, title, body, created_at, updated_at, version, lifecycle
              FROM items WHERE id = ?1",
             params![id],
             row_to_item,
@@ -248,9 +309,7 @@ impl ItemStore for SqliteStore {
                 let payload: String = row.get(3)?;
                 let item_id = serde_json::from_str::<ItemEvent>(&payload)
                     .ok()
-                    .map(|event| match event {
-                        ItemEvent::Created { item } => item.id,
-                    });
+                    .map(|event| event.item_id().clone());
                 Ok(AuditEvent {
                     seq: row.get(0)?,
                     event_id: row.get(1)?,
@@ -285,9 +344,9 @@ impl ItemStore for SqliteStore {
     }
 
     fn import_snapshot(&self, snapshot: &Snapshot) -> Result<ImportReport, StoreError> {
-        if snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION {
+        if snapshot.schema_version == 0 || snapshot.schema_version > SNAPSHOT_SCHEMA_VERSION {
             return Err(StoreError::InvalidSnapshot(format!(
-                "unsupported schema_version {} (expected {})",
+                "unsupported schema_version {} (supported: 1..={})",
                 snapshot.schema_version, SNAPSHOT_SCHEMA_VERSION
             )));
         }
@@ -328,15 +387,17 @@ impl ItemStore for SqliteStore {
 
         for item in &snapshot.items {
             tx.execute(
-                "INSERT INTO items (id, title, body, created_at, updated_at, version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO items
+                    (id, title, body, created_at, updated_at, version, lifecycle)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     item.id,
                     item.title,
                     item.body,
                     item.created_at,
                     item.updated_at,
-                    item.version as i64
+                    item.version as i64,
+                    item.lifecycle.as_str()
                 ],
             )
             .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
@@ -350,9 +411,32 @@ impl ItemStore for SqliteStore {
     }
 }
 
+fn ensure_lifecycle_column(conn: &Connection) -> Result<(), StoreError> {
+    let mut stmt = conn.prepare("PRAGMA table_info(items)").map_err(db_error)?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get(1))
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    drop(stmt);
+
+    if !names.iter().any(|name| name == "lifecycle") {
+        conn.execute(
+            "ALTER TABLE items ADD COLUMN lifecycle TEXT NOT NULL DEFAULT 'active'",
+            [],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
+}
+
 fn event_type(event: &ItemEvent) -> &'static str {
     match event {
         ItemEvent::Created { .. } => "item.created",
+        ItemEvent::Updated { .. } => "item.updated",
+        ItemEvent::Archived { .. } => "item.archived",
+        ItemEvent::Trashed { .. } => "item.trashed",
+        ItemEvent::Restored { .. } => "item.restored",
     }
 }
 
@@ -369,6 +453,10 @@ fn event_hash(prev_hash: &str, event_id: &str, payload: &str, recorded_at: &str)
 }
 
 fn row_to_item(row: &Row<'_>) -> rusqlite::Result<Item> {
+    let lifecycle_raw: String = row.get(6)?;
+    let lifecycle = lifecycle_raw
+        .parse::<Lifecycle>()
+        .map_err(|_| rusqlite::Error::InvalidColumnType(6, "lifecycle".to_owned(), Type::Text))?;
     Ok(Item {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -376,6 +464,7 @@ fn row_to_item(row: &Row<'_>) -> rusqlite::Result<Item> {
         created_at: row.get(3)?,
         updated_at: row.get(4)?,
         version: row.get::<_, i64>(5)? as u64,
+        lifecycle,
     })
 }
 
@@ -417,11 +506,12 @@ fn db_error(err: rusqlite::Error) -> StoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lh_domain::{CommandContext, ItemCommand, decide};
+    use lh_domain::{CommandContext, ItemCommand, decide, evolve, replay};
     use tempfile::tempdir;
 
     fn make_item(title: &str, id: &str) -> (Item, ItemEvent) {
         let decision = decide(
+            None,
             ItemCommand::Create {
                 title: title.to_owned(),
                 body: "hello world".to_owned(),
@@ -433,8 +523,24 @@ mod tests {
         )
         .expect("valid command");
         let event = decision.events[0].clone();
-        let ItemEvent::Created { item } = &event;
-        (item.clone(), event)
+        let item = replay(&decision.events).expect("created item");
+        (item, event)
+    }
+
+    fn append(store: &SqliteStore, current: &Item, command: ItemCommand) -> Item {
+        let decision = decide(
+            Some(current),
+            command,
+            &CommandContext {
+                id: current.id.clone(),
+                now: "2026-12-09T08:00:00Z".to_owned(),
+            },
+        )
+        .expect("valid transition");
+        let event = decision.events[0].clone();
+        let item = evolve(Some(current), &event).expect("next item");
+        store.append_event(&event, &item).expect("append");
+        item
     }
 
     #[test]
@@ -443,16 +549,21 @@ mod tests {
         let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open store");
         let (item, event) = make_item("  Local-first notes  ", "01JTESTITEM000000000000001");
 
-        store.append_created(&event, &item).expect("append");
+        store.append_event(&event, &item).expect("append");
 
-        let items = store.list_items(10).expect("list");
+        let items = store.list_items(Some(Lifecycle::Active), 10).expect("list");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "Local-first notes");
+        assert_eq!(items[0].lifecycle, Lifecycle::Active);
 
-        let hits = store.search_items("local", 10).expect("search");
+        let hits = store
+            .search_items("local", Some(Lifecycle::Active), 10)
+            .expect("search");
         assert_eq!(hits.len(), 1);
 
-        let misses = store.search_items("nomatch", 10).expect("search");
+        let misses = store
+            .search_items("nomatch", Some(Lifecycle::Active), 10)
+            .expect("search");
         assert!(misses.is_empty());
 
         let audit = store.recent_events(10).expect("audit");
@@ -469,16 +580,95 @@ mod tests {
     }
 
     #[test]
+    fn lifecycle_events_update_projection_and_filters() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open store");
+        let (item, event) = make_item("Lifecycle", "01JTESTITEM000000000000003");
+        store.append_event(&event, &item).expect("append created");
+
+        let updated = append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Lifecycle v2".to_owned(),
+                body: "updated body".to_owned(),
+                expected_version: 1,
+            },
+        );
+        assert_eq!(updated.version, 2);
+        assert_eq!(
+            store
+                .get_item(&item.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "Lifecycle v2"
+        );
+
+        let archived = append(
+            &store,
+            &updated,
+            ItemCommand::Archive {
+                id: item.id.clone(),
+                expected_version: 2,
+            },
+        );
+        assert_eq!(archived.lifecycle, Lifecycle::Archived);
+        assert!(
+            store
+                .list_items(Some(Lifecycle::Active), 10)
+                .expect("active")
+                .is_empty()
+        );
+        assert_eq!(
+            store
+                .list_items(Some(Lifecycle::Archived), 10)
+                .expect("archived")
+                .len(),
+            1
+        );
+
+        let trashed = append(
+            &store,
+            &archived,
+            ItemCommand::Trash {
+                id: item.id.clone(),
+                expected_version: 3,
+            },
+        );
+        assert_eq!(trashed.lifecycle, Lifecycle::Trashed);
+        assert_eq!(
+            store
+                .list_items(Some(Lifecycle::Trashed), 10)
+                .expect("trashed")
+                .len(),
+            1
+        );
+
+        let restored = append(
+            &store,
+            &trashed,
+            ItemCommand::Restore {
+                id: item.id.clone(),
+                expected_version: 4,
+            },
+        );
+        assert_eq!(restored.lifecycle, Lifecycle::Active);
+        assert_eq!(store.stats().expect("stats").events, 5);
+    }
+
+    #[test]
     fn export_and_restore_into_empty_vault() {
         let dir = tempdir().expect("temp dir");
         let source = SqliteStore::open(dir.path().join("source.sqlite")).expect("open source");
         let (item, event) = make_item("Portable", "01JTESTITEM000000000000002");
-        source.append_created(&event, &item).expect("append");
+        source.append_event(&event, &item).expect("append");
 
         let snapshot = source
             .export_snapshot("2026-12-09T08:00:00Z")
             .expect("export");
-        assert_eq!(snapshot.schema_version, 1);
+        assert_eq!(snapshot.schema_version, SNAPSHOT_SCHEMA_VERSION);
         assert_eq!(snapshot.items.len(), 1);
         assert_eq!(snapshot.events.len(), 1);
         assert_eq!(snapshot.events[0].prev_hash, "genesis");
@@ -495,10 +685,63 @@ mod tests {
         let report = target.import_snapshot(&snapshot).expect("import");
         assert_eq!(report.items, 1);
         assert_eq!(report.events, 1);
-        assert_eq!(target.list_items(10).expect("list").len(), 1);
+        let restored = target
+            .list_items(Some(Lifecycle::Active), 10)
+            .expect("list");
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].lifecycle, Lifecycle::Active);
 
         let second = target.import_snapshot(&snapshot);
         assert!(matches!(second, Err(StoreError::NotEmpty)));
+    }
+
+    #[test]
+    fn migrates_legacy_items_table_without_lifecycle() {
+        let dir = tempdir().expect("temp dir");
+        let path = dir.path().join("legacy.sqlite");
+        let conn = Connection::open(&path).expect("legacy db");
+        conn.execute_batch(
+            "CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                version INTEGER NOT NULL
+            );
+            INSERT INTO items VALUES ('legacy', 'Legacy', '', '2026-01-01', '2026-01-01', 1);",
+        )
+        .expect("legacy schema");
+        drop(conn);
+
+        let store = SqliteStore::open(&path).expect("migrate");
+        let items = store.list_items(None, 10).expect("list");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].lifecycle, Lifecycle::Active);
+    }
+
+    #[test]
+    fn imports_v1_snapshot_with_default_active_lifecycle() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("v1.sqlite")).expect("open");
+        let snapshot: Snapshot = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "exported_at": "2026-12-09T08:00:00Z",
+            "items": [{
+                "id": "legacy-1",
+                "title": "Legacy P0 item",
+                "body": "no lifecycle field",
+                "created_at": "2026-12-09T07:00:00Z",
+                "updated_at": "2026-12-09T07:00:00Z",
+                "version": 1
+            }],
+            "events": []
+        }))
+        .expect("v1 snapshot");
+        store.import_snapshot(&snapshot).expect("import v1");
+        let items = store.list_items(Some(Lifecycle::Active), 10).expect("list");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].lifecycle, Lifecycle::Active);
     }
 
     #[test]

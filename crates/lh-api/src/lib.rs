@@ -1,16 +1,22 @@
 //! HTTP/JSON-RPC interface for `livehubd`.
 //!
-//! P0 is intentionally loopback-only and unauthenticated. Authentication,
-//! session cookies, and CSRF protection are P1 work; do not expose this
-//! daemon to a network interface yet.
+//! Local security model:
+//! - loopback-only by default;
+//! - bearer token for CLI/tests;
+//! - HttpOnly + SameSite=Strict cookie for the same-origin web UI;
+//! - cookie-authenticated mutations additionally require
+//!   `X-LiveHub-Request: 1` (a custom header cannot be set by a cross-site form).
 
 #![forbid(unsafe_code)]
 
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router, extract::State};
+use axum::{Json, Router};
 use lh_app::{AppError, ItemService};
+use lh_domain::{DomainError, Lifecycle};
 use lh_ports::{AuditEvent, ImportReport, ItemStore, Snapshot, Stats, StoreError};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -18,9 +24,27 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
 
+#[derive(Clone)]
+pub struct SessionAuth {
+    token: Arc<str>,
+}
+
+impl SessionAuth {
+    pub fn new(token: impl Into<String>) -> Self {
+        Self {
+            token: Arc::from(token.into()),
+        }
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+}
+
 pub struct ApiState<S: ItemStore> {
     pub service: Arc<ItemService<S>>,
     pub version: &'static str,
+    pub auth: SessionAuth,
 }
 
 impl<S: ItemStore> Clone for ApiState<S> {
@@ -28,15 +52,17 @@ impl<S: ItemStore> Clone for ApiState<S> {
         Self {
             service: Arc::clone(&self.service),
             version: self.version,
+            auth: self.auth.clone(),
         }
     }
 }
 
 impl<S: ItemStore> ApiState<S> {
-    pub fn new(service: ItemService<S>, version: &'static str) -> Self {
+    pub fn new(service: ItemService<S>, version: &'static str, auth: SessionAuth) -> Self {
         Self {
             service: Arc::new(service),
             version,
+            auth,
         }
     }
 }
@@ -50,11 +76,13 @@ where
 
     Router::new()
         .route("/health", get(health))
+        .route("/api/session", get(session::<S>))
         .route("/rpc", post(rpc::<S>))
         .route("/api/export", get(export_snapshot::<S>))
         .route("/api/import", post(import_snapshot::<S>))
         .route("/api/stats", get(stats::<S>))
-        .with_state(state)
+        .with_state(state.clone())
+        .layer(middleware::from_fn_with_state(state, require_auth::<S>))
         .fallback_service(static_files)
 }
 
@@ -63,6 +91,108 @@ async fn health() -> Json<Value> {
         "status": "ok",
         "service": "livehubd",
     }))
+}
+
+async fn session<S>(State(state): State<ApiState<S>>) -> Response
+where
+    S: ItemStore + 'static,
+{
+    let cookie = format!(
+        "livehub_session={}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800",
+        state.auth.token()
+    );
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    match HeaderValue::from_str(&cookie) {
+        Ok(value) => {
+            headers.insert(header::SET_COOKIE, value);
+            (headers, Json(json!({ "authenticated": true }))).into_response()
+        }
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "failed to create session cookie" })),
+        )
+            .into_response(),
+    }
+}
+
+async fn require_auth<S>(State(state): State<ApiState<S>>, request: Request, next: Next) -> Response
+where
+    S: ItemStore + 'static,
+{
+    let path = request.uri().path();
+    let protected = path == "/rpc" || (path.starts_with("/api/") && path != "/api/session");
+    if !protected {
+        return next.run(request).await;
+    }
+
+    let headers = request.headers();
+    let expected = state.auth.token().as_bytes();
+    let via_bearer = bearer_token(headers).is_some_and(|token| constant_time_eq(token, expected));
+    let via_cookie = cookie_value(headers, "livehub_session")
+        .is_some_and(|token| constant_time_eq(token, expected));
+
+    if !via_bearer && !via_cookie {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "authentication required" })),
+        )
+            .into_response();
+    }
+
+    let is_mutation = matches!(
+        request.method(),
+        &Method::POST | &Method::PUT | &Method::PATCH | &Method::DELETE
+    );
+    if via_cookie && !via_bearer && is_mutation {
+        let csrf = headers
+            .get("x-livehub-request")
+            .and_then(|value| value.to_str().ok());
+        if csrf != Some("1") {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "missing X-LiveHub-Request: 1" })),
+            )
+                .into_response();
+        }
+    }
+
+    next.run(request).await
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+}
+
+fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .find_map(|part| {
+            let mut kv = part.trim().splitn(2, '=');
+            match (kv.next(), kv.next()) {
+                (Some(key), Some(value)) if key == name => Some(value),
+                _ => None,
+            }
+        })
+}
+
+fn constant_time_eq(a: &str, b: &[u8]) -> bool {
+    let a = a.as_bytes();
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (left, right) in a.iter().zip(b) {
+        diff |= left ^ right;
+    }
+    diff == 0
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,16 +306,58 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(item)
         }
+        "items.update" => {
+            let params: UpdateParams = parse_params(params)?;
+            let item = state
+                .service
+                .update(
+                    &params.id,
+                    params.title,
+                    params.body.unwrap_or_default(),
+                    params.expected_version,
+                )
+                .map_err(map_app_error)?;
+            to_value(item)
+        }
+        "items.archive" => {
+            let params: LifecycleParams = parse_params(params)?;
+            let item = state
+                .service
+                .archive(&params.id, params.expected_version)
+                .map_err(map_app_error)?;
+            to_value(item)
+        }
+        "items.trash" => {
+            let params: LifecycleParams = parse_params(params)?;
+            let item = state
+                .service
+                .trash(&params.id, params.expected_version)
+                .map_err(map_app_error)?;
+            to_value(item)
+        }
+        "items.restore" => {
+            let params: LifecycleParams = parse_params(params)?;
+            let item = state
+                .service
+                .restore(&params.id, params.expected_version)
+                .map_err(map_app_error)?;
+            to_value(item)
+        }
         "items.list" => {
-            let params: LimitParams = parse_params(params)?;
-            let items = state.service.list(params.limit).map_err(map_app_error)?;
+            let params: ListParams = parse_params(params)?;
+            let lifecycle = parse_lifecycle(params.lifecycle)?;
+            let items = state
+                .service
+                .list(lifecycle, params.limit)
+                .map_err(map_app_error)?;
             to_value(items)
         }
         "items.search" => {
             let params: SearchParams = parse_params(params)?;
+            let lifecycle = parse_lifecycle(params.lifecycle)?;
             let items = state
                 .service
-                .search(&params.query, params.limit)
+                .search(&params.query, lifecycle, params.limit)
                 .map_err(map_app_error)?;
             to_value(items)
         }
@@ -224,12 +396,36 @@ fn parse_params<T: DeserializeOwned>(params: Option<Value>) -> Result<T, RpcErro
     serde_json::from_value(value).map_err(|err| RpcError::invalid_params(err.to_string()))
 }
 
+fn parse_lifecycle(value: Option<String>) -> Result<Option<Lifecycle>, RpcError> {
+    match value.as_deref() {
+        None => Ok(Some(Lifecycle::Active)),
+        Some("all") => Ok(None),
+        Some(other) => other
+            .parse::<Lifecycle>()
+            .map(Some)
+            .map_err(|err| RpcError::invalid_params(err.to_string())),
+    }
+}
+
 fn to_value<T: Serialize>(value: T) -> Result<Value, RpcError> {
     serde_json::to_value(value).map_err(|err| RpcError::internal(err.to_string()))
 }
 
 fn map_app_error(error: AppError) -> RpcError {
     match error {
+        AppError::Domain(DomainError::NotFound(id)) => {
+            RpcError::new(-32004, format!("item not found: {id}"), None)
+        }
+        AppError::Domain(DomainError::VersionConflict { expected, actual }) => RpcError::new(
+            -32005,
+            format!("version conflict: expected {expected}, actual {actual}"),
+            Some(json!({ "kind": "version_conflict", "expected": expected, "actual": actual })),
+        ),
+        AppError::Domain(DomainError::InvalidTransition { from, action }) => RpcError::new(
+            -32006,
+            format!("cannot {action} an item in {from} state"),
+            Some(json!({ "kind": "invalid_transition", "from": from.as_str(), "action": action })),
+        ),
         AppError::Domain(err) => RpcError::new(
             -32001,
             err.to_string(),
@@ -252,14 +448,35 @@ struct CreateParams {
     body: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct UpdateParams {
+    id: String,
+    title: String,
+    body: Option<String>,
+    expected_version: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct LifecycleParams {
+    id: String,
+    expected_version: u64,
+}
+
 #[derive(Debug, Default, Deserialize)]
 struct LimitParams {
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ListParams {
+    lifecycle: Option<String>,
     limit: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
 struct SearchParams {
     query: String,
+    lifecycle: Option<String>,
     limit: Option<usize>,
 }
 
@@ -317,12 +534,64 @@ where
 
 fn api_error(error: AppError) -> Response {
     let status = match &error {
-        AppError::NotFound(_) => StatusCode::NOT_FOUND,
+        AppError::NotFound(_) | AppError::Domain(DomainError::NotFound(_)) => StatusCode::NOT_FOUND,
         AppError::Store(StoreError::NotEmpty) => StatusCode::CONFLICT,
+        AppError::Domain(DomainError::VersionConflict { .. })
+        | AppError::Domain(DomainError::InvalidTransition { .. }) => StatusCode::CONFLICT,
         AppError::Domain(_) | AppError::EmptyQuery | AppError::EmptyDecision => {
             StatusCode::BAD_REQUEST
         }
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (status, Json(json!({ "error": error.to_string() }))).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_session_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_static("theme=dark; livehub_session=secret-token; other=1"),
+        );
+        assert_eq!(
+            cookie_value(&headers, "livehub_session"),
+            Some("secret-token")
+        );
+        assert_eq!(cookie_value(&headers, "missing"), None);
+    }
+
+    #[test]
+    fn parses_bearer_token() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer abc123"),
+        );
+        assert_eq!(bearer_token(&headers), Some("abc123"));
+    }
+
+    #[test]
+    fn constant_time_comparison_checks_length_and_content() {
+        assert!(constant_time_eq("abc", b"abc"));
+        assert!(!constant_time_eq("abc", b"abd"));
+        assert!(!constant_time_eq("abc", b"ab"));
+    }
+
+    #[test]
+    fn lifecycle_filter_defaults_to_active() {
+        assert_eq!(
+            parse_lifecycle(None).expect("default"),
+            Some(Lifecycle::Active)
+        );
+        assert_eq!(parse_lifecycle(Some("all".into())).expect("all"), None);
+        assert_eq!(
+            parse_lifecycle(Some("archived".into())).expect("archived"),
+            Some(Lifecycle::Archived)
+        );
+        assert!(parse_lifecycle(Some("deleted".into())).is_err());
+    }
 }
