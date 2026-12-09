@@ -21,6 +21,7 @@ import {
   listBacklinks,
   listCollections,
   listItems,
+  uploadAsset,
   renameCollection,
   recentEvents,
   restoreItem,
@@ -75,6 +76,7 @@ export default function App() {
   const [newCollection, setNewCollection] = useState("");
   const [backlinksByItem, setBacklinksByItem] = useState<Record<string, Backlink[]>>({});
   const [backlinkBusy, setBacklinkBusy] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
@@ -328,6 +330,26 @@ export default function App() {
     }
   }
 
+  async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setUploading(true);
+    setError(null);
+    try {
+      const asset = await uploadAsset(file);
+      const link = `[${asset.name}](${asset.url})`;
+      setBody((previous) => (previous ? `${previous}\n\n${link}` : link));
+      setStatus(`已上传附件 ${asset.name}`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function handleLoadBacklinks(itemId: string) {
     setBacklinkBusy(itemId);
     setError(null);
@@ -485,7 +507,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.17</span>
+            <span>local-first information hub · P1.18</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -531,6 +553,13 @@ export default function App() {
             />
             <label>内容（块编辑）</label>
             <BlockEditor value={body} onChange={setBody} />
+            <label htmlFor="asset">附件</label>
+            <input
+              id="asset"
+              type="file"
+              onChange={(event) => void handleUploadAsset(event)}
+              disabled={uploading}
+            />
             {editing ? (
               <>
                 <label htmlFor="tags">标签（逗号分隔）</label>
@@ -942,7 +971,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.17 skeleton</span>
+        <span>LiveHub P1.18 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

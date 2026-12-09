@@ -109,6 +109,15 @@ export type AuditVerification = {
   truncated: boolean;
 };
 
+export type Asset = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  created_at: string;
+  url: string;
+};
+
 export type Collection = {
   id: string;
   name: string;
@@ -293,6 +302,23 @@ export function deleteCollection(id: string): Promise<{ deleted: boolean }> {
 
 export function listBacklinks(itemId: string): Promise<Backlink[]> {
   return rpc<Backlink[]>("relations.backlinks", { item_id: itemId });
+}
+
+export async function uploadAsset(file: File): Promise<Asset> {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      resolve(result.split(",", 2)[1] ?? "");
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+    reader.readAsDataURL(file);
+  });
+  return rpc<Asset>("assets.upload", {
+    name: file.name,
+    mime: file.type || "application/octet-stream",
+    data,
+  });
 }
 
 export async function importSnapshot(file: File): Promise<{
