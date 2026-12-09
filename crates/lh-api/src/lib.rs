@@ -15,8 +15,8 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use lh_app::{AppError, ItemService};
-use lh_domain::{DomainError, Lifecycle};
+use lh_app::{AppError, ItemService, MetadataUpdate};
+use lh_domain::{DomainError, ItemRelation, Lifecycle};
 use lh_ports::{
     AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats,
     StoreError,
@@ -317,10 +317,15 @@ fn dispatch<S: ItemStore>(
             let params: UpdateParams = parse_params(params)?;
             let item = state
                 .service
-                .update(
+                .update_with_metadata(
                     &params.id,
                     params.title,
                     params.body.unwrap_or_default(),
+                    MetadataUpdate {
+                        tags: params.tags,
+                        collections: params.collections,
+                        relations: params.relations,
+                    },
                     params.expected_version,
                 )
                 .map_err(map_app_error)?;
@@ -520,6 +525,9 @@ struct UpdateParams {
     id: String,
     title: String,
     body: Option<String>,
+    tags: Option<Vec<String>>,
+    collections: Option<Vec<String>>,
+    relations: Option<Vec<ItemRelation>>,
     expected_version: u64,
 }
 

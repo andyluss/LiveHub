@@ -60,8 +60,14 @@ impl std::str::FromStr for Lifecycle {
     }
 }
 
-/// A persisted information item. P0/P1 keep the shape intentionally small;
-/// schema/properties/relations arrive in later phases.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemRelation {
+    pub predicate: String,
+    pub target_id: ItemId,
+}
+
+/// A persisted information item. P1.8 adds flat tags/collections and outgoing
+/// relations; a full graph/backlink layer arrives later.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: ItemId,
@@ -72,6 +78,12 @@ pub struct Item {
     pub version: u64,
     #[serde(default)]
     pub lifecycle: Lifecycle,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub collections: Vec<String>,
+    #[serde(default)]
+    pub relations: Vec<ItemRelation>,
 }
 
 /// Facts that have happened. Events are immutable and serializable.
@@ -86,6 +98,12 @@ pub enum ItemEvent {
         body: String,
         at: String,
         version: u64,
+        #[serde(default)]
+        tags: Option<Vec<String>>,
+        #[serde(default)]
+        collections: Option<Vec<String>>,
+        #[serde(default)]
+        relations: Option<Vec<ItemRelation>>,
     },
     Archived {
         id: ItemId,
@@ -137,6 +155,9 @@ pub enum ItemCommand {
         id: ItemId,
         title: String,
         body: String,
+        tags: Option<Vec<String>>,
+        collections: Option<Vec<String>>,
+        relations: Option<Vec<ItemRelation>>,
         expected_version: u64,
     },
     Archive {
@@ -182,6 +203,18 @@ pub enum DomainError {
         from: Lifecycle,
         action: &'static str,
     },
+    #[error("tag/collection is too long (max 64 characters)")]
+    LabelTooLong,
+    #[error("too many tags/collections (max 50)")]
+    TooManyLabels,
+    #[error("relation predicate must not be empty or longer than 64 characters")]
+    InvalidRelationPredicate,
+    #[error("relation target must not be empty or point to the item itself")]
+    InvalidRelationTarget,
+    #[error("too many relations (max 200)")]
+    TooManyRelations,
+    #[error("duplicate relation")]
+    DuplicateRelation,
 }
 
 /// Pure decision function: `(state, command, context) -> events`.
@@ -201,6 +234,9 @@ pub fn decide(
                 updated_at: ctx.now.clone(),
                 version: 1,
                 lifecycle: Lifecycle::Active,
+                tags: Vec::new(),
+                collections: Vec::new(),
+                relations: Vec::new(),
             };
 
             Ok(Decision {
@@ -211,12 +247,20 @@ pub fn decide(
             id,
             title,
             body,
+            tags,
+            collections,
+            relations,
             expected_version,
         } => {
             let current = require_item(state, &id)?;
             require_version(current, expected_version)?;
             require_active(current, "update")?;
             let (title, body) = validate_content(title, body)?;
+            let tags = tags.map(normalize_labels).transpose()?;
+            let collections = collections.map(normalize_labels).transpose()?;
+            let relations = relations
+                .map(|values| normalize_relations(values, &id))
+                .transpose()?;
 
             Ok(Decision {
                 events: vec![ItemEvent::Updated {
@@ -225,6 +269,9 @@ pub fn decide(
                     body,
                     at: ctx.now.clone(),
                     version: current.version + 1,
+                    tags,
+                    collections,
+                    relations,
                 }],
             })
         }
@@ -300,6 +347,9 @@ pub fn evolve(state: Option<&Item>, event: &ItemEvent) -> Option<Item> {
             body,
             at,
             version,
+            tags,
+            collections,
+            relations,
         } => state.and_then(|current| {
             (current.id.as_str() == id.as_str()).then(|| Item {
                 id: id.clone(),
@@ -309,6 +359,13 @@ pub fn evolve(state: Option<&Item>, event: &ItemEvent) -> Option<Item> {
                 updated_at: at.clone(),
                 version: *version,
                 lifecycle: current.lifecycle,
+                tags: tags.clone().unwrap_or_else(|| current.tags.clone()),
+                collections: collections
+                    .clone()
+                    .unwrap_or_else(|| current.collections.clone()),
+                relations: relations
+                    .clone()
+                    .unwrap_or_else(|| current.relations.clone()),
             })
         }),
         ItemEvent::Archived { id, at, version } => {
@@ -346,8 +403,62 @@ fn transition(
             updated_at: at.to_owned(),
             version: *version,
             lifecycle,
+            tags: current.tags.clone(),
+            collections: current.collections.clone(),
+            relations: current.relations.clone(),
         })
     })
+}
+
+fn normalize_labels(values: Vec<String>) -> Result<Vec<String>, DomainError> {
+    let mut out = Vec::new();
+    for value in values {
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        if value.chars().count() > 64 {
+            return Err(DomainError::LabelTooLong);
+        }
+        if !out.iter().any(|existing| existing == value) {
+            out.push(value.to_owned());
+        }
+    }
+    if out.len() > 50 {
+        return Err(DomainError::TooManyLabels);
+    }
+    Ok(out)
+}
+
+fn normalize_relations(
+    values: Vec<ItemRelation>,
+    item_id: &ItemId,
+) -> Result<Vec<ItemRelation>, DomainError> {
+    let mut out: Vec<ItemRelation> = Vec::new();
+    for relation in values {
+        let predicate = relation.predicate.trim();
+        if predicate.is_empty() || predicate.chars().count() > 64 {
+            return Err(DomainError::InvalidRelationPredicate);
+        }
+        let target = relation.target_id.trim();
+        if target.is_empty() || target == item_id {
+            return Err(DomainError::InvalidRelationTarget);
+        }
+        if out
+            .iter()
+            .any(|existing| existing.predicate == predicate && existing.target_id == target)
+        {
+            continue;
+        }
+        out.push(ItemRelation {
+            predicate: predicate.to_owned(),
+            target_id: target.to_owned(),
+        });
+    }
+    if out.len() > 200 {
+        return Err(DomainError::TooManyRelations);
+    }
+    Ok(out)
 }
 
 fn validate_content(title: String, body: String) -> Result<(String, String), DomainError> {
@@ -444,6 +555,9 @@ mod tests {
                 id: item.id.clone(),
                 title: "Updated".to_owned(),
                 body: "new body".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
                 expected_version: 1,
             },
             &ctx(),
@@ -460,6 +574,9 @@ mod tests {
                 id: updated.id.clone(),
                 title: "Stale".to_owned(),
                 body: String::new(),
+                tags: None,
+                collections: None,
+                relations: None,
                 expected_version: 1,
             },
             &ctx(),
@@ -471,6 +588,61 @@ mod tests {
                 actual: 2
             })
         );
+    }
+
+    #[test]
+    fn update_normalizes_tags_collections_and_relations() {
+        let item = created();
+        let relation = ItemRelation {
+            predicate: "references".to_owned(),
+            target_id: "01JTARGET0000000000000000".to_owned(),
+        };
+        let decision = decide(
+            Some(&item),
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Metadata".to_owned(),
+                body: String::new(),
+                tags: Some(vec![
+                    "  rust  ".to_owned(),
+                    "rust".to_owned(),
+                    "".to_owned(),
+                ]),
+                collections: Some(vec![" reading ".to_owned()]),
+                relations: Some(vec![relation.clone(), relation]),
+                expected_version: 1,
+            },
+            &ctx(),
+        )
+        .expect("metadata update");
+        let updated = evolve(Some(&item), &decision.events[0]).expect("updated");
+        assert_eq!(updated.tags, vec!["rust"]);
+        assert_eq!(updated.collections, vec!["reading"]);
+        assert_eq!(updated.relations.len(), 1);
+        assert_eq!(updated.relations[0].predicate, "references");
+    }
+
+    #[test]
+    fn self_relation_is_rejected() {
+        let item = created();
+        let err = decide(
+            Some(&item),
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Self".to_owned(),
+                body: String::new(),
+                tags: None,
+                collections: None,
+                relations: Some(vec![ItemRelation {
+                    predicate: "related_to".to_owned(),
+                    target_id: item.id.clone(),
+                }]),
+                expected_version: 1,
+            },
+            &ctx(),
+        )
+        .expect_err("self relation");
+        assert_eq!(err, DomainError::InvalidRelationTarget);
     }
 
     #[test]
@@ -552,6 +724,9 @@ mod tests {
                 id: archived.id.clone(),
                 title: "No".to_owned(),
                 body: String::new(),
+                tags: None,
+                collections: None,
+                relations: None,
                 expected_version: 2,
             },
             &ctx(),

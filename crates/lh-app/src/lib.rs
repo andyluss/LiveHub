@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 use lh_domain::{
-    CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
+    CommandContext, Decision, DomainError, Item, ItemCommand, ItemRelation, Lifecycle, decide,
+    evolve,
 };
 use lh_ports::{
     AuditCheckpoint, AuditEvent, AuditVerification, CheckpointVerification, ImportReport,
@@ -38,6 +39,13 @@ pub enum AppError {
     InvalidCursor,
     #[error("search index changed; cursor is stale")]
     StaleCursor,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MetadataUpdate {
+    pub tags: Option<Vec<String>>,
+    pub collections: Option<Vec<String>>,
+    pub relations: Option<Vec<ItemRelation>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,6 +102,25 @@ impl<S: ItemStore> ItemService<S> {
         body: String,
         expected_version: u64,
     ) -> Result<Item, AppError> {
+        self.update_with_metadata(id, title, body, MetadataUpdate::default(), expected_version)
+    }
+
+    pub fn update_with_metadata(
+        &self,
+        id: &str,
+        title: String,
+        body: String,
+        metadata: MetadataUpdate,
+        expected_version: u64,
+    ) -> Result<Item, AppError> {
+        if let Some(relations) = &metadata.relations {
+            for relation in relations {
+                if self.store.get_item(&relation.target_id)?.is_none() {
+                    return Err(AppError::NotFound(relation.target_id.clone()));
+                }
+            }
+        }
+
         let current = self.get(id)?;
         let ctx = context_for(id);
         let decision = decide(
@@ -102,6 +129,9 @@ impl<S: ItemStore> ItemService<S> {
                 id: id.to_owned(),
                 title,
                 body,
+                tags: metadata.tags,
+                collections: metadata.collections,
+                relations: metadata.relations,
                 expected_version,
             },
             &ctx,

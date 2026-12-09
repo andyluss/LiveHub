@@ -66,7 +66,10 @@ impl SqliteStore {
                 created_at  TEXT NOT NULL,
                 updated_at  TEXT NOT NULL,
                 version     INTEGER NOT NULL,
-                lifecycle   TEXT NOT NULL DEFAULT 'active'
+                lifecycle   TEXT NOT NULL DEFAULT 'active',
+                tags_json        TEXT NOT NULL DEFAULT '[]',
+                collections_json TEXT NOT NULL DEFAULT '[]',
+                relations_json   TEXT NOT NULL DEFAULT '[]'
             );
 
             CREATE TABLE IF NOT EXISTS audit_checkpoints (
@@ -86,7 +89,7 @@ impl SqliteStore {
         )
         .map_err(db_error)?;
 
-        ensure_lifecycle_column(&conn)?;
+        ensure_item_columns(&conn)?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_items_lifecycle ON items (lifecycle)",
             [],
@@ -111,7 +114,8 @@ impl SqliteStore {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, title, body, created_at, updated_at, version, lifecycle
+                "SELECT id, title, body, created_at, updated_at, version, lifecycle,
+                        tags_json, collections_json, relations_json
                  FROM items
                  ORDER BY created_at ASC, id ASC",
             )
@@ -195,14 +199,18 @@ impl ItemStore for SqliteStore {
 
         tx.execute(
             "INSERT INTO items
-                (id, title, body, created_at, updated_at, version, lifecycle)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                (id, title, body, created_at, updated_at, version, lifecycle,
+                 tags_json, collections_json, relations_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 body = excluded.body,
                 updated_at = excluded.updated_at,
                 version = excluded.version,
-                lifecycle = excluded.lifecycle",
+                lifecycle = excluded.lifecycle,
+                tags_json = excluded.tags_json,
+                collections_json = excluded.collections_json,
+                relations_json = excluded.relations_json",
             params![
                 item.id,
                 item.title,
@@ -210,7 +218,10 @@ impl ItemStore for SqliteStore {
                 item.created_at,
                 item.updated_at,
                 item.version as i64,
-                item.lifecycle.as_str()
+                item.lifecycle.as_str(),
+                serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
+                serde_json::to_string(&item.collections).unwrap_or_else(|_| "[]".to_owned()),
+                serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned())
             ],
         )
         .map_err(db_error)?;
@@ -226,7 +237,8 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         let mut stmt = if lifecycle.is_some() {
             conn.prepare(
-                "SELECT id, title, body, created_at, updated_at, version, lifecycle
+                "SELECT id, title, body, created_at, updated_at, version, lifecycle,
+                        tags_json, collections_json, relations_json
                  FROM items
                  WHERE lifecycle = ?1
                  ORDER BY created_at DESC, id DESC
@@ -234,7 +246,8 @@ impl ItemStore for SqliteStore {
             )
         } else {
             conn.prepare(
-                "SELECT id, title, body, created_at, updated_at, version, lifecycle
+                "SELECT id, title, body, created_at, updated_at, version, lifecycle,
+                        tags_json, collections_json, relations_json
                  FROM items
                  ORDER BY created_at DESC, id DESC
                  LIMIT ?1",
@@ -264,7 +277,8 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         let mut stmt = if lifecycle.is_some() {
             conn.prepare(
-                r"SELECT id, title, body, created_at, updated_at, version, lifecycle
+                r"SELECT id, title, body, created_at, updated_at, version, lifecycle,
+                        tags_json, collections_json, relations_json
                   FROM items
                   WHERE (title LIKE ?1 ESCAPE '\' OR body LIKE ?1 ESCAPE '\')
                     AND lifecycle = ?2
@@ -273,7 +287,8 @@ impl ItemStore for SqliteStore {
             )
         } else {
             conn.prepare(
-                r"SELECT id, title, body, created_at, updated_at, version, lifecycle
+                r"SELECT id, title, body, created_at, updated_at, version, lifecycle,
+                        tags_json, collections_json, relations_json
                   FROM items
                   WHERE title LIKE ?1 ESCAPE '\' OR body LIKE ?1 ESCAPE '\'
                   ORDER BY updated_at DESC, id DESC
@@ -297,7 +312,8 @@ impl ItemStore for SqliteStore {
     fn get_item(&self, id: &str) -> Result<Option<Item>, StoreError> {
         let conn = self.connect()?;
         conn.query_row(
-            "SELECT id, title, body, created_at, updated_at, version, lifecycle
+            "SELECT id, title, body, created_at, updated_at, version, lifecycle,
+                        tags_json, collections_json, relations_json
              FROM items WHERE id = ?1",
             params![id],
             row_to_item,
@@ -539,8 +555,9 @@ impl ItemStore for SqliteStore {
         for item in &snapshot.items {
             tx.execute(
                 "INSERT INTO items
-                    (id, title, body, created_at, updated_at, version, lifecycle)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    (id, title, body, created_at, updated_at, version, lifecycle,
+                     tags_json, collections_json, relations_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     item.id,
                     item.title,
@@ -548,7 +565,10 @@ impl ItemStore for SqliteStore {
                     item.created_at,
                     item.updated_at,
                     item.version as i64,
-                    item.lifecycle.as_str()
+                    item.lifecycle.as_str(),
+                    serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
+                    serde_json::to_string(&item.collections).unwrap_or_else(|_| "[]".to_owned()),
+                    serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned())
                 ],
             )
             .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
@@ -562,7 +582,7 @@ impl ItemStore for SqliteStore {
     }
 }
 
-fn ensure_lifecycle_column(conn: &Connection) -> Result<(), StoreError> {
+fn ensure_item_columns(conn: &Connection) -> Result<(), StoreError> {
     let mut stmt = conn.prepare("PRAGMA table_info(items)").map_err(db_error)?;
     let names: Vec<String> = stmt
         .query_map([], |row| row.get(1))
@@ -571,12 +591,29 @@ fn ensure_lifecycle_column(conn: &Connection) -> Result<(), StoreError> {
         .map_err(db_error)?;
     drop(stmt);
 
-    if !names.iter().any(|name| name == "lifecycle") {
-        conn.execute(
+    let columns = [
+        (
+            "lifecycle",
             "ALTER TABLE items ADD COLUMN lifecycle TEXT NOT NULL DEFAULT 'active'",
-            [],
-        )
-        .map_err(db_error)?;
+        ),
+        (
+            "tags_json",
+            "ALTER TABLE items ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'",
+        ),
+        (
+            "collections_json",
+            "ALTER TABLE items ADD COLUMN collections_json TEXT NOT NULL DEFAULT '[]'",
+        ),
+        (
+            "relations_json",
+            "ALTER TABLE items ADD COLUMN relations_json TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ];
+
+    for (name, ddl) in columns {
+        if !names.iter().any(|existing| existing == name) {
+            conn.execute(ddl, []).map_err(db_error)?;
+        }
     }
     Ok(())
 }
@@ -616,6 +653,11 @@ fn row_to_item(row: &Row<'_>) -> rusqlite::Result<Item> {
     let lifecycle = lifecycle_raw
         .parse::<Lifecycle>()
         .map_err(|_| rusqlite::Error::InvalidColumnType(6, "lifecycle".to_owned(), Type::Text))?;
+    let tags: Vec<String> = serde_json::from_str(&row.get::<_, String>(7)?).unwrap_or_default();
+    let collections: Vec<String> =
+        serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default();
+    let relations: Vec<lh_domain::ItemRelation> =
+        serde_json::from_str(&row.get::<_, String>(9)?).unwrap_or_default();
     Ok(Item {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -624,6 +666,9 @@ fn row_to_item(row: &Row<'_>) -> rusqlite::Result<Item> {
         updated_at: row.get(4)?,
         version: row.get::<_, i64>(5)? as u64,
         lifecycle,
+        tags,
+        collections,
+        relations,
     })
 }
 
@@ -665,7 +710,7 @@ fn db_error(err: rusqlite::Error) -> StoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lh_domain::{CommandContext, ItemCommand, decide, evolve, replay};
+    use lh_domain::{CommandContext, ItemCommand, ItemRelation, decide, evolve, replay};
     use tempfile::tempdir;
 
     fn make_item(title: &str, id: &str) -> (Item, ItemEvent) {
@@ -752,6 +797,9 @@ mod tests {
                 id: item.id.clone(),
                 title: "Lifecycle v2".to_owned(),
                 body: "updated body".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
                 expected_version: 1,
             },
         );
@@ -815,6 +863,68 @@ mod tests {
         );
         assert_eq!(restored.lifecycle, Lifecycle::Active);
         assert_eq!(store.stats().expect("stats").events, 5);
+    }
+
+    #[test]
+    fn metadata_projection_and_snapshot_round_trip() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let (item, event) = make_item("Metadata", "01JTESTITEM000000000000007");
+        store.append_event(&event, &item).expect("append");
+        let target = Item {
+            id: "01JTARGET0000000000000000".to_owned(),
+            title: "Target".to_owned(),
+            body: String::new(),
+            created_at: "2026-12-09T07:00:00Z".to_owned(),
+            updated_at: "2026-12-09T07:00:00Z".to_owned(),
+            version: 1,
+            lifecycle: Lifecycle::Active,
+            tags: Vec::new(),
+            collections: Vec::new(),
+            relations: Vec::new(),
+        };
+        store
+            .append_event(
+                &ItemEvent::Created {
+                    item: target.clone(),
+                },
+                &target,
+            )
+            .expect("target");
+        let updated = append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Metadata".to_owned(),
+                body: "with tags".to_owned(),
+                tags: Some(vec!["rust".to_owned(), "local-first".to_owned()]),
+                collections: Some(vec!["reading".to_owned()]),
+                relations: Some(vec![ItemRelation {
+                    predicate: "references".to_owned(),
+                    target_id: target.id,
+                }]),
+                expected_version: 1,
+            },
+        );
+        let fetched = store.get_item(&updated.id).expect("get").expect("exists");
+        assert_eq!(fetched.tags, vec!["rust", "local-first"]);
+        assert_eq!(fetched.collections, vec!["reading"]);
+        assert_eq!(fetched.relations.len(), 1);
+
+        let snapshot = store
+            .export_snapshot("2026-12-09T08:00:00Z")
+            .expect("export");
+        let target_dir = tempdir().expect("temp dir");
+        let target_store =
+            SqliteStore::open(target_dir.path().join("target.sqlite")).expect("open target");
+        target_store.import_snapshot(&snapshot).expect("import");
+        let imported = target_store
+            .get_item(&updated.id)
+            .expect("get")
+            .expect("exists");
+        assert_eq!(imported.tags, vec!["rust", "local-first"]);
+        assert_eq!(imported.collections, vec!["reading"]);
     }
 
     #[test]
@@ -930,6 +1040,9 @@ mod tests {
                 id: item.id.clone(),
                 title: "Audit v2".to_owned(),
                 body: "two".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
                 expected_version: 1,
             },
         );
@@ -958,6 +1071,9 @@ mod tests {
                 id: item.id.clone(),
                 title: "Tamper v2".to_owned(),
                 body: "two".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
                 expected_version: 1,
             },
         );

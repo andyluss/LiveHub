@@ -1083,6 +1083,9 @@ mod tests {
             updated_at: "2026-12-09T07:00:00Z".to_owned(),
             version: 1,
             lifecycle,
+            tags: Vec::new(),
+            collections: Vec::new(),
+            relations: Vec::new(),
         }
     }
 
