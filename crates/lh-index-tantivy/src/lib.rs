@@ -27,7 +27,7 @@ use tantivy::{
 
 const WRITER_MEMORY_BYTES: usize = 50_000_000;
 const TITLE_BOOST: f32 = 2.0;
-const INDEX_VERSION: u32 = 2;
+const INDEX_VERSION: u32 = 3;
 
 type BuiltQuery = (Box<dyn Query>, HighlightTerms);
 
@@ -46,6 +46,8 @@ struct Fields {
     body_index: Field,
     title_phrase: Field,
     body_phrase: Field,
+    tags: Field,
+    collections: Field,
     lifecycle: Field,
 }
 
@@ -101,6 +103,12 @@ impl TantivyIndex {
         doc.add_text(self.fields.body_index, index_text(&item.body));
         doc.add_text(self.fields.title_phrase, phrase_text(&item.title));
         doc.add_text(self.fields.body_phrase, phrase_text(&item.body));
+        for tag in &item.tags {
+            doc.add_text(self.fields.tags, tag);
+        }
+        for collection in &item.collections {
+            doc.add_text(self.fields.collections, collection);
+        }
         doc.add_text(self.fields.lifecycle, item.lifecycle.as_str());
         doc
     }
@@ -205,6 +213,22 @@ impl TantivyIndex {
         text: &str,
         phrase: bool,
     ) -> Result<Option<Box<dyn Query>>, SearchError> {
+        if let Some(field_name @ ("tag" | "collection")) = field {
+            let value = text.trim();
+            if value.is_empty() {
+                return Ok(None);
+            }
+            let target = if field_name == "tag" {
+                self.fields.tags
+            } else {
+                self.fields.collections
+            };
+            return Ok(Some(Box::new(TermQuery::new(
+                Term::from_field_text(target, value),
+                IndexRecordOption::Basic,
+            ))));
+        }
+
         let tokens = if phrase {
             phrase_terms(text)
         } else {
@@ -436,6 +460,7 @@ fn collect_highlight_terms(node: &QueryNode, terms: &mut HighlightTerms) {
             match field.as_deref() {
                 Some("title") => terms.title.extend(tokens),
                 Some("body") => terms.body.extend(tokens),
+                Some("tag") | Some("collection") => {}
                 _ => {
                     terms.title.extend(tokens.iter().cloned());
                     terms.body.extend(tokens);
@@ -672,6 +697,8 @@ impl Fields {
             body_index: field(schema, "body_index")?,
             title_phrase: field(schema, "title_phrase")?,
             body_phrase: field(schema, "body_phrase")?,
+            tags: field(schema, "tags")?,
+            collections: field(schema, "collections")?,
             lifecycle: field(schema, "lifecycle")?,
         })
     }
@@ -692,6 +719,8 @@ fn build_schema() -> Schema {
     builder.add_text_field("body_index", TEXT);
     builder.add_text_field("title_phrase", TEXT);
     builder.add_text_field("body_phrase", TEXT);
+    builder.add_text_field("tags", STRING);
+    builder.add_text_field("collections", STRING);
     builder.add_text_field("lifecycle", STRING);
     builder.build()
 }
@@ -868,7 +897,7 @@ fn lex(input: &str) -> Result<Vec<Token>, SearchError> {
 
 fn split_field(word: &str) -> Option<(&str, &str)> {
     let (field, rest) = word.split_once(':')?;
-    if field == "title" || field == "body" {
+    if matches!(field, "title" | "body" | "tag" | "collection") {
         Some((field, rest))
     } else {
         None
@@ -1118,6 +1147,34 @@ mod tests {
         let tokens = tokenize("LiveHub 中文", true, false, true);
         assert!(tokens.contains(&"livehub".to_owned()));
         assert!(tokens.contains(&"中文".to_owned()));
+    }
+
+    #[test]
+    fn tag_and_collection_fields_filter_items() {
+        let dir = tempdir().expect("temp dir");
+        let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
+        let mut rust_item = item("a", "Rust 笔记", "ownership", Lifecycle::Active);
+        rust_item.tags = vec!["rust".to_owned(), "local-first".to_owned()];
+        rust_item.collections = vec!["reading".to_owned()];
+        let mut other = item("b", "Go 笔记", "goroutines", Lifecycle::Active);
+        other.tags = vec!["go".to_owned()];
+        other.collections = vec!["work".to_owned()];
+        index.rebuild(&[rust_item, other]).expect("rebuild");
+
+        let tag = index.search("tag:rust", None, 0, 10).expect("tag");
+        assert_eq!(tag.hits.len(), 1);
+        assert_eq!(tag.hits[0].id, "a");
+
+        let collection = index
+            .search("collection:reading", None, 0, 10)
+            .expect("collection");
+        assert_eq!(collection.hits.len(), 1);
+        assert_eq!(collection.hits[0].id, "a");
+
+        let combined = index
+            .search("tag:rust AND collection:reading", None, 0, 10)
+            .expect("combined");
+        assert_eq!(combined.hits.len(), 1);
     }
 
     #[test]
