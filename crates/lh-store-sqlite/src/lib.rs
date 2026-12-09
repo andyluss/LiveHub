@@ -7,8 +7,8 @@
 
 use lh_domain::{Item, ItemEvent, Lifecycle};
 use lh_ports::{
-    AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, ImportReport, ItemStore,
-    SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError, StoredEvent,
+    AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, ImportReport,
+    ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -67,6 +67,17 @@ impl SqliteStore {
                 updated_at  TEXT NOT NULL,
                 version     INTEGER NOT NULL,
                 lifecycle   TEXT NOT NULL DEFAULT 'active'
+            );
+
+            CREATE TABLE IF NOT EXISTS audit_checkpoints (
+                checkpoint_id   TEXT PRIMARY KEY,
+                schema_version  INTEGER NOT NULL,
+                created_at      TEXT NOT NULL,
+                head_seq        INTEGER NOT NULL,
+                head_hash       TEXT NOT NULL,
+                event_count     INTEGER NOT NULL,
+                note            TEXT,
+                checkpoint_hash TEXT NOT NULL
             );
 
             CREATE INDEX IF NOT EXISTS idx_items_created
@@ -411,6 +422,67 @@ impl ItemStore for SqliteStore {
             errors,
             truncated,
         })
+    }
+
+    fn event_hash_at(&self, seq: i64) -> Result<Option<String>, StoreError> {
+        let conn = self.connect()?;
+        conn.query_row(
+            "SELECT hash FROM events WHERE global_seq = ?1",
+            params![seq],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(db_error)
+    }
+
+    fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError> {
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO audit_checkpoints
+                (checkpoint_id, schema_version, created_at, head_seq, head_hash,
+                 event_count, note, checkpoint_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                checkpoint.checkpoint_id,
+                checkpoint.schema_version,
+                checkpoint.created_at,
+                checkpoint.head_seq,
+                checkpoint.head_hash,
+                checkpoint.event_count as i64,
+                checkpoint.note,
+                checkpoint.checkpoint_hash
+            ],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    fn list_checkpoints(&self, limit: usize) -> Result<Vec<AuditCheckpoint>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT checkpoint_id, schema_version, created_at, head_seq, head_hash,
+                        event_count, note, checkpoint_hash
+                 FROM audit_checkpoints
+                 ORDER BY created_at DESC, checkpoint_id DESC
+                 LIMIT ?1",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![limit_to_i64(limit)], |row| {
+                Ok(AuditCheckpoint {
+                    checkpoint_id: row.get(0)?,
+                    schema_version: row.get(1)?,
+                    created_at: row.get(2)?,
+                    head_seq: row.get(3)?,
+                    head_hash: row.get(4)?,
+                    event_count: row.get::<_, i64>(5)? as usize,
+                    note: row.get(6)?,
+                    checkpoint_hash: row.get(7)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError> {
@@ -805,6 +877,39 @@ mod tests {
         let items = store.list_items(None, 10).expect("list");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].lifecycle, Lifecycle::Active);
+    }
+
+    #[test]
+    fn checkpoints_persist_and_event_hash_is_readable() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let (item, event) = make_item("Checkpoint", "01JTESTITEM000000000000006");
+        store.append_event(&event, &item).expect("append");
+
+        let head_hash = store
+            .verify_audit()
+            .expect("verify")
+            .head_hash
+            .expect("head");
+        let checkpoint = AuditCheckpoint {
+            schema_version: 1,
+            checkpoint_id: "cp-1".to_owned(),
+            created_at: "2026-12-09T08:00:00Z".to_owned(),
+            head_seq: 1,
+            head_hash: head_hash.clone(),
+            event_count: 1,
+            note: Some("external anchor".to_owned()),
+            checkpoint_hash: "test-hash".to_owned(),
+        };
+        store.insert_checkpoint(&checkpoint).expect("insert");
+        let checkpoints = store.list_checkpoints(10).expect("list");
+        assert_eq!(checkpoints.len(), 1);
+        assert_eq!(checkpoints[0].checkpoint_id, "cp-1");
+        assert_eq!(
+            store.event_hash_at(1).expect("hash").as_deref(),
+            Some(head_hash.as_str())
+        );
+        assert!(store.event_hash_at(999).expect("missing").is_none());
     }
 
     #[test]

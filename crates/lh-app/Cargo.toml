@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }
+blake3.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 time.workspace = true

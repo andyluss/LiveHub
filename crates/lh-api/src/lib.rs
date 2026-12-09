@@ -18,7 +18,8 @@ use axum::{Json, Router};
 use lh_app::{AppError, ItemService};
 use lh_domain::{DomainError, Lifecycle};
 use lh_ports::{
-    AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats, StoreError,
+    AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats,
+    StoreError,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -84,6 +85,9 @@ where
         .route("/api/import", post(import_snapshot::<S>))
         .route("/api/stats", get(stats::<S>))
         .route("/api/audit/verify", get(verify_audit::<S>))
+        .route("/api/audit/checkpoint", post(create_checkpoint::<S>))
+        .route("/api/audit/checkpoints", get(list_checkpoints::<S>))
+        .route("/api/audit/checkpoint/verify", post(verify_checkpoint::<S>))
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(state, require_auth::<S>))
         .fallback_service(static_files)
@@ -406,6 +410,30 @@ fn dispatch<S: ItemStore>(
             let report: AuditVerification = state.service.verify_audit().map_err(map_app_error)?;
             to_value(report)
         }
+        "audit.checkpoint" => {
+            let params: CheckpointParams = parse_params(params)?;
+            let checkpoint = state
+                .service
+                .create_checkpoint(params.note)
+                .map_err(map_app_error)?;
+            to_value(checkpoint)
+        }
+        "audit.checkpoints" => {
+            let params: LimitParams = parse_params(params)?;
+            let checkpoints = state
+                .service
+                .list_checkpoints(params.limit)
+                .map_err(map_app_error)?;
+            to_value(checkpoints)
+        }
+        "audit.verify_checkpoint" => {
+            let checkpoint: AuditCheckpoint = parse_params(params)?;
+            let verification = state
+                .service
+                .verify_checkpoint(&checkpoint)
+                .map_err(map_app_error)?;
+            to_value(verification)
+        }
         "data.export" => {
             let snapshot = state.service.export().map_err(map_app_error)?;
             to_value(snapshot)
@@ -533,6 +561,11 @@ struct GetParams {
     id: String,
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct CheckpointParams {
+    note: Option<String>,
+}
+
 async fn export_snapshot<S>(State(state): State<ApiState<S>>) -> Response
 where
     S: ItemStore + 'static,
@@ -586,6 +619,42 @@ where
 {
     match state.service.verify_audit() {
         Ok(report) => Json(report).into_response(),
+        Err(err) => api_error(err),
+    }
+}
+
+async fn create_checkpoint<S>(
+    State(state): State<ApiState<S>>,
+    Json(params): Json<CheckpointParams>,
+) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.create_checkpoint(params.note) {
+        Ok(checkpoint) => Json(checkpoint).into_response(),
+        Err(err) => api_error(err),
+    }
+}
+
+async fn list_checkpoints<S>(State(state): State<ApiState<S>>) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.list_checkpoints(Some(50)) {
+        Ok(checkpoints) => Json(checkpoints).into_response(),
+        Err(err) => api_error(err),
+    }
+}
+
+async fn verify_checkpoint<S>(
+    State(state): State<ApiState<S>>,
+    Json(checkpoint): Json<AuditCheckpoint>,
+) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.verify_checkpoint(&checkpoint) {
+        Ok(verification) => Json(verification).into_response(),
         Err(err) => api_error(err),
     }
 }

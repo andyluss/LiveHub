@@ -9,8 +9,9 @@ use lh_domain::{
     CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
 };
 use lh_ports::{
-    AuditEvent, AuditVerification, ImportReport, ItemStore, SearchCursor, SearchError,
-    SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    AuditCheckpoint, AuditEvent, AuditVerification, CheckpointVerification, ImportReport,
+    ItemStore, SearchCursor, SearchError, SearchHighlight, SearchIndex,
+    SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -272,6 +273,74 @@ impl<S: ItemStore> ItemService<S> {
         Ok(self.store.verify_audit()?)
     }
 
+    pub fn create_checkpoint(&self, note: Option<String>) -> Result<AuditCheckpoint, AppError> {
+        let report = self.store.verify_audit()?;
+        let (head_seq, head_hash) = if report.checked == 0 {
+            (0, "genesis".to_owned())
+        } else {
+            (
+                report.head_seq.unwrap_or(0),
+                report.head_hash.unwrap_or_else(|| "genesis".to_owned()),
+            )
+        };
+        let mut checkpoint = AuditCheckpoint {
+            schema_version: 1,
+            checkpoint_id: ulid::Ulid::new().to_string(),
+            created_at: now_rfc3339(),
+            head_seq,
+            head_hash,
+            event_count: report.checked,
+            note,
+            checkpoint_hash: String::new(),
+        };
+        checkpoint.checkpoint_hash = checkpoint_hash(&checkpoint);
+        self.store.insert_checkpoint(&checkpoint)?;
+        Ok(checkpoint)
+    }
+
+    pub fn list_checkpoints(&self, limit: Option<usize>) -> Result<Vec<AuditCheckpoint>, AppError> {
+        Ok(self.store.list_checkpoints(clamp_limit(limit))?)
+    }
+
+    pub fn verify_checkpoint(
+        &self,
+        checkpoint: &AuditCheckpoint,
+    ) -> Result<CheckpointVerification, AppError> {
+        let hash_valid = checkpoint_hash(checkpoint) == checkpoint.checkpoint_hash;
+        let schema_valid = checkpoint.schema_version == 1;
+        let chain = self.store.verify_audit()?;
+        let anchor_found = if checkpoint.head_seq == 0 {
+            checkpoint.head_hash == "genesis"
+        } else {
+            self.store.event_hash_at(checkpoint.head_seq)?.as_deref()
+                == Some(checkpoint.head_hash.as_str())
+        };
+        let valid = hash_valid && schema_valid && chain.valid && anchor_found;
+        let message = if valid {
+            "checkpoint is valid and still anchored in the event chain".to_owned()
+        } else if !hash_valid {
+            "checkpoint hash does not match its contents".to_owned()
+        } else if !schema_valid {
+            "unsupported checkpoint schema version".to_owned()
+        } else if !chain.valid {
+            "event chain verification failed".to_owned()
+        } else if !anchor_found {
+            "checkpoint head is no longer present in the event chain".to_owned()
+        } else {
+            "checkpoint verification failed".to_owned()
+        };
+        Ok(CheckpointVerification {
+            checkpoint_id: checkpoint.checkpoint_id.clone(),
+            valid,
+            checkpoint_hash_valid: hash_valid,
+            chain_valid: chain.valid,
+            anchor_found,
+            current_head_seq: chain.head_seq,
+            current_head_hash: chain.head_hash,
+            message,
+        })
+    }
+
     pub fn export(&self) -> Result<Snapshot, AppError> {
         Ok(self.store.export_snapshot(&now_rfc3339())?)
     }
@@ -310,6 +379,23 @@ impl<S: ItemStore> ItemService<S> {
         }
         Ok(item)
     }
+}
+
+fn checkpoint_hash(checkpoint: &AuditCheckpoint) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"livehub-audit-checkpoint-v1\0");
+    hasher.update(checkpoint.checkpoint_id.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(checkpoint.created_at.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(checkpoint.head_seq.to_string().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(checkpoint.head_hash.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(checkpoint.event_count.to_string().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(checkpoint.note.as_deref().unwrap_or("").as_bytes());
+    hasher.finalize().to_hex().to_string()
 }
 
 fn encode_cursor(cursor: SearchCursor) -> String {

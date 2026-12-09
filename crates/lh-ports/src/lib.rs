@@ -63,6 +63,30 @@ pub enum AuditIssueKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditCheckpoint {
+    pub schema_version: u32,
+    pub checkpoint_id: String,
+    pub created_at: String,
+    pub head_seq: i64,
+    pub head_hash: String,
+    pub event_count: usize,
+    pub note: Option<String>,
+    pub checkpoint_hash: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckpointVerification {
+    pub checkpoint_id: String,
+    pub valid: bool,
+    pub checkpoint_hash_valid: bool,
+    pub chain_valid: bool,
+    pub anchor_found: bool,
+    pub current_head_seq: Option<i64>,
+    pub current_head_hash: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditIssue {
     pub seq: i64,
     pub event_id: String,
@@ -192,6 +216,9 @@ pub trait ItemStore: Send + Sync {
     fn recent_events(&self, limit: usize) -> Result<Vec<AuditEvent>, StoreError>;
     fn stats(&self) -> Result<Stats, StoreError>;
     fn verify_audit(&self) -> Result<AuditVerification, StoreError>;
+    fn event_hash_at(&self, seq: i64) -> Result<Option<String>, StoreError>;
+    fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;
+    fn list_checkpoints(&self, limit: usize) -> Result<Vec<AuditCheckpoint>, StoreError>;
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError>;
     fn import_snapshot(&self, snapshot: &Snapshot) -> Result<ImportReport, StoreError>;
 }
