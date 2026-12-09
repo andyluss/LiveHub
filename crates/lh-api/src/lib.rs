@@ -371,7 +371,13 @@ fn dispatch<S: ItemStore>(
             let lifecycle = parse_lifecycle(params.lifecycle)?;
             let items = state
                 .service
-                .list(lifecycle, params.limit)
+                .list_filtered(
+                    lifecycle,
+                    params.tag.as_deref(),
+                    params.collection.as_deref(),
+                    params.sort.as_deref(),
+                    params.limit,
+                )
                 .map_err(map_app_error)?;
             to_value(items)
         }
@@ -461,6 +467,34 @@ fn dispatch<S: ItemStore>(
                 .backlinks(&params.item_id)
                 .map_err(map_app_error)?;
             to_value(backlinks)
+        }
+        "views.list" => {
+            let views = state.service.list_views().map_err(map_app_error)?;
+            to_value(views)
+        }
+        "views.create" => {
+            let params: ViewParams = parse_params(params)?;
+            let lifecycle = parse_lifecycle(params.lifecycle)?;
+            let view = state
+                .service
+                .create_view(
+                    &params.name,
+                    &params.query,
+                    lifecycle,
+                    params.tag,
+                    params.collection,
+                    params.sort.as_deref().unwrap_or("updated"),
+                )
+                .map_err(map_app_error)?;
+            to_value(view)
+        }
+        "views.delete" => {
+            let params: CollectionIdParams = parse_params(params)?;
+            state
+                .service
+                .delete_view(&params.id)
+                .map_err(map_app_error)?;
+            to_value(serde_json::json!({ "deleted": true }))
         }
         "assets.upload" => {
             let params: AssetUploadParams = parse_params(params)?;
@@ -577,6 +611,7 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::EmptyQuery => RpcError::invalid_params("query must not be empty"),
         AppError::InvalidCollection => RpcError::invalid_params("invalid collection name"),
         AppError::InvalidAsset => RpcError::invalid_params("invalid asset"),
+        AppError::InvalidView => RpcError::invalid_params("invalid saved view"),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
         AppError::InvalidCursor => RpcError::invalid_params("invalid search cursor"),
         AppError::StaleCursor => RpcError::new(
@@ -620,6 +655,9 @@ struct LimitParams {
 #[derive(Debug, Default, Deserialize)]
 struct ListParams {
     lifecycle: Option<String>,
+    tag: Option<String>,
+    collection: Option<String>,
+    sort: Option<String>,
     limit: Option<usize>,
 }
 
@@ -652,6 +690,17 @@ struct CheckpointParams {
 #[derive(Debug, Deserialize)]
 struct CollectionParams {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ViewParams {
+    name: String,
+    #[serde(default)]
+    query: String,
+    lifecycle: Option<String>,
+    tag: Option<String>,
+    collection: Option<String>,
+    sort: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -843,6 +892,7 @@ fn api_error(error: AppError) -> Response {
         | AppError::EmptyDecision
         | AppError::InvalidCollection
         | AppError::InvalidAsset
+        | AppError::InvalidView
         | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
         AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,

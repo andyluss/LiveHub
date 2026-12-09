@@ -58,6 +58,19 @@ pub struct Collection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedView {
+    pub id: String,
+    pub name: String,
+    pub query: String,
+    pub lifecycle: Option<Lifecycle>,
+    pub tag: Option<String>,
+    pub collection: Option<String>,
+    pub sort: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asset {
     pub id: String,
     pub name: String,
@@ -263,6 +276,10 @@ pub trait ItemStore: Send + Sync {
     ) -> Result<Asset, StoreError>;
     fn get_asset(&self, id: &str) -> Result<Option<(Asset, Vec<u8>)>, StoreError>;
     fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError>;
+    fn create_view(&self, view: &SavedView) -> Result<(), StoreError>;
+    fn list_views(&self) -> Result<Vec<SavedView>, StoreError>;
+    fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;
+    fn delete_view(&self, id: &str) -> Result<bool, StoreError>;
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;
     fn list_checkpoints(&self, limit: usize) -> Result<Vec<AuditCheckpoint>, StoreError>;
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError>;

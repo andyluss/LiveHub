@@ -12,8 +12,8 @@ use lh_domain::{
 };
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, CheckpointVerification,
-    Collection, ImportReport, ItemStore, SearchCursor, SearchError, SearchHighlight, SearchIndex,
-    SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    Collection, ImportReport, ItemStore, SavedView, SearchCursor, SearchError, SearchHighlight,
+    SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -38,6 +38,8 @@ pub enum AppError {
     InvalidCollection,
     #[error("invalid asset")]
     InvalidAsset,
+    #[error("invalid saved view")]
+    InvalidView,
     #[error("domain decision produced no events")]
     EmptyDecision,
     #[error("invalid search cursor")]
@@ -333,6 +335,78 @@ impl<S: ItemStore> ItemService<S> {
         limit: Option<usize>,
     ) -> Result<Vec<Item>, AppError> {
         Ok(self.store.list_items(lifecycle, clamp_limit(limit))?)
+    }
+
+    pub fn list_filtered(
+        &self,
+        lifecycle: Option<Lifecycle>,
+        tag: Option<&str>,
+        collection: Option<&str>,
+        sort: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<Item>, AppError> {
+        let sort = sort.unwrap_or("updated");
+        if !matches!(sort, "updated" | "created" | "title" | "relevance") {
+            return Err(AppError::InvalidView);
+        }
+        let mut items = self.store.list_items(None, 1_000_000)?;
+        items.retain(|item| {
+            lifecycle.is_none_or(|expected| item.lifecycle == expected)
+                && tag.is_none_or(|tag| item.tags.iter().any(|value| value == tag))
+                && collection.is_none_or(|collection| {
+                    item.collections.iter().any(|value| value == collection)
+                })
+        });
+        match sort {
+            "created" => items.sort_by(|a, b| b.created_at.cmp(&a.created_at)),
+            "title" => items.sort_by(|a, b| a.title.cmp(&b.title)),
+            _ => items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at)),
+        }
+        items.truncate(clamp_limit(limit));
+        Ok(items)
+    }
+
+    pub fn list_views(&self) -> Result<Vec<SavedView>, AppError> {
+        Ok(self.store.list_views()?)
+    }
+
+    pub fn create_view(
+        &self,
+        name: &str,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        tag: Option<String>,
+        collection: Option<String>,
+        sort: &str,
+    ) -> Result<SavedView, AppError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 80 {
+            return Err(AppError::InvalidView);
+        }
+        if !matches!(sort, "updated" | "created" | "title" | "relevance") {
+            return Err(AppError::InvalidView);
+        }
+        let now = now_rfc3339();
+        let view = SavedView {
+            id: ulid::Ulid::new().to_string(),
+            name: name.to_owned(),
+            query: query.trim().to_owned(),
+            lifecycle,
+            tag,
+            collection,
+            sort: sort.to_owned(),
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        self.store.create_view(&view)?;
+        Ok(view)
+    }
+
+    pub fn delete_view(&self, id: &str) -> Result<(), AppError> {
+        if !self.store.delete_view(id)? {
+            return Err(AppError::NotFound(id.to_owned()));
+        }
+        Ok(())
     }
 
     pub fn search(

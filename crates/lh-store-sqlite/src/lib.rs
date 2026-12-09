@@ -8,8 +8,8 @@
 use lh_domain::{Item, ItemEvent, Lifecycle};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Collection, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError,
-    StoredEvent,
+    Collection, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, Stats,
+    StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -109,6 +109,18 @@ impl SqliteStore {
                 mime       TEXT NOT NULL,
                 size       INTEGER NOT NULL,
                 created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS saved_views (
+                id         TEXT PRIMARY KEY,
+                name       TEXT NOT NULL,
+                query      TEXT NOT NULL,
+                lifecycle  TEXT,
+                tag        TEXT,
+                collection TEXT,
+                sort       TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             );
 
             CREATE INDEX IF NOT EXISTS idx_items_created
@@ -665,6 +677,84 @@ impl ItemStore for SqliteStore {
             })
             .map_err(db_error)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn create_view(&self, view: &SavedView) -> Result<(), StoreError> {
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO saved_views
+                (id, name, query, lifecycle, tag, collection, sort, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                view.id,
+                view.name,
+                view.query,
+                view.lifecycle.map(|lifecycle| lifecycle.as_str()),
+                view.tag,
+                view.collection,
+                view.sort,
+                view.created_at,
+                view.updated_at
+            ],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    fn list_views(&self) -> Result<Vec<SavedView>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, query, lifecycle, tag, collection, sort, created_at, updated_at
+                 FROM saved_views ORDER BY name",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                let lifecycle: Option<String> = row.get(3)?;
+                Ok(SavedView {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    query: row.get(2)?,
+                    lifecycle: lifecycle.and_then(|value| value.parse().ok()),
+                    tag: row.get(4)?,
+                    collection: row.get(5)?,
+                    sort: row.get(6)?,
+                    created_at: row.get(7)?,
+                    updated_at: row.get(8)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn update_view(&self, view: &SavedView) -> Result<bool, StoreError> {
+        let conn = self.connect()?;
+        let changed = conn
+            .execute(
+                "UPDATE saved_views SET name=?2, query=?3, lifecycle=?4, tag=?5,
+                    collection=?6, sort=?7, updated_at=?8 WHERE id=?1",
+                params![
+                    view.id,
+                    view.name,
+                    view.query,
+                    view.lifecycle.map(|lifecycle| lifecycle.as_str()),
+                    view.tag,
+                    view.collection,
+                    view.sort,
+                    view.updated_at
+                ],
+            )
+            .map_err(db_error)?;
+        Ok(changed > 0)
+    }
+
+    fn delete_view(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.connect()?;
+        let changed = conn
+            .execute("DELETE FROM saved_views WHERE id = ?1", params![id])
+            .map_err(db_error)?;
+        Ok(changed > 0)
     }
 
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError> {
@@ -1336,6 +1426,30 @@ mod tests {
         assert_eq!(backlinks[0].source_id, updated.id);
         assert_eq!(backlinks[0].predicate, "references");
         assert_eq!(store.list_collections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn saved_views_round_trip() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let view = SavedView {
+            id: "v1".to_owned(),
+            name: "Rust reading".to_owned(),
+            query: "rust".to_owned(),
+            lifecycle: Some(Lifecycle::Active),
+            tag: Some("rust".to_owned()),
+            collection: Some("reading".to_owned()),
+            sort: "updated".to_owned(),
+            created_at: "2026-12-09T07:00:00Z".to_owned(),
+            updated_at: "2026-12-09T07:00:00Z".to_owned(),
+        };
+        store.create_view(&view).expect("create");
+        let views = store.list_views().expect("list");
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].lifecycle, Some(Lifecycle::Active));
+        assert_eq!(views[0].tag.as_deref(), Some("rust"));
+        assert!(store.delete_view("v1").expect("delete"));
+        assert!(store.list_views().expect("list").is_empty());
     }
 
     #[test]
