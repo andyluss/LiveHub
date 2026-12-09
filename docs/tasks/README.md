@@ -11,6 +11,7 @@
 | P1.3 | [P1.3：搜索高亮与分页](05-P1.3-search-highlight-pagination.md) | 已完成 |
 | P1.4 | [P1.4：短语查询与游标分页](06-P1.4-cursor-phrase.md) | 已完成 |
 | P1.5 | [P1.5：keyset 搜索与稳定排序](07-P1.5-keyset-search.md) | 已完成 |
+| P1.6 | [P1.6：搜索查询语法](08-P1.6-query-syntax.md) | 已完成 |
 
 ## 约定
 
