@@ -528,6 +528,27 @@ button.chip.removable:hover {
   gap: 0.35rem;
 }
 
+.collection-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+}
+
+.collection-create input {
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.backlinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+}
+
 .relation-add select,
 .relation-add input {
   min-width: 0;

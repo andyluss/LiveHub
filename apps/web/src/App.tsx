@@ -9,11 +9,14 @@ import {
 import {
   archiveItem,
   createCheckpoint,
+  createCollection,
   createItem,
   ensureSession,
   formatDate,
   getStats,
   importSnapshot,
+  listBacklinks,
+  listCollections,
   listItems,
   recentEvents,
   restoreItem,
@@ -24,6 +27,8 @@ import {
   verifyAudit,
   type AuditEvent,
   type AuditVerification,
+  type Backlink,
+  type Collection,
   type Item,
   type ItemRelation,
   type Lifecycle,
@@ -61,6 +66,10 @@ export default function App() {
   const [auditReport, setAuditReport] = useState<AuditVerification | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
   const [checkpointBusy, setCheckpointBusy] = useState(false);
+  const [collectionsList, setCollectionsList] = useState<Collection[]>([]);
+  const [newCollection, setNewCollection] = useState("");
+  const [backlinksByItem, setBacklinksByItem] = useState<Record<string, Backlink[]>>({});
+  const [backlinkBusy, setBacklinkBusy] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
@@ -93,14 +102,17 @@ export default function App() {
 
   async function refresh(currentView: View = view): Promise<void> {
     try {
-      const [nextItems, nextEvents, nextStats] = await Promise.all([
+      const [nextItems, nextEvents, nextStats, nextCollections] = await Promise.all([
         listItems(currentView, 100),
         recentEvents(30),
         getStats(),
+        listCollections(),
       ]);
       setItems(nextItems);
       setEvents(nextEvents);
       setStats(nextStats);
+      setCollectionsList(nextCollections);
+      setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
       setError(null);
@@ -248,6 +260,38 @@ export default function App() {
     }
   }
 
+  async function handleCreateCollection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newCollection.trim()) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const collection = await createCollection(newCollection.trim());
+      setNewCollection("");
+      await refresh();
+      setStatus(`已创建集合 “${collection.name}”`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLoadBacklinks(itemId: string) {
+    setBacklinkBusy(itemId);
+    setError(null);
+    try {
+      const backlinks = await listBacklinks(itemId);
+      setBacklinksByItem((previous) => ({ ...previous, [itemId]: backlinks }));
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBacklinkBusy(null);
+    }
+  }
+
   async function handleImport(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -390,7 +434,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.8</span>
+            <span>local-first information hub · P1.9</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -457,7 +501,13 @@ export default function App() {
                   value={collectionsText}
                   onChange={(event) => setCollectionsText(event.target.value)}
                   placeholder="reading, work"
+                  list="collection-options"
                 />
+                <datalist id="collection-options">
+                  {collectionsList.map((collection) => (
+                    <option key={collection.name} value={collection.name} />
+                  ))}
+                </datalist>
                 <label>关系</label>
                 <div className="relation-editor">
                   {editingRelations.length === 0 ? (
@@ -543,6 +593,24 @@ export default function App() {
               session token。
             </p>
           </div>
+
+          <div className="divider" />
+
+          <h3>集合</h3>
+          <form className="collection-create" onSubmit={handleCreateCollection}>
+            <input
+              value={newCollection}
+              onChange={(event) => setNewCollection(event.target.value)}
+              placeholder="新集合名称"
+              aria-label="新集合名称"
+            />
+            <button type="submit" disabled={busy || !newCollection.trim()}>
+              创建
+            </button>
+          </form>
+          <p className="hint">
+            已有：{collectionsList.map((collection) => collection.name).join("、") || "无"}
+          </p>
         </aside>
 
         <main className="panel main">
@@ -679,7 +747,31 @@ export default function App() {
                         恢复
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void handleLoadBacklinks(item.id)}
+                      disabled={busy || backlinkBusy === item.id}
+                    >
+                      {backlinkBusy === item.id ? "…" : "反链"}
+                    </button>
                   </div>
+                  {backlinksByItem[item.id] ? (
+                    <div className="backlinks">
+                      {backlinksByItem[item.id].length === 0 ? (
+                        <span className="hint">没有反链。</span>
+                      ) : (
+                        backlinksByItem[item.id].map((backlink) => (
+                          <span
+                            className="chip relation"
+                            key={`${backlink.source_id}-${backlink.predicate}`}
+                          >
+                            {backlink.source_title} → {backlink.predicate}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  ) : null}
                 </article>
               ))
             )}
@@ -769,7 +861,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.8 skeleton</span>
+        <span>LiveHub P1.9 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

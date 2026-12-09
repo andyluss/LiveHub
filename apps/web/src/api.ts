@@ -77,6 +77,19 @@ export type AuditVerification = {
   truncated: boolean;
 };
 
+export type Collection = {
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Backlink = {
+  source_id: string;
+  source_title: string;
+  predicate: string;
+  target_id: string;
+};
+
 export type AuditCheckpoint = {
   schema_version: number;
   checkpoint_id: string;
@@ -221,6 +234,18 @@ export function verifyAudit(): Promise<AuditVerification> {
 
 export function createCheckpoint(note?: string): Promise<AuditCheckpoint> {
   return rpc<AuditCheckpoint>("audit.checkpoint", { note });
+}
+
+export function listCollections(): Promise<Collection[]> {
+  return rpc<Collection[]>("collections.list", {});
+}
+
+export function createCollection(name: string): Promise<Collection> {
+  return rpc<Collection>("collections.create", { name });
+}
+
+export function listBacklinks(itemId: string): Promise<Backlink[]> {
+  return rpc<Backlink[]>("relations.backlinks", { item_id: itemId });
 }
 
 export async function importSnapshot(file: File): Promise<{
