@@ -18,6 +18,8 @@
 - Tantivy 中文全文检索：单字 + 重叠二元组、英文小写词、标题加权、
   lifecycle 过滤；索引可从 SQLite 重建。
 - 新增 `lh-index-tantivy` crate 与 `SearchIndex` 端口；搜索错误码 `-32003`。
+- 搜索高亮与分页：`items.search_page` 返回 total/offset/has_more、
+  标题/正文命中片段与字符范围；Web 支持高亮和“加载更多”。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

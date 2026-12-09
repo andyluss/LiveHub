@@ -1,11 +1,11 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.6（P1.2 Tantivy 检索已落地）
+> **文档版本**：v0.7（P1.3 搜索高亮/分页已落地）
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链校验 + P1.2 Tantivy 检索已完成；见 `docs/tasks/01-P0-任务拆解.md`、`docs/tasks/02-P1-任务拆解.md`、`docs/tasks/03-P1.1-audit-verify.md`、`docs/tasks/04-P1.2-tantivy-search.md`
+> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链校验 + P1.2 Tantivy 检索 + P1.3 搜索高亮/分页已完成；见 `docs/tasks/` 索引。
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。
@@ -947,7 +947,7 @@ vault/
 - 高亮片段 + 原文定位。
 - 索引按 workspace 过滤；大团队可考虑分片索引。
 
-**P1.2 实现**：当前用 Tantivy + 中文单字/重叠二元组，英文小写词；标题加权 2.0，正文 1.0。词典分词（jieba/lindera）与短语/高亮/分页作为后续增强。
+**P1.2/P1.3 实现**：Tantivy + 中文单字/重叠二元组，英文小写词；标题加权 2.0，正文 1.0；`items.search_page` 支持 offset/limit/total/has_more，返回标题/正文命中片段与字符范围。
 
 ### 9.3 语义检索（可选）
 
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.6 已记录六项决策；P0 骨架、ADR-0001~0007、P1 第一切片、P1.1 审计链校验与 P1.2 Tantivy 检索已完成。下一步：搜索高亮/分页、审计 checkpoint、标签/关系、块编辑器与 Tauri 壳。*
+*v0.7 已记录六项决策；P0 骨架、ADR-0001~0007、P1 第一切片、P1.1 审计链校验、P1.2 Tantivy 检索、P1.3 搜索高亮/分页已完成。下一步：cursor 分页/短语查询、审计 checkpoint、标签/关系、块编辑器与 Tauri 壳。*
