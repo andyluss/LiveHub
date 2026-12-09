@@ -1,11 +1,11 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.14（P1.10 tag/collection 搜索已落地）
+> **文档版本**：v0.15（P1.11 Tauri 桌面壳基础版）
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0–P1.10 已完成：本地认证/生命周期、审计/checkpoint、Tantivy 检索、查询语法、标签/集合/关系、集合/反链、tag/collection 搜索；见 `docs/tasks/` 索引。
+> **状态**：P0–P1.11 已完成：本地认证/生命周期、审计/checkpoint、Tantivy 检索、查询语法、标签/集合/关系、集合/反链、tag/collection 搜索、Tauri 桌面壳基础版；见 `docs/tasks/` 索引。
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.14 已记录六项决策；P1.1–P1.10 已完成。下一步：Tauri 桌面壳、块编辑器基础版。*
+*v0.15 已记录六项决策；P1.1–P1.11 已完成。下一步：块编辑器基础版。*

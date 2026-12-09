@@ -28,6 +28,7 @@
 - 标签/集合/关系基础版：条目 metadata、出边关系、快照 v3、Web 编辑与 chip 展示。
 - 集合登记与反链：collections 表、collections.create/list、派生 item_relations 与 backlinks 查询。
 - tag:/collection: 搜索：Tantivy tags/collections 字段、精确过滤与组合查询，Web chip 可点击。
+- Tauri 2 桌面壳：加载本地 daemon Web UI，可配置 `LIVEHUB_URL`；桌面 target 独立于 root workspace。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
