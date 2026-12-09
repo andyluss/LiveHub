@@ -10,6 +10,7 @@ import BlockEditor from "./BlockEditor";
 import { toBlockDocument } from "./blocks";
 import {
   archiveItem,
+  bulkImportItems,
   createBackup,
   createCheckpoint,
   createCollection,
@@ -93,6 +94,7 @@ export default function App() {
   const [backups, setBackups] = useState<Backup[]>([]);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
   const [sort, setSort] = useState("updated");
@@ -124,6 +126,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const fileInput = useRef<HTMLInputElement>(null);
+  const markdownInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -535,6 +538,38 @@ export default function App() {
     }
   }
 
+  async function handleImportMarkdown(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) {
+      return;
+    }
+    setImportingMarkdown(true);
+    setError(null);
+    try {
+      const entries = await Promise.all(
+        files.map(async (file) => {
+          const body = await file.text();
+          const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
+          const title = heading || file.name.replace(/\.[^.]+$/, "");
+          return { title, body };
+        }),
+      );
+      let imported = 0;
+      for (let index = 0; index < entries.length; index += 100) {
+        const chunk = entries.slice(index, index + 100);
+        const result = await bulkImportItems(chunk);
+        imported += result.imported;
+      }
+      await refresh(view);
+      setStatus(`已导入 ${imported} 条 Markdown`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setImportingMarkdown(false);
+    }
+  }
+
   async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -730,7 +765,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.23</span>
+            <span>local-first information hub · P1.24</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -883,7 +918,22 @@ export default function App() {
               type="file"
               accept="application/json,.json"
               hidden
-              onChange={handleImport}
+              onChange={(event) => void handleImport(event)}
+            />
+            <button
+              type="button"
+              onClick={() => markdownInput.current?.click()}
+              disabled={importingMarkdown}
+            >
+              {importingMarkdown ? "导入中…" : "导入 Markdown"}
+            </button>
+            <input
+              ref={markdownInput}
+              type="file"
+              accept=".md,.markdown,text/markdown,text/plain"
+              multiple
+              onChange={(event) => void handleImportMarkdown(event)}
+              hidden
             />
             <p className="hint">
               P1 的恢复只接受空 vault；导入会保留事件日志与哈希链。API 需要本地
@@ -1374,7 +1424,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.23 skeleton</span>
+        <span>LiveHub P1.24 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

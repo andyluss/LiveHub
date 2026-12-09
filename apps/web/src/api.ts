@@ -299,6 +299,12 @@ export function updateItem(
   });
 }
 
+export function bulkImportItems(
+  items: { title: string; body: string }[],
+): Promise<{ imported: number }> {
+  return rpc<{ imported: number }>("items.import_bulk", { items });
+}
+
 export function itemHistory(id: string): Promise<ItemVersion[]> {
   return rpc<ItemVersion[]>("items.history", { id });
 }
