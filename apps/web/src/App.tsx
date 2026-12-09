@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import BlockEditor from "./BlockEditor";
 import {
   archiveItem,
   createCheckpoint,
@@ -439,7 +440,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.10</span>
+            <span>local-first information hub · P1.12</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -483,14 +484,8 @@ export default function App() {
               maxLength={2000}
               autoFocus
             />
-            <label htmlFor="body">内容</label>
-            <textarea
-              id="body"
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              placeholder="纯文本。P1 仍保留为最小编辑体验。"
-              rows={8}
-            />
+            <label>内容（块编辑）</label>
+            <BlockEditor value={body} onChange={setBody} />
             {editing ? (
               <>
                 <label htmlFor="tags">标签（逗号分隔）</label>
@@ -878,7 +873,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.10 skeleton</span>
+        <span>LiveHub P1.12 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

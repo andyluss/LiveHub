@@ -513,6 +513,83 @@ button.chip.removable:hover {
   margin-top: 0.55rem;
 }
 
+.block-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem;
+  background: var(--bg-elevated);
+}
+
+.block-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.block-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.block-controls select {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  padding: 0.18rem 0.35rem;
+}
+
+.block-move,
+.block-remove {
+  padding: 0.15rem 0.35rem;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.block-remove {
+  margin-left: auto;
+  color: var(--danger);
+}
+
+.block-input {
+  width: 100%;
+  resize: vertical;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.block-input.heading1 {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.block-input.heading2 {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.block-input.quote {
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+
+.block-input.bullet {
+  border-left: 3px solid var(--border-strong);
+}
+
+.block-input.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+}
+
+.block-add {
+  align-self: flex-start;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.72rem;
+}
+
 .relation-editor {
   display: flex;
   flex-direction: column;
