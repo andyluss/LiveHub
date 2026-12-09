@@ -43,7 +43,13 @@ cargo build --release
 ./scripts/bundle-desktop.sh
 ```
 
-把 release daemon 与 `apps/web/dist` 放到 `target/release/`，便于本地运行/后续安装包。
+把 release daemon 与 `apps/web/dist` 放到：
+
+- `apps/desktop/src-tauri/resources/binaries/livehubd`
+- `apps/desktop/src-tauri/resources/web/`
+
+Tauri `bundle.resources` 会把这些资源带进安装包；运行时优先从
+`resource_dir()/resources` 查找 daemon/web。
 
 ## 边界
 

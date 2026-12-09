@@ -93,10 +93,10 @@ fn install_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn start_daemon(app: &tauri::App) -> Option<Child> {
-    let daemon = daemon_path()?;
+    let daemon = daemon_path(app)?;
     let vault = app.path().app_data_dir().ok()?.join("vault");
     std::fs::create_dir_all(&vault).ok()?;
-    let web_dir = web_dir();
+    let web_dir = web_dir(app);
 
     let mut command = Command::new(&daemon);
     command
@@ -125,11 +125,20 @@ fn start_daemon(app: &tauri::App) -> Option<Child> {
     }
 }
 
-fn daemon_path() -> Option<PathBuf> {
+fn daemon_path(app: &tauri::App) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("LIVEHUB_DAEMON") {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Some(path);
+        }
+    }
+    if let Ok(resource) = app.path().resource_dir() {
+        let bundled = resource
+            .join("resources")
+            .join("binaries")
+            .join(if cfg!(windows) { "livehubd.exe" } else { "livehubd" });
+        if bundled.is_file() {
+            return Some(bundled);
         }
     }
     let current = std::env::current_exe().ok()?;
@@ -147,9 +156,15 @@ fn daemon_path() -> Option<PathBuf> {
     dev.is_file().then_some(dev)
 }
 
-fn web_dir() -> Option<PathBuf> {
+fn web_dir(app: &tauri::App) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("LIVEHUB_WEB_DIR") {
         return Some(PathBuf::from(path));
+    }
+    if let Ok(resource) = app.path().resource_dir() {
+        let bundled = resource.join("resources").join("web");
+        if bundled.is_dir() {
+            return Some(bundled);
+        }
     }
     let current = std::env::current_exe().ok()?;
     let bundled = current.parent()?.join("web");

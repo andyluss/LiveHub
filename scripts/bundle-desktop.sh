@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Dev/bundle helper for the Tauri shell:
-# 1. build a release daemon;
-# 2. build the web UI;
-# 3. place livehubd + web assets next to the desktop binary.
+# Prepare the Tauri bundle resources:
+# - release daemon;
+# - web assets;
+# - both under src-tauri/resources so Tauri includes them.
 #
-# Distribution signing/notarization is intentionally out of scope.
+# Signing/notarization/updater are separate steps.
 
 cargo build -p lh-server --release --bin livehubd
 pnpm --dir apps/web build
 
-mkdir -p target/release/web
+RESOURCES="apps/desktop/src-tauri/resources"
+DAEMON="target/release/livehubd"
+if [ ! -f "$DAEMON" ] && [ -f "target/release/livehubd.exe" ]; then
+  DAEMON="target/release/livehubd.exe"
+fi
+
+mkdir -p "$RESOURCES/binaries" "$RESOURCES/web" target/release/web
+cp "$DAEMON" "$RESOURCES/binaries/"
+cp -R apps/web/dist/. "$RESOURCES/web/"
 cp -R apps/web/dist/. target/release/web/
 
-echo "desktop sidecar ready: target/release/livehubd + target/release/web"
+echo "desktop resources ready: $RESOURCES/binaries + $RESOURCES/web"
