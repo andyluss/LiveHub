@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+| ID | 决策 | 状态 |
+|---|---|---|
+| [0001](0001-modular-monolith-local-daemon.md) | 模块化单体 + 本地 daemon | Accepted |
+| [0002](0002-functional-core-event-journal.md) | 函数式内核 + 事件日志 + 投影 | Accepted |
+| [0003](0003-sqlite-blob-search.md) | SQLite + 内容寻址 Blob + Tantivy | Accepted |
+| [0004](0004-wasm-extensions-capabilities.md) | WASM 扩展 + 受信 sidecar + 能力安全 | Accepted |
+| [0005](0005-ui-as-data-web-first.md) | UI as Data，Web 优先，Tauri 先行 | Accepted |
+| [0006](0006-license-mpl-apache-sdk.md) | 核心 MPL-2.0 + SDK Apache-2.0 | Accepted（待法律审阅） |
+
+## 约定
+
+- 一个决策一个文件，文件名 `NNNN-kebab-title.md`。
+- 必须包含：背景、决策、后果、替代方案、复审条件。
+- 修改已接受决策时，新增 ADR 并在旧文件标注 `Superseded by NNNN`。
+- P0 期间的临时取舍写进 `docs/01-P0-任务拆解.md`，不要伪装成长期决策。

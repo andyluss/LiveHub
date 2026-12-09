@@ -1,0 +1,20 @@
+[package]
+name = "lh-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "livehubd"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+lh-api = { path = "../lh-api" }
+lh-app = { path = "../lh-app" }
+lh-store-sqlite = { path = "../lh-store-sqlite" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

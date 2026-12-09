@@ -1,0 +1,14 @@
+[package]
+name = "lh-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+axum.workspace = true
+lh-app = { path = "../lh-app" }
+lh-ports = { path = "../lh-ports" }
+serde.workspace = true
+serde_json.workspace = true
+tower-http.workspace = true

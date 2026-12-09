@@ -1,0 +1,13 @@
+[package]
+name = "lh-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+lh-domain = { path = "../lh-domain" }
+lh-ports = { path = "../lh-ports" }
+thiserror.workspace = true
+time.workspace = true
+ulid.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "lh-ports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+lh-domain = { path = "../lh-domain" }
+serde.workspace = true
+thiserror.workspace = true

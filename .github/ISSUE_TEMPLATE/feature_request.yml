@@ -1,0 +1,51 @@
+name: Feature request
+description: Propose a user-facing capability or engineering improvement.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please connect the proposal to LiveHub's principles: local-first,
+        auditable, composable, and user-controlled.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user problem or engineering pain does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: Keep it concrete. Note alternatives and tradeoffs if you can.
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Likely layer
+      options:
+        - domain / data model
+        - storage / search
+        - API / protocol
+        - GUI
+        - extension system
+        - sync / collaboration
+        - docs / tooling
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and ADRs.
+          required: true
+        - label: I understand this may need an RFC/ADR before implementation.
+          required: true
