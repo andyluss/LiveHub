@@ -118,6 +118,18 @@ export type Asset = {
   url: string;
 };
 
+export type SavedView = {
+  id: string;
+  name: string;
+  query: string;
+  lifecycle: Lifecycle | null;
+  tag: string | null;
+  collection: string | null;
+  sort: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Collection = {
   id: string;
   name: string;
@@ -197,11 +209,20 @@ async function rpc<T>(method: string, params?: unknown): Promise<T> {
   return payload.result;
 }
 
-export function listItems(
-  lifecycle: Lifecycle | "all" = "active",
-  limit = 100,
-): Promise<Item[]> {
-  return rpc<Item[]>("items.list", { lifecycle, limit });
+export function listItems(options: {
+  lifecycle?: Lifecycle;
+  tag?: string;
+  collection?: string;
+  sort?: string;
+  limit?: number;
+}): Promise<Item[]> {
+  return rpc<Item[]>("items.list", {
+    lifecycle: options.lifecycle,
+    tag: options.tag,
+    collection: options.collection,
+    sort: options.sort,
+    limit: options.limit ?? 100,
+  });
 }
 
 export function searchItems(
@@ -286,6 +307,25 @@ export function createCheckpoint(note?: string): Promise<AuditCheckpoint> {
 
 export function listCollections(): Promise<Collection[]> {
   return rpc<Collection[]>("collections.list", {});
+}
+
+export function listViews(): Promise<SavedView[]> {
+  return rpc<SavedView[]>("views.list", {});
+}
+
+export function createView(input: {
+  name: string;
+  query: string;
+  lifecycle?: Lifecycle;
+  tag?: string;
+  collection?: string;
+  sort: string;
+}): Promise<SavedView> {
+  return rpc<SavedView>("views.create", input);
+}
+
+export function deleteView(id: string): Promise<{ deleted: boolean }> {
+  return rpc<{ deleted: boolean }>("views.delete", { id });
 }
 
 export function createCollection(name: string): Promise<Collection> {

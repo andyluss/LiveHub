@@ -13,7 +13,9 @@ import {
   createCheckpoint,
   createCollection,
   createItem,
+  createView,
   deleteCollection,
+  deleteView,
   ensureSession,
   formatDate,
   getStats,
@@ -21,6 +23,7 @@ import {
   listBacklinks,
   listCollections,
   listItems,
+  listViews,
   uploadAsset,
   renameCollection,
   recentEvents,
@@ -37,6 +40,7 @@ import {
   type Item,
   type ItemRelation,
   type Lifecycle,
+  type SavedView,
   type StructuredBlock,
   type SearchHighlight,
   type SearchPageItem,
@@ -77,6 +81,11 @@ export default function App() {
   const [backlinksByItem, setBacklinksByItem] = useState<Record<string, Backlink[]>>({});
   const [backlinkBusy, setBacklinkBusy] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [views, setViews] = useState<SavedView[]>([]);
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const [sort, setSort] = useState("updated");
+  const [filterTag, setFilterTag] = useState("");
+  const [filterCollection, setFilterCollection] = useState("");
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
@@ -106,20 +115,29 @@ export default function App() {
 
   useEffect(() => {
     void refresh(view);
-  }, [view]);
+  }, [view, sort, filterTag, filterCollection]);
 
   async function refresh(currentView: View = view): Promise<void> {
     try {
-      const [nextItems, nextEvents, nextStats, nextCollections] = await Promise.all([
-        listItems(currentView, 100),
-        recentEvents(30),
-        getStats(),
-        listCollections(),
-      ]);
+      const [nextItems, nextEvents, nextStats, nextCollections, nextViews] =
+        await Promise.all([
+          listItems({
+            lifecycle: currentView === "all" ? undefined : currentView,
+            tag: filterTag || undefined,
+            collection: filterCollection || undefined,
+            sort,
+            limit: 100,
+          }),
+          recentEvents(30),
+          getStats(),
+          listCollections(),
+          listViews(),
+        ]);
       setItems(nextItems);
       setEvents(nextEvents);
       setStats(nextStats);
       setCollectionsList(nextCollections);
+      setViews(nextViews);
       setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
@@ -192,8 +210,14 @@ export default function App() {
     setBusy(true);
     setError(null);
     setQuery(trimmed);
+    const filters: string[] = [];
+    if (filterTag) filters.push(`tag:${filterTag}`);
+    if (filterCollection) filters.push(`collection:${filterCollection}`);
+    const effective = filters.length
+      ? `${trimmed} AND ${filters.join(" AND ")}`
+      : trimmed;
     try {
-      const page = await searchPage(trimmed, view, null, PAGE_SIZE);
+      const page = await searchPage(effective, view, null, PAGE_SIZE);
       setSearchResults(page.items);
       setSearchTotal(page.total);
       setSearchHasMore(page.has_more);
@@ -328,6 +352,69 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleSaveView() {
+    const name = window.prompt("视图名称", "我的视图")?.trim();
+    if (!name) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createView({
+        name,
+        query: activeQuery || query,
+        lifecycle: view === "all" ? undefined : view,
+        tag: filterTag || undefined,
+        collection: filterCollection || undefined,
+        sort,
+      });
+      setViews((previous) => [...previous, created]);
+      setActiveViewId(created.id);
+      setStatus(`已保存视图 “${created.name}”`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteView() {
+    if (!activeViewId) {
+      return;
+    }
+    const view = views.find((candidate) => candidate.id === activeViewId);
+    if (!view || !window.confirm(`删除视图 “${view.name}”？`)) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteView(activeViewId);
+      setActiveViewId(null);
+      setViews((previous) => previous.filter((candidate) => candidate.id !== activeViewId));
+      setStatus(`已删除视图 “${view.name}”`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyView(id: string) {
+    const selected = views.find((candidate) => candidate.id === id);
+    if (!selected) {
+      setActiveViewId(null);
+      return;
+    }
+    setActiveViewId(selected.id);
+    setQuery(selected.query);
+    setView(selected.lifecycle ?? "all");
+    setSort(selected.sort);
+    setFilterTag(selected.tag ?? "");
+    setFilterCollection(selected.collection ?? "");
+    setStatus(`已应用视图 “${selected.name}”`);
   }
 
   async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
@@ -507,7 +594,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.18</span>
+            <span>local-first information hub · P1.21</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -747,6 +834,72 @@ export default function App() {
             ))}
           </nav>
 
+          <div className="view-bar">
+            <select
+              value={activeViewId ?? ""}
+              onChange={(event) => applyView(event.target.value)}
+              aria-label="保存视图"
+            >
+              <option value="">临时视图</option>
+              {views.map((saved) => (
+                <option key={saved.id} value={saved.id}>
+                  {saved.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="small" onClick={() => void handleSaveView()} disabled={busy}>
+              保存视图
+            </button>
+            <button
+              type="button"
+              className="small danger"
+              onClick={() => void handleDeleteView()}
+              disabled={busy || !activeViewId}
+            >
+              删除视图
+            </button>
+            <label>
+              排序
+              <select
+                value={sort}
+                onChange={(event) => {
+                  setSort(event.target.value);
+                  setActiveViewId(null);
+                }}
+              >
+                <option value="updated">更新时间</option>
+                <option value="created">创建时间</option>
+                <option value="title">标题</option>
+                <option value="relevance">相关度（搜索）</option>
+              </select>
+            </label>
+            <input
+              value={filterTag}
+              onChange={(event) => {
+                setFilterTag(event.target.value);
+                setActiveViewId(null);
+              }}
+              placeholder="标签筛选"
+              list="filter-tag-options"
+              aria-label="标签筛选"
+            />
+            <datalist id="filter-tag-options">
+              {Array.from(new Set(items.flatMap((item) => item.tags))).map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+            <input
+              value={filterCollection}
+              onChange={(event) => {
+                setFilterCollection(event.target.value);
+                setActiveViewId(null);
+              }}
+              placeholder="集合筛选"
+              list="collection-options"
+              aria-label="集合筛选"
+            />
+          </div>
+
           <div className="list" aria-live="polite">
             {displayItems.length === 0 ? (
               <div className="empty">
@@ -971,7 +1124,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.18 skeleton</span>
+        <span>LiveHub P1.21 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
