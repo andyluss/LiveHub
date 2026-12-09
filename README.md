@@ -2,9 +2,9 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.6**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链校验、Tantivy 中文全文检索、高亮/分页、短语查询、keyset 搜索，以及 AND/OR/NOT 查询语法。
+当前仓库是 **P1.7**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链校验/checkpoint、Tantivy 中文检索、高亮/分页、短语查询、keyset 搜索与查询语法。
 
-![LiveHub P1.4 搜索](docs/assets/livehub-p1.4.png)
+![LiveHub P1.7 审计锚点](docs/assets/livehub-p1.7.png)
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - 任务文档索引：[docs/tasks/README.md](docs/tasks/README.md)
@@ -16,6 +16,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - P1.4 短语查询与游标分页：[docs/tasks/06-P1.4-cursor-phrase.md](docs/tasks/06-P1.4-cursor-phrase.md)
 - P1.5 keyset 搜索：[docs/tasks/07-P1.5-keyset-search.md](docs/tasks/07-P1.5-keyset-search.md)
 - P1.6 搜索查询语法：[docs/tasks/08-P1.6-query-syntax.md](docs/tasks/08-P1.6-query-syntax.md)
+- P1.7 审计 checkpoint：[docs/tasks/09-P1.7-audit-checkpoint.md](docs/tasks/09-P1.7-audit-checkpoint.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -27,6 +28,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **事件哈希链**：`BLAKE3(prev_hash | event_id | recorded_at | payload)`。
 - **活动/审计面板**：显示事件类型、时间、哈希；支持一键校验链。
 - **审计链校验**：`audit.verify` 重算 BLAKE3 链，报告 `prev_hash_mismatch` / `hash_mismatch` 与 head hash。
+- **审计锚点**：`audit.checkpoint` 导出 head_seq/head_hash/checkpoint_hash；可保存到 vault 外部并复核。
 - **快照导出/恢复**：items + events；v2 保留 lifecycle/版本；兼容 v1 快照；只允许恢复到空 vault。
 - **搜索**：Tantivy 全文索引；中文按单字 + 重叠二元组、英文按小写词切分；标题加权、lifecycle 过滤。
 - **搜索分页/高亮**：`items.search_page` 返回 total/offset/has_more/next_cursor 与标题/正文命中片段；Web 支持“加载更多”。
@@ -134,7 +136,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：domain 6、store 8、index 7、api 4，共 25 个。
+当前测试：domain 6、store 9、index 7、api 4，共 26 个。
 
 ## 仓库规范
 

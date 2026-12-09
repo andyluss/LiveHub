@@ -12,6 +12,7 @@
 | P1.4 | [P1.4：短语查询与游标分页](06-P1.4-cursor-phrase.md) | 已完成 |
 | P1.5 | [P1.5：keyset 搜索与稳定排序](07-P1.5-keyset-search.md) | 已完成 |
 | P1.6 | [P1.6：搜索查询语法](08-P1.6-query-syntax.md) | 已完成 |
+| P1.7 | [P1.7：审计 checkpoint 与外部锚定](09-P1.7-audit-checkpoint.md) | 已完成 |
 
 ## 约定
 
