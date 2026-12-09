@@ -106,6 +106,14 @@ pub struct SearchHit {
     pub highlights: Vec<SearchHighlight>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SearchCursor {
+    pub generation: u64,
+    pub score: f32,
+    pub segment_ord: u32,
+    pub doc_id: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchPage {
     pub hits: Vec<SearchHit>,
@@ -114,6 +122,7 @@ pub struct SearchPage {
     pub limit: usize,
     pub has_more: bool,
     pub generation: u64,
+    pub next_cursor: Option<SearchCursor>,
 }
 
 #[derive(Debug, Error)]
@@ -135,6 +144,13 @@ pub trait SearchIndex: Send + Sync {
         query: &str,
         lifecycle: Option<Lifecycle>,
         offset: usize,
+        limit: usize,
+    ) -> Result<SearchPage, SearchError>;
+    fn search_after(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        after: SearchCursor,
         limit: usize,
     ) -> Result<SearchPage, SearchError>;
     fn is_empty(&self) -> Result<bool, SearchError>;

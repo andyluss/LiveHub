@@ -9,8 +9,8 @@ use lh_domain::{
     CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
 };
 use lh_ports::{
-    AuditEvent, AuditVerification, ImportReport, ItemStore, SearchError, SearchHighlight,
-    SearchIndex, Snapshot, Stats, StoreError,
+    AuditEvent, AuditVerification, ImportReport, ItemStore, SearchCursor, SearchError,
+    SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -183,27 +183,7 @@ impl<S: ItemStore> ItemService<S> {
 
         if let Some(search) = &self.search {
             let page = search.search(query, lifecycle, offset, limit)?;
-            let mut items = Vec::with_capacity(page.hits.len());
-            for hit in page.hits {
-                if let Some(item) = self.store.get_item(&hit.id)? {
-                    items.push(SearchPageItem {
-                        item,
-                        score: hit.score,
-                        highlights: hit.highlights,
-                    });
-                }
-            }
-            let next_cursor = page
-                .has_more
-                .then(|| encode_cursor(page.generation, page.offset + page.limit));
-            return Ok(SearchPageResult {
-                items,
-                total: page.total,
-                offset: page.offset,
-                limit: page.limit,
-                has_more: page.has_more,
-                next_cursor,
-            });
+            return self.hydrate_page(page);
         }
 
         let items = self.store.search_items(query, lifecycle, limit)?;
@@ -232,14 +212,46 @@ impl<S: ItemStore> ItemService<S> {
         cursor: &str,
         limit: Option<usize>,
     ) -> Result<SearchPageResult, AppError> {
-        let (generation, offset) = decode_cursor(cursor).ok_or(AppError::InvalidCursor)?;
+        let decoded = decode_cursor(cursor).ok_or(AppError::InvalidCursor)?;
         let Some(search) = &self.search else {
             return Err(AppError::StaleCursor);
         };
-        if search.generation() != generation {
-            return Err(AppError::StaleCursor);
+        match decoded {
+            DecodedCursor::Keyset(cursor) => {
+                if search.generation() != cursor.generation {
+                    return Err(AppError::StaleCursor);
+                }
+                let page = search.search_after(query, lifecycle, cursor, clamp_limit(limit))?;
+                self.hydrate_page(page)
+            }
+            DecodedCursor::LegacyOffset { generation, offset } => {
+                if search.generation() != generation {
+                    return Err(AppError::StaleCursor);
+                }
+                self.search_page(query, lifecycle, offset, limit)
+            }
         }
-        self.search_page(query, lifecycle, offset, limit)
+    }
+
+    fn hydrate_page(&self, page: PortSearchPage) -> Result<SearchPageResult, AppError> {
+        let mut items = Vec::with_capacity(page.hits.len());
+        for hit in page.hits {
+            if let Some(item) = self.store.get_item(&hit.id)? {
+                items.push(SearchPageItem {
+                    item,
+                    score: hit.score,
+                    highlights: hit.highlights,
+                });
+            }
+        }
+        Ok(SearchPageResult {
+            items,
+            total: page.total,
+            offset: page.offset,
+            limit: page.limit,
+            has_more: page.has_more,
+            next_cursor: page.next_cursor.map(encode_cursor),
+        })
     }
 
     pub fn get(&self, id: &str) -> Result<Item, AppError> {
@@ -300,21 +312,49 @@ impl<S: ItemStore> ItemService<S> {
     }
 }
 
-fn encode_cursor(generation: u64, offset: usize) -> String {
-    format!("v1:{generation:016x}:{offset:016x}")
+fn encode_cursor(cursor: SearchCursor) -> String {
+    format!(
+        "v2:{:016x}:{:08x}:{:08x}:{:08x}",
+        cursor.generation,
+        cursor.score.to_bits(),
+        cursor.segment_ord,
+        cursor.doc_id
+    )
 }
 
-fn decode_cursor(cursor: &str) -> Option<(u64, usize)> {
+enum DecodedCursor {
+    Keyset(SearchCursor),
+    LegacyOffset { generation: u64, offset: usize },
+}
+
+fn decode_cursor(cursor: &str) -> Option<DecodedCursor> {
     let mut parts = cursor.split(':');
-    if parts.next()? != "v1" {
-        return None;
+    match parts.next()? {
+        "v2" => {
+            let generation = u64::from_str_radix(parts.next()?, 16).ok()?;
+            let score = f32::from_bits(u32::from_str_radix(parts.next()?, 16).ok()?);
+            let segment_ord = u32::from_str_radix(parts.next()?, 16).ok()?;
+            let doc_id = u32::from_str_radix(parts.next()?, 16).ok()?;
+            if parts.next().is_some() {
+                return None;
+            }
+            Some(DecodedCursor::Keyset(SearchCursor {
+                generation,
+                score,
+                segment_ord,
+                doc_id,
+            }))
+        }
+        "v1" => {
+            let generation = u64::from_str_radix(parts.next()?, 16).ok()?;
+            let offset = usize::from_str_radix(parts.next()?, 16).ok()?;
+            if parts.next().is_some() {
+                return None;
+            }
+            Some(DecodedCursor::LegacyOffset { generation, offset })
+        }
+        _ => None,
     }
-    let generation = u64::from_str_radix(parts.next()?, 16).ok()?;
-    let offset = usize::from_str_radix(parts.next()?, 16).ok()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some((generation, offset))
 }
 
 fn clamp_limit(limit: Option<usize>) -> usize {

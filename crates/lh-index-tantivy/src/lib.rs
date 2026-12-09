@@ -8,20 +8,28 @@
 #![forbid(unsafe_code)]
 
 use lh_domain::{Item, Lifecycle};
-use lh_ports::{SearchError, SearchHighlight, SearchHit, SearchIndex, SearchPage, TextRange};
+use lh_ports::{
+    SearchCursor, SearchError, SearchHighlight, SearchHit, SearchIndex, SearchPage, TextRange,
+};
+use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tantivy::collector::{Count, TopDocs};
+use tantivy::collector::{Collector, SegmentCollector};
 use tantivy::query::{BooleanQuery, BoostQuery, Occur, PhraseQuery, Query, TermQuery};
 use tantivy::schema::{Field, IndexRecordOption, STORED, STRING, Schema, TEXT, Value};
-use tantivy::{Index, IndexReader, IndexWriter, TantivyDocument, Term};
+use tantivy::{
+    DocAddress, DocId, Index, IndexReader, IndexWriter, Score, SegmentOrdinal, SegmentReader,
+    TantivyDocument, Term,
+};
 
 const WRITER_MEMORY_BYTES: usize = 50_000_000;
 const TITLE_BOOST: f32 = 2.0;
 const INDEX_VERSION: u32 = 2;
+
+type BuiltQuery = (Box<dyn Query>, Vec<String>);
 
 #[derive(Clone, Copy)]
 struct Fields {
@@ -96,77 +104,15 @@ impl TantivyIndex {
             .lock()
             .map_err(|_| SearchError::Backend("tantivy writer lock poisoned".to_owned()))
     }
-}
 
-impl SearchIndex for TantivyIndex {
-    fn index_item(&self, item: &Item) -> Result<(), SearchError> {
-        let mut writer = self.lock_writer()?;
-        writer.delete_term(Term::from_field_text(self.fields.id, &item.id));
-        writer
-            .add_document(self.document(item))
-            .map_err(tantivy_error)?;
-        writer.commit().map_err(tantivy_error)?;
-        drop(writer);
-        self.reader.reload().map_err(tantivy_error)?;
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    }
-
-    fn remove_item(&self, id: &str) -> Result<(), SearchError> {
-        let mut writer = self.lock_writer()?;
-        writer.delete_term(Term::from_field_text(self.fields.id, id));
-        writer.commit().map_err(tantivy_error)?;
-        drop(writer);
-        self.reader.reload().map_err(tantivy_error)?;
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    }
-
-    fn rebuild(&self, items: &[Item]) -> Result<(), SearchError> {
-        let mut writer = self.lock_writer()?;
-        writer.delete_all_documents().map_err(tantivy_error)?;
-        for item in items {
-            writer
-                .add_document(self.document(item))
-                .map_err(tantivy_error)?;
-        }
-        writer.commit().map_err(tantivy_error)?;
-        drop(writer);
-        self.reader.reload().map_err(tantivy_error)?;
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    }
-
-    fn search(
+    fn build_query(
         &self,
         query: &str,
         lifecycle: Option<Lifecycle>,
-        offset: usize,
-        limit: usize,
-    ) -> Result<SearchPage, SearchError> {
-        let generation = self.generation.load(Ordering::SeqCst);
-        if limit == 0 {
-            return Ok(SearchPage {
-                hits: Vec::new(),
-                total: 0,
-                offset,
-                limit,
-                has_more: false,
-                generation,
-            });
-        }
-        self.reader.reload().map_err(tantivy_error)?;
-        let searcher = self.reader.searcher();
+    ) -> Result<Option<BuiltQuery>, SearchError> {
         let parsed = parse_query(query);
         if parsed.terms.is_empty() && parsed.phrases.is_empty() {
-            return Ok(SearchPage {
-                hits: Vec::new(),
-                total: 0,
-                offset,
-                limit,
-                has_more: false,
-                generation,
-            });
+            return Ok(None);
         }
 
         let mut highlight_terms = parsed.terms.clone();
@@ -235,17 +181,49 @@ impl SearchIndex for TantivyIndex {
             None => text_query,
         };
 
-        let (top_docs, total) = searcher
+        Ok(Some((query, highlight_terms)))
+    }
+
+    fn run_search(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        offset: usize,
+        after: Option<SearchCursor>,
+        limit: usize,
+    ) -> Result<SearchPage, SearchError> {
+        let generation = self.generation.load(Ordering::SeqCst);
+        if limit == 0 {
+            return Ok(empty_page(offset, limit, generation));
+        }
+
+        self.reader.reload().map_err(tantivy_error)?;
+        let searcher = self.reader.searcher();
+        let Some((query, highlight_terms)) = self.build_query(query, lifecycle)? else {
+            return Ok(empty_page(offset, limit, generation));
+        };
+
+        let (top_docs, total, has_more) = searcher
             .search(
                 query.as_ref(),
-                &(
-                    TopDocs::with_limit(limit)
-                        .and_offset(offset)
-                        .order_by_score(),
-                    Count,
-                ),
+                &KeysetCollector {
+                    limit,
+                    offset,
+                    after,
+                },
             )
             .map_err(tantivy_error)?;
+
+        let next_cursor = if has_more {
+            top_docs.last().map(|(score, address)| SearchCursor {
+                generation,
+                score: *score,
+                segment_ord: address.segment_ord,
+                doc_id: address.doc_id,
+            })
+        } else {
+            None
+        };
 
         let mut hits = Vec::with_capacity(top_docs.len());
         for (score, address) in top_docs {
@@ -268,7 +246,7 @@ impl SearchIndex for TantivyIndex {
                 highlights: build_highlights(&highlight_terms, title, body),
             });
         }
-        let has_more = offset.saturating_add(hits.len()) < total;
+
         Ok(SearchPage {
             hits,
             total,
@@ -276,7 +254,73 @@ impl SearchIndex for TantivyIndex {
             limit,
             has_more,
             generation,
+            next_cursor,
         })
+    }
+}
+
+impl SearchIndex for TantivyIndex {
+    fn index_item(&self, item: &Item) -> Result<(), SearchError> {
+        let mut writer = self.lock_writer()?;
+        writer.delete_term(Term::from_field_text(self.fields.id, &item.id));
+        writer
+            .add_document(self.document(item))
+            .map_err(tantivy_error)?;
+        writer.commit().map_err(tantivy_error)?;
+        drop(writer);
+        self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn remove_item(&self, id: &str) -> Result<(), SearchError> {
+        let mut writer = self.lock_writer()?;
+        writer.delete_term(Term::from_field_text(self.fields.id, id));
+        writer.commit().map_err(tantivy_error)?;
+        drop(writer);
+        self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn rebuild(&self, items: &[Item]) -> Result<(), SearchError> {
+        let mut writer = self.lock_writer()?;
+        writer.delete_all_documents().map_err(tantivy_error)?;
+        for item in items {
+            writer
+                .add_document(self.document(item))
+                .map_err(tantivy_error)?;
+        }
+        writer.commit().map_err(tantivy_error)?;
+        drop(writer);
+        self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn search(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        offset: usize,
+        limit: usize,
+    ) -> Result<SearchPage, SearchError> {
+        self.run_search(query, lifecycle, offset, None, limit)
+    }
+
+    fn search_after(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        after: SearchCursor,
+        limit: usize,
+    ) -> Result<SearchPage, SearchError> {
+        if after.generation != self.generation() {
+            return Err(SearchError::Backend(
+                "search index changed; cursor is stale".to_owned(),
+            ));
+        }
+        self.run_search(query, lifecycle, 0, Some(after), limit)
     }
 
     fn is_empty(&self) -> Result<bool, SearchError> {
@@ -287,6 +331,101 @@ impl SearchIndex for TantivyIndex {
     fn generation(&self) -> u64 {
         self.generation.load(Ordering::SeqCst)
     }
+}
+
+fn empty_page(offset: usize, limit: usize, generation: u64) -> SearchPage {
+    SearchPage {
+        hits: Vec::new(),
+        total: 0,
+        offset,
+        limit,
+        has_more: false,
+        generation,
+        next_cursor: None,
+    }
+}
+
+struct KeysetCollector {
+    limit: usize,
+    offset: usize,
+    after: Option<SearchCursor>,
+}
+
+impl Collector for KeysetCollector {
+    type Fruit = (Vec<(Score, DocAddress)>, usize, bool);
+    type Child = KeysetSegmentCollector;
+
+    fn for_segment(
+        &self,
+        segment_local_id: SegmentOrdinal,
+        _segment: &SegmentReader,
+    ) -> tantivy::Result<Self::Child> {
+        Ok(KeysetSegmentCollector {
+            segment_ord: segment_local_id,
+            docs: Vec::new(),
+        })
+    }
+
+    fn requires_scoring(&self) -> bool {
+        true
+    }
+
+    fn merge_fruits(
+        &self,
+        segment_fruits: Vec<<Self::Child as SegmentCollector>::Fruit>,
+    ) -> tantivy::Result<Self::Fruit> {
+        let mut all: Vec<(Score, DocAddress)> = segment_fruits.into_iter().flatten().collect();
+        let total = all.len();
+        all.sort_by(compare_docs);
+
+        let start = self.after.map_or(0, |cursor| {
+            all.partition_point(|(score, address)| !is_after(*score, *address, cursor))
+        });
+        let skip = start.saturating_add(self.offset);
+        let selected: Vec<(Score, DocAddress)> =
+            all.into_iter().skip(skip).take(self.limit).collect();
+        let has_more = skip.saturating_add(selected.len()) < total;
+        Ok((selected, total, has_more))
+    }
+}
+
+struct KeysetSegmentCollector {
+    segment_ord: SegmentOrdinal,
+    docs: Vec<(Score, DocId)>,
+}
+
+impl SegmentCollector for KeysetSegmentCollector {
+    type Fruit = Vec<(Score, DocAddress)>;
+
+    fn collect(&mut self, doc: DocId, score: Score) {
+        self.docs.push((score, doc));
+    }
+
+    fn harvest(self) -> Self::Fruit {
+        self.docs
+            .into_iter()
+            .map(|(score, doc)| (score, DocAddress::new(self.segment_ord, doc)))
+            .collect()
+    }
+}
+
+fn compare_docs(left: &(Score, DocAddress), right: &(Score, DocAddress)) -> CmpOrdering {
+    right
+        .0
+        .partial_cmp(&left.0)
+        .unwrap_or(CmpOrdering::Equal)
+        .then_with(|| left.1.segment_ord.cmp(&right.1.segment_ord))
+        .then_with(|| left.1.doc_id.cmp(&right.1.doc_id))
+}
+
+fn is_after(score: Score, address: DocAddress, cursor: SearchCursor) -> bool {
+    compare_docs(
+        &(score, address),
+        &(
+            cursor.score,
+            DocAddress::new(cursor.segment_ord, cursor.doc_id),
+        ),
+    ) == CmpOrdering::Greater
 }
 
 fn build_highlights(terms: &[String], title: &str, body: &str) -> Vec<SearchHighlight> {
@@ -661,9 +800,11 @@ mod tests {
                 .any(|highlight| highlight.field == "title")
         );
 
-        let second = index.search("中文", None, 1, 1).expect("page 2");
+        let cursor = first.next_cursor.expect("next cursor");
+        let second = index.search_after("中文", None, cursor, 1).expect("page 2");
         assert_eq!(second.hits.len(), 1);
         assert_ne!(first.hits[0].id, second.hits[0].id);
+        assert_eq!(second.offset, 0);
     }
 
     #[test]
