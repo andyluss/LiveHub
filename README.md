@@ -2,9 +2,9 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.8**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链/checkpoint、Tantivy 检索、高亮/分页、短语/keyset/查询语法，以及标签、集合与出边关系。
+当前仓库是 **P1.9**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链/checkpoint、Tantivy 检索、查询语法、标签/集合/关系，以及集合登记与反链查询。
 
-![LiveHub P1.8 标签与关系](docs/assets/livehub-p1.8.png)
+![LiveHub P1.9 反链与集合](docs/assets/livehub-p1.9.png)
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - 任务文档索引：[docs/tasks/README.md](docs/tasks/README.md)
@@ -18,6 +18,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - P1.6 搜索查询语法：[docs/tasks/08-P1.6-query-syntax.md](docs/tasks/08-P1.6-query-syntax.md)
 - P1.7 审计 checkpoint：[docs/tasks/09-P1.7-audit-checkpoint.md](docs/tasks/09-P1.7-audit-checkpoint.md)
 - P1.8 标签/集合/关系：[docs/tasks/10-P1.8-tags-collections-relations.md](docs/tasks/10-P1.8-tags-collections-relations.md)
+- P1.9 集合/反链：[docs/tasks/11-P1.9-collections-backlinks.md](docs/tasks/11-P1.9-collections-backlinks.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -36,6 +37,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **短语查询**：引号查询要求相邻，如 `"本地优先"`。
 - **查询语法**：支持 `AND` / `OR` / `NOT`、`-term`、括号、`title:` / `body:` 与转义。
 - **标签/集合/关系**：条目支持标签、扁平集合、出边关系；Web 可编辑并以 chip 展示。
+- **集合与反链**：集合登记、自动同步、`relations.backlinks` 入边查询，Web 可创建集合与查看反链。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
@@ -138,7 +140,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：domain 8、store 10、index 7、api 4，共 29 个。
+当前测试：domain 8、store 11、index 7、api 4，共 30 个。
 
 ## 仓库规范
 
