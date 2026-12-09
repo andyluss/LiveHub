@@ -23,6 +23,7 @@
 | P1.15 | [P1.15：Tauri sidecar 与托盘](17-P1.15-tauri-sidecar-tray.md) | 基础版完成 |
 | P1.16 | [P1.16：富内容块与协同编辑 spike](18-P1.16-rich-blocks-collab-spike.md) | spike 完成 |
 | P1.17 | [P1.17：结构化 block 持久化接入](19-P1.17-block-persistence.md) | 已完成 |
+| P1.18 | [P1.18：附件资产存储](20-P1.18-asset-storage.md) | 已完成 |
 
 ## 约定
 
