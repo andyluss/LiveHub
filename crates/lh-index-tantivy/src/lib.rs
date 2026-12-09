@@ -13,13 +13,15 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tantivy::collector::{Count, TopDocs};
-use tantivy::query::{BooleanQuery, BoostQuery, Occur, Query, TermQuery};
+use tantivy::query::{BooleanQuery, BoostQuery, Occur, PhraseQuery, Query, TermQuery};
 use tantivy::schema::{Field, IndexRecordOption, STORED, STRING, Schema, TEXT, Value};
 use tantivy::{Index, IndexReader, IndexWriter, TantivyDocument, Term};
 
 const WRITER_MEMORY_BYTES: usize = 50_000_000;
 const TITLE_BOOST: f32 = 2.0;
+const INDEX_VERSION: u32 = 2;
 
 #[derive(Clone, Copy)]
 struct Fields {
@@ -28,6 +30,8 @@ struct Fields {
     body: Field,
     title_index: Field,
     body_index: Field,
+    title_phrase: Field,
+    body_phrase: Field,
     lifecycle: Field,
 }
 
@@ -35,6 +39,7 @@ pub struct TantivyIndex {
     reader: IndexReader,
     writer: Mutex<IndexWriter>,
     fields: Fields,
+    generation: AtomicU64,
 }
 
 impl TantivyIndex {
@@ -42,12 +47,24 @@ impl TantivyIndex {
         let path = path.as_ref();
         fs::create_dir_all(path).map_err(io_error)?;
 
+        let version_path = path.join("index-version");
+        let existing_version = fs::read_to_string(&version_path)
+            .ok()
+            .and_then(|value| value.trim().parse::<u32>().ok());
+        if path.join("meta.json").is_file() && existing_version != Some(INDEX_VERSION) {
+            // 索引是派生数据；schema/版本变化时丢弃索引，
+            // 由 daemon 启动流程从 SQLite 重建。
+            fs::remove_dir_all(path).map_err(io_error)?;
+            fs::create_dir_all(path).map_err(io_error)?;
+        }
+
         let schema = build_schema();
         let index = if path.join("meta.json").is_file() {
             Index::open_in_dir(path).map_err(tantivy_error)?
         } else {
             Index::create_in_dir(path, schema).map_err(tantivy_error)?
         };
+        fs::write(&version_path, INDEX_VERSION.to_string()).map_err(io_error)?;
 
         let fields = Fields::from_schema(&index.schema())?;
         let writer = index.writer(WRITER_MEMORY_BYTES).map_err(tantivy_error)?;
@@ -57,6 +74,7 @@ impl TantivyIndex {
             reader,
             writer: Mutex::new(writer),
             fields,
+            generation: AtomicU64::new(0),
         })
     }
 
@@ -67,6 +85,8 @@ impl TantivyIndex {
         doc.add_text(self.fields.body, &item.body);
         doc.add_text(self.fields.title_index, index_text(&item.title));
         doc.add_text(self.fields.body_index, index_text(&item.body));
+        doc.add_text(self.fields.title_phrase, phrase_text(&item.title));
+        doc.add_text(self.fields.body_phrase, phrase_text(&item.body));
         doc.add_text(self.fields.lifecycle, item.lifecycle.as_str());
         doc
     }
@@ -88,6 +108,7 @@ impl SearchIndex for TantivyIndex {
         writer.commit().map_err(tantivy_error)?;
         drop(writer);
         self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
@@ -97,6 +118,7 @@ impl SearchIndex for TantivyIndex {
         writer.commit().map_err(tantivy_error)?;
         drop(writer);
         self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
@@ -111,6 +133,7 @@ impl SearchIndex for TantivyIndex {
         writer.commit().map_err(tantivy_error)?;
         drop(writer);
         self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
@@ -121,6 +144,7 @@ impl SearchIndex for TantivyIndex {
         offset: usize,
         limit: usize,
     ) -> Result<SearchPage, SearchError> {
+        let generation = self.generation.load(Ordering::SeqCst);
         if limit == 0 {
             return Ok(SearchPage {
                 hits: Vec::new(),
@@ -128,23 +152,31 @@ impl SearchIndex for TantivyIndex {
                 offset,
                 limit,
                 has_more: false,
+                generation,
             });
         }
         self.reader.reload().map_err(tantivy_error)?;
         let searcher = self.reader.searcher();
-        let terms = query_terms(query);
-        if terms.is_empty() {
+        let parsed = parse_query(query);
+        if parsed.terms.is_empty() && parsed.phrases.is_empty() {
             return Ok(SearchPage {
                 hits: Vec::new(),
                 total: 0,
                 offset,
                 limit,
                 has_more: false,
+                generation,
             });
         }
 
-        let mut should = Vec::with_capacity(terms.len() * 2);
-        for term in &terms {
+        let mut highlight_terms = parsed.terms.clone();
+        for phrase in &parsed.phrases {
+            highlight_terms.extend(phrase_terms(phrase));
+        }
+        dedupe_terms(&mut highlight_terms);
+
+        let mut should = Vec::with_capacity(parsed.terms.len() * 2 + parsed.phrases.len() * 2);
+        for term in &parsed.terms {
             let title_term = Term::from_field_text(self.fields.title_index, term);
             should.push((
                 Occur::Should,
@@ -158,6 +190,33 @@ impl SearchIndex for TantivyIndex {
             should.push((
                 Occur::Should,
                 Box::new(TermQuery::new(body_term, IndexRecordOption::WithFreqs)) as Box<dyn Query>,
+            ));
+        }
+
+        for phrase in &parsed.phrases {
+            let tokens = phrase_terms(phrase);
+            if tokens.is_empty() {
+                continue;
+            }
+            let title_terms: Vec<Term> = tokens
+                .iter()
+                .map(|token| Term::from_field_text(self.fields.title_phrase, token))
+                .collect();
+            should.push((
+                Occur::Should,
+                Box::new(BoostQuery::new(
+                    Box::new(PhraseQuery::new(title_terms)),
+                    TITLE_BOOST,
+                )) as Box<dyn Query>,
+            ));
+
+            let body_terms: Vec<Term> = tokens
+                .iter()
+                .map(|token| Term::from_field_text(self.fields.body_phrase, token))
+                .collect();
+            should.push((
+                Occur::Should,
+                Box::new(PhraseQuery::new(body_terms)) as Box<dyn Query>,
             ));
         }
 
@@ -206,7 +265,7 @@ impl SearchIndex for TantivyIndex {
             hits.push(SearchHit {
                 id: id.to_owned(),
                 score,
-                highlights: build_highlights(&terms, title, body),
+                highlights: build_highlights(&highlight_terms, title, body),
             });
         }
         let has_more = offset.saturating_add(hits.len()) < total;
@@ -216,12 +275,17 @@ impl SearchIndex for TantivyIndex {
             offset,
             limit,
             has_more,
+            generation,
         })
     }
 
     fn is_empty(&self) -> Result<bool, SearchError> {
         self.reader.reload().map_err(tantivy_error)?;
         Ok(self.reader.searcher().num_docs() == 0)
+    }
+
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
     }
 }
 
@@ -341,6 +405,8 @@ impl Fields {
             body: field(schema, "body")?,
             title_index: field(schema, "title_index")?,
             body_index: field(schema, "body_index")?,
+            title_phrase: field(schema, "title_phrase")?,
+            body_phrase: field(schema, "body_phrase")?,
             lifecycle: field(schema, "lifecycle")?,
         })
     }
@@ -359,6 +425,8 @@ fn build_schema() -> Schema {
     builder.add_text_field("body", STRING | STORED);
     builder.add_text_field("title_index", TEXT);
     builder.add_text_field("body_index", TEXT);
+    builder.add_text_field("title_phrase", TEXT);
+    builder.add_text_field("body_phrase", TEXT);
     builder.add_text_field("lifecycle", STRING);
     builder.build()
 }
@@ -366,15 +434,78 @@ fn build_schema() -> Schema {
 /// Index text as lower-cased Latin words plus CJK unigrams and bigrams.
 /// Duplicates are preserved so Tantivy can compute term frequencies.
 fn index_text(input: &str) -> String {
-    tokenize(input, false).join(" ")
+    tokenize(input, false, true).join(" ")
+}
+
+/// Phrase fields use unigrams/Latin words only so positions are contiguous
+/// and PhraseQuery can match Chinese phrases.
+fn phrase_text(input: &str) -> String {
+    tokenize(input, false, false).join(" ")
 }
 
 /// Query terms are de-duplicated to avoid artificially inflating scores.
 fn query_terms(input: &str) -> Vec<String> {
-    tokenize(input, true)
+    tokenize(input, true, true)
 }
 
-fn tokenize(input: &str, dedupe: bool) -> Vec<String> {
+fn phrase_terms(input: &str) -> Vec<String> {
+    tokenize(input, true, false)
+}
+
+#[derive(Debug, Default)]
+struct ParsedQuery {
+    terms: Vec<String>,
+    phrases: Vec<String>,
+}
+
+fn parse_query(input: &str) -> ParsedQuery {
+    let mut parsed = ParsedQuery::default();
+    let mut buffer = String::new();
+    let mut quoted = false;
+
+    for ch in input.chars() {
+        if ch == '"' {
+            if quoted {
+                if !buffer.trim().is_empty() {
+                    parsed.phrases.push(buffer.trim().to_owned());
+                }
+                buffer.clear();
+                quoted = false;
+            } else {
+                if !buffer.trim().is_empty() {
+                    parsed.terms.extend(query_terms(&buffer));
+                }
+                buffer.clear();
+                quoted = true;
+            }
+        } else if ch.is_whitespace() && !quoted {
+            if !buffer.trim().is_empty() {
+                parsed.terms.extend(query_terms(&buffer));
+            }
+            buffer.clear();
+        } else {
+            buffer.push(ch);
+        }
+    }
+
+    if !buffer.trim().is_empty() {
+        if quoted {
+            parsed.phrases.push(buffer.trim().to_owned());
+        } else {
+            parsed.terms.extend(query_terms(&buffer));
+        }
+    }
+
+    dedupe_terms(&mut parsed.terms);
+    parsed
+}
+
+fn dedupe_terms(terms: &mut Vec<String>) {
+    let mut seen = HashSet::new();
+    terms.retain(|term| seen.insert(term.clone()));
+}
+
+fn tokenize(input: &str, dedupe: bool, bigrams: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cjk = Vec::new();
     let mut latin = String::new();
@@ -384,30 +515,29 @@ fn tokenize(input: &str, dedupe: bool) -> Vec<String> {
             flush_latin(&mut latin, &mut out);
             cjk.push(ch);
         } else if ch.is_alphanumeric() || ch == '_' {
-            flush_cjk(&mut cjk, &mut out);
+            flush_cjk(&mut cjk, &mut out, bigrams);
             latin.extend(ch.to_lowercase());
         } else {
-            flush_cjk(&mut cjk, &mut out);
+            flush_cjk(&mut cjk, &mut out, bigrams);
             flush_latin(&mut latin, &mut out);
         }
     }
-    flush_cjk(&mut cjk, &mut out);
+    flush_cjk(&mut cjk, &mut out, bigrams);
     flush_latin(&mut latin, &mut out);
 
     if dedupe {
-        let mut seen = HashSet::new();
-        out.retain(|token| seen.insert(token.clone()));
+        dedupe_terms(&mut out);
     }
     out
 }
 
-fn flush_cjk(cjk: &mut Vec<char>, out: &mut Vec<String>) {
+fn flush_cjk(cjk: &mut Vec<char>, out: &mut Vec<String>, bigrams: bool) {
     if cjk.is_empty() {
         return;
     }
     for (index, ch) in cjk.iter().enumerate() {
         out.push(ch.to_string());
-        if let Some(next) = cjk.get(index + 1) {
+        if bigrams && let Some(next) = cjk.get(index + 1) {
             out.push(format!("{ch}{next}"));
         }
     }
@@ -458,7 +588,7 @@ mod tests {
 
     #[test]
     fn tokenizes_chinese_as_unigrams_and_bigrams() {
-        let tokens = tokenize("本地优先", false);
+        let tokens = tokenize("本地优先", false, true);
         assert!(tokens.contains(&"本".to_owned()));
         assert!(tokens.contains(&"本地".to_owned()));
         assert!(tokens.contains(&"地优".to_owned()));
@@ -467,9 +597,45 @@ mod tests {
 
     #[test]
     fn tokenizes_mixed_latin_and_chinese() {
-        let tokens = tokenize("LiveHub 中文", true);
+        let tokens = tokenize("LiveHub 中文", true, true);
         assert!(tokens.contains(&"livehub".to_owned()));
         assert!(tokens.contains(&"中文".to_owned()));
+    }
+
+    #[test]
+    fn phrase_query_requires_adjacent_tokens() {
+        let dir = tempdir().expect("temp dir");
+        let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
+        index
+            .rebuild(&[
+                item("a", "本地优先信息", "连续的短语", Lifecycle::Active),
+                item("b", "本地 的 优先", "中间有别的字", Lifecycle::Active),
+            ])
+            .expect("rebuild");
+
+        let phrase = index
+            .search("\"本地优先\"", None, 0, 10)
+            .expect("phrase search");
+        assert_eq!(phrase.hits.len(), 1);
+        assert_eq!(phrase.hits[0].id, "a");
+
+        let loose = index.search("本地优先", None, 0, 10).expect("loose search");
+        assert_eq!(loose.hits.len(), 2);
+    }
+
+    #[test]
+    fn generation_advances_on_writes() {
+        let dir = tempdir().expect("temp dir");
+        let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
+        assert_eq!(index.generation(), 0);
+        index
+            .rebuild(&[item("a", "one", "body", Lifecycle::Active)])
+            .expect("rebuild");
+        assert_eq!(index.generation(), 1);
+        index
+            .index_item(&item("a", "two", "body", Lifecycle::Active))
+            .expect("index");
+        assert_eq!(index.generation(), 2);
     }
 
     #[test]

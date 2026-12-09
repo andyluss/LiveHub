@@ -367,15 +367,22 @@ fn dispatch<S: ItemStore>(
         "items.search_page" => {
             let params: SearchPageParams = parse_params(params)?;
             let lifecycle = parse_lifecycle(params.lifecycle)?;
-            let page = state
-                .service
-                .search_page(
-                    &params.query,
-                    lifecycle,
-                    params.offset.unwrap_or(0),
-                    params.limit,
-                )
-                .map_err(map_app_error)?;
+            let page = if let Some(cursor) = params.cursor.as_deref() {
+                state
+                    .service
+                    .search_page_cursor(&params.query, lifecycle, cursor, params.limit)
+                    .map_err(map_app_error)?
+            } else {
+                state
+                    .service
+                    .search_page(
+                        &params.query,
+                        lifecycle,
+                        params.offset.unwrap_or(0),
+                        params.limit,
+                    )
+                    .map_err(map_app_error)?
+            };
             to_value(page)
         }
         "items.get" => {
@@ -465,6 +472,12 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::NotFound(id) => RpcError::new(-32004, format!("item not found: {id}"), None),
         AppError::EmptyQuery => RpcError::invalid_params("query must not be empty"),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
+        AppError::InvalidCursor => RpcError::invalid_params("invalid search cursor"),
+        AppError::StaleCursor => RpcError::new(
+            -32008,
+            "search index changed; cursor is stale",
+            Some(json!({ "kind": "stale_cursor" })),
+        ),
     }
 }
 
@@ -510,6 +523,7 @@ struct SearchParams {
 struct SearchPageParams {
     query: String,
     lifecycle: Option<String>,
+    cursor: Option<String>,
     offset: Option<usize>,
     limit: Option<usize>,
 }
@@ -582,9 +596,11 @@ fn api_error(error: AppError) -> Response {
         AppError::Store(StoreError::NotEmpty) => StatusCode::CONFLICT,
         AppError::Domain(DomainError::VersionConflict { .. })
         | AppError::Domain(DomainError::InvalidTransition { .. }) => StatusCode::CONFLICT,
-        AppError::Domain(_) | AppError::EmptyQuery | AppError::EmptyDecision => {
-            StatusCode::BAD_REQUEST
-        }
+        AppError::Domain(_)
+        | AppError::EmptyQuery
+        | AppError::EmptyDecision
+        | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
+        AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
         AppError::Search(_) => StatusCode::SERVICE_UNAVAILABLE,
     };

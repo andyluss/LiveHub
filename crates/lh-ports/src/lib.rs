@@ -113,6 +113,7 @@ pub struct SearchPage {
     pub offset: usize,
     pub limit: usize,
     pub has_more: bool,
+    pub generation: u64,
 }
 
 #[derive(Debug, Error)]
@@ -137,6 +138,7 @@ pub trait SearchIndex: Send + Sync {
         limit: usize,
     ) -> Result<SearchPage, SearchError>;
     fn is_empty(&self) -> Result<bool, SearchError>;
+    fn generation(&self) -> u64;
 }
 
 #[derive(Debug, Error)]

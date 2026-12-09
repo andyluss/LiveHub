@@ -33,6 +33,10 @@ pub enum AppError {
     EmptyQuery,
     #[error("domain decision produced no events")]
     EmptyDecision,
+    #[error("invalid search cursor")]
+    InvalidCursor,
+    #[error("search index changed; cursor is stale")]
+    StaleCursor,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,6 +53,7 @@ pub struct SearchPageResult {
     pub offset: usize,
     pub limit: usize,
     pub has_more: bool,
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Clone)]
@@ -188,12 +193,16 @@ impl<S: ItemStore> ItemService<S> {
                     });
                 }
             }
+            let next_cursor = page
+                .has_more
+                .then(|| encode_cursor(page.generation, page.offset + page.limit));
             return Ok(SearchPageResult {
                 items,
                 total: page.total,
                 offset: page.offset,
                 limit: page.limit,
                 has_more: page.has_more,
+                next_cursor,
             });
         }
 
@@ -212,7 +221,25 @@ impl<S: ItemStore> ItemService<S> {
             offset: 0,
             limit,
             has_more: false,
+            next_cursor: None,
         })
+    }
+
+    pub fn search_page_cursor(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        cursor: &str,
+        limit: Option<usize>,
+    ) -> Result<SearchPageResult, AppError> {
+        let (generation, offset) = decode_cursor(cursor).ok_or(AppError::InvalidCursor)?;
+        let Some(search) = &self.search else {
+            return Err(AppError::StaleCursor);
+        };
+        if search.generation() != generation {
+            return Err(AppError::StaleCursor);
+        }
+        self.search_page(query, lifecycle, offset, limit)
     }
 
     pub fn get(&self, id: &str) -> Result<Item, AppError> {
@@ -271,6 +298,23 @@ impl<S: ItemStore> ItemService<S> {
         }
         Ok(item)
     }
+}
+
+fn encode_cursor(generation: u64, offset: usize) -> String {
+    format!("v1:{generation:016x}:{offset:016x}")
+}
+
+fn decode_cursor(cursor: &str) -> Option<(u64, usize)> {
+    let mut parts = cursor.split(':');
+    if parts.next()? != "v1" {
+        return None;
+    }
+    let generation = u64::from_str_radix(parts.next()?, 16).ok()?;
+    let offset = usize::from_str_radix(parts.next()?, 16).ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((generation, offset))
 }
 
 fn clamp_limit(limit: Option<usize>) -> usize {
