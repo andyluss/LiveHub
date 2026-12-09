@@ -8,6 +8,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - 任务文档索引：[docs/tasks/README.md](docs/tasks/README.md)
+- API 参考：[docs/api.md](docs/api.md)
 - 发布文档：[docs/release.md](docs/release.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
@@ -111,7 +112,7 @@ curl -s http://127.0.0.1:8787/api/audit/verify \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [任务文档索引](docs/tasks/README.md)。
+Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [API 参考](docs/api.md)。
 
 ## 目录
 

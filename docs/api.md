@@ -1,0 +1,215 @@
+# LiveHub API 参考
+
+> 适用版本：P1.25（2026-12-09）
+>
+> 传输：JSON-RPC 2.0 over HTTP；另有少量 REST 端点。
+>
+> 默认地址：`http://127.0.0.1:8787`。
+
+---
+
+## 1. 认证
+
+### 1.1 方式
+
+- CLI/脚本：`Authorization: Bearer <vault>/session-token`。
+- Web UI：`GET /api/session` 设置 HttpOnly + SameSite=Strict cookie。
+- cookie 写操作需要额外 header：
+
+```http
+X-LiveHub-Request: 1
+```
+
+### 1.2 失败
+
+| 状态 | 含义 |
+|---|---|
+| `401` | 无 token/cookie |
+| `403` | cookie 写操作缺少 CSRF header |
+
+---
+
+## 2. JSON-RPC
+
+请求：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "req-1",
+  "method": "items.list",
+  "params": { "lifecycle": "active", "limit": 20 }
+}
+```
+
+响应：
+
+```json
+{ "jsonrpc": "2.0", "id": "req-1", "result": [] }
+```
+
+错误：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "req-1",
+  "error": {
+    "code": -32004,
+    "message": "item not found: 01J...",
+    "data": { "kind": "not_found" }
+  }
+}
+```
+
+---
+
+## 3. 方法
+
+### 3.1 健康
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `health` | `{}` | `{status, service, version}` |
+
+### 3.2 条目
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `items.create` | `{title, body?, blocks?}` | `Item` |
+| `items.import_bulk` | `{items: [{title, body}]}` | `{imported}` |
+| `items.update` | `{id, title, body?, tags?, collections?, relations?, blocks?, expected_version}` | `Item` |
+| `items.archive` | `{id, expected_version}` | `Item` |
+| `items.trash` | `{id, expected_version}` | `Item` |
+| `items.restore` | `{id, expected_version}` | `Item` |
+| `items.get` | `{id}` | `Item` |
+| `items.list` | `{lifecycle?, tag?, collection?, sort?, limit?}` | `Item[]` |
+| `items.search` | `{query, lifecycle?, limit?}` | `Item[]` |
+| `items.search_page` | `{query, lifecycle?, cursor?, offset?, limit?}` | `SearchPageResult` |
+| `items.history` | `{id}` | `ItemVersion[]` |
+| `items.undo` | `{id}` | `Item` |
+
+说明：
+
+- `blocks` 存在时以结构化文档为准，并渲染 Markdown 到 `body`。
+- `items.list.sort`：`updated` / `created` / `title` / `relevance`。
+- `items.search_page` 的 `cursor` 是 v2 keyset cursor；stale 返回 `-32008`。
+- `items.import_bulk` 限制 1..=10000 条。
+- `items.undo` 恢复到上一版并生成新事件。
+
+### 3.3 事件、统计、审计
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `events.list` | `{limit?}` | `AuditEvent[]` |
+| `data.stats` | `{}` | `{items, events}` |
+| `audit.verify` | `{}` | `AuditVerification` |
+| `audit.checkpoint` | `{note?}` | `AuditCheckpoint` |
+| `audit.checkpoints` | `{limit?}` | `AuditCheckpoint[]` |
+| `audit.verify_checkpoint` | `AuditCheckpoint` | `CheckpointVerification` |
+
+### 3.4 集合、关系
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `collections.create` | `{name}` | `Collection` |
+| `collections.list` | `{}` | `Collection[]` |
+| `collections.rename` | `{id, name}` | `Collection` |
+| `collections.delete` | `{id}` | `{deleted}` |
+| `relations.backlinks` | `{item_id}` | `Backlink[]` |
+
+### 3.5 视图
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `views.list` | `{}` | `SavedView[]` |
+| `views.create` | `{name, query?, lifecycle?, tag?, collection?, sort?}` | `SavedView` |
+| `views.delete` | `{id}` | `{deleted}` |
+
+### 3.6 资产
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `assets.upload` | `{name, mime?, data}`（base64） | `Asset` |
+| `assets.list` | `{limit?}` | `Asset[]` |
+
+- 单文件上限 10 MB；HTTP body 上限 16 MB。
+- 资产按 BLAKE3 内容哈希去重。
+
+### 3.7 备份、诊断
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `backups.create` | `{keep?}` | `Backup` |
+| `backups.list` | `{}` | `Backup[]` |
+| `backups.restore` | `{name}` | `{items, events}` |
+| `diagnostics.get` | `{}` | `Diagnostics` |
+
+- 恢复仅接受空 vault。
+- `diagnostics` 返回 items/events/assets/asset_bytes/backups/db_bytes。
+
+### 3.8 导入导出
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `data.export` | `{}` | `Snapshot` |
+| `data.import` | `Snapshot` | `{items, events}` |
+
+- `SNAPSHOT_SCHEMA_VERSION = 4`。
+- 导入接受 v1–v4；旧快照缺省字段按空值处理。
+- 仅允许导入空 vault；非空返回 `409`。
+
+---
+
+## 4. HTTP 端点
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/health` | 健康检查 |
+| `GET` | `/api/session` | 设置 session cookie |
+| `POST` | `/rpc` | JSON-RPC |
+| `GET` | `/api/export` | 下载快照 |
+| `POST` | `/api/import` | 导入快照 |
+| `GET` | `/api/stats` | 统计 |
+| `GET` | `/api/audit/verify` | 校验审计链 |
+| `GET` | `/api/audit/checkpoints` | checkpoint 列表 |
+| `POST` | `/api/audit/checkpoint` | 创建 checkpoint |
+| `POST` | `/api/audit/checkpoint/verify` | 校验 checkpoint |
+| `GET` | `/api/assets` | 资产列表 |
+| `POST` | `/api/assets` | 上传资产 |
+| `GET` | `/api/assets/{id}` | 下载资产 |
+
+---
+
+## 5. 错误码
+
+| code | 含义 |
+|---|---|
+| `-32600` | JSON-RPC 请求错误 |
+| `-32601` | 方法不存在 |
+| `-32602` | 参数错误 |
+| `-32001` | 领域校验失败 |
+| `-32002` | 存储错误 |
+| `-32003` | 搜索错误 |
+| `-32004` | 条目/资源不存在 |
+| `-32005` | 版本冲突 |
+| `-32006` | 非法生命周期转换 |
+| `-32008` | 搜索 cursor 过期 |
+
+---
+
+## 6. 示例
+
+```bash
+TOKEN=$(tr -d '\n' < vault/session-token)
+
+curl -s http://127.0.0.1:8787/rpc \
+  -H 'content-type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{
+    "jsonrpc":"2.0",
+    "id":"1",
+    "method":"items.search_page",
+    "params":{"query":"tag:rust AND 中文","limit":20}
+  }'
+```
