@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use lh_blocks::BlockDocument;
 use lh_domain::{
     CommandContext, Decision, DomainError, Item, ItemCommand, ItemRelation, Lifecycle, decide,
     evolve,
@@ -48,6 +49,7 @@ pub struct MetadataUpdate {
     pub tags: Option<Vec<String>>,
     pub collections: Option<Vec<String>>,
     pub relations: Option<Vec<ItemRelation>>,
+    pub blocks: Option<BlockDocument>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -89,11 +91,28 @@ impl<S: ItemStore> ItemService<S> {
     }
 
     pub fn create(&self, title: String, body: String) -> Result<Item, AppError> {
+        self.create_with_blocks(title, body, None)
+    }
+
+    pub fn create_with_blocks(
+        &self,
+        title: String,
+        body: String,
+        blocks: Option<BlockDocument>,
+    ) -> Result<Item, AppError> {
         let ctx = CommandContext {
             id: ulid::Ulid::new().to_string(),
             now: now_rfc3339(),
         };
-        let decision = decide(None, ItemCommand::Create { title, body }, &ctx)?;
+        let decision = decide(
+            None,
+            ItemCommand::Create {
+                title,
+                body,
+                blocks,
+            },
+            &ctx,
+        )?;
         self.persist(None, decision)
     }
 
@@ -137,6 +156,7 @@ impl<S: ItemStore> ItemService<S> {
                 tags: metadata.tags,
                 collections: metadata.collections,
                 relations: metadata.relations,
+                blocks: metadata.blocks,
                 expected_version,
             },
             &ctx,
@@ -265,6 +285,7 @@ impl<S: ItemStore> ItemService<S> {
                     tags: None,
                     collections: Some(collections),
                     relations: None,
+                    blocks: None,
                     expected_version: item.version,
                 },
                 &context_for(&item.id),

@@ -1115,6 +1115,7 @@ mod tests {
             tags: Vec::new(),
             collections: Vec::new(),
             relations: Vec::new(),
+            blocks: Default::default(),
         }
     }
 

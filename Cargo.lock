@@ -677,6 +677,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "lh-app",
+ "lh-blocks",
  "lh-domain",
  "lh-ports",
  "serde",
@@ -689,6 +690,7 @@ name = "lh-app"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "lh-blocks",
  "lh-domain",
  "lh-ports",
  "serde",
@@ -710,6 +712,7 @@ dependencies = [
 name = "lh-domain"
 version = "0.1.0"
 dependencies = [
+ "lh-blocks",
  "serde",
  "thiserror",
 ]
@@ -754,6 +757,7 @@ name = "lh-store-sqlite"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "lh-blocks",
  "lh-domain",
  "lh-ports",
  "rusqlite",

@@ -23,6 +23,15 @@ pub struct BlockDocument {
     pub blocks: Vec<Block>,
 }
 
+impl Default for BlockDocument {
+    fn default() -> Self {
+        Self {
+            schema_version: BLOCK_SCHEMA_VERSION,
+            blocks: Vec::new(),
+        }
+    }
+}
+
 impl BlockDocument {
     pub fn new(blocks: Vec<Block>) -> Self {
         Self {

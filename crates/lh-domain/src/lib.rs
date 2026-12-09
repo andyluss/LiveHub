@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use lh_blocks::BlockDocument;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use thiserror::Error;
@@ -84,6 +85,8 @@ pub struct Item {
     pub collections: Vec<String>,
     #[serde(default)]
     pub relations: Vec<ItemRelation>,
+    #[serde(default)]
+    pub blocks: BlockDocument,
 }
 
 /// Facts that have happened. Events are immutable and serializable.
@@ -104,6 +107,8 @@ pub enum ItemEvent {
         collections: Option<Vec<String>>,
         #[serde(default)]
         relations: Option<Vec<ItemRelation>>,
+        #[serde(default)]
+        blocks: Option<BlockDocument>,
     },
     Archived {
         id: ItemId,
@@ -150,6 +155,8 @@ pub enum ItemCommand {
     Create {
         title: String,
         body: String,
+        #[serde(default)]
+        blocks: Option<BlockDocument>,
     },
     Update {
         id: ItemId,
@@ -158,6 +165,8 @@ pub enum ItemCommand {
         tags: Option<Vec<String>>,
         collections: Option<Vec<String>>,
         relations: Option<Vec<ItemRelation>>,
+        #[serde(default)]
+        blocks: Option<BlockDocument>,
         expected_version: u64,
     },
     Archive {
@@ -215,6 +224,8 @@ pub enum DomainError {
     TooManyRelations,
     #[error("duplicate relation")]
     DuplicateRelation,
+    #[error("invalid block document: {0}")]
+    InvalidBlocks(String),
 }
 
 /// Pure decision function: `(state, command, context) -> events`.
@@ -224,8 +235,13 @@ pub fn decide(
     ctx: &CommandContext,
 ) -> Result<Decision, DomainError> {
     match command {
-        ItemCommand::Create { title, body } => {
+        ItemCommand::Create {
+            title,
+            body,
+            blocks,
+        } => {
             let (title, body) = validate_content(title, body)?;
+            let (body, blocks) = render_blocks(body, blocks)?;
             let item = Item {
                 id: ctx.id.clone(),
                 title,
@@ -237,6 +253,7 @@ pub fn decide(
                 tags: Vec::new(),
                 collections: Vec::new(),
                 relations: Vec::new(),
+                blocks,
             };
 
             Ok(Decision {
@@ -250,12 +267,22 @@ pub fn decide(
             tags,
             collections,
             relations,
+            blocks,
             expected_version,
         } => {
             let current = require_item(state, &id)?;
             require_version(current, expected_version)?;
             require_active(current, "update")?;
             let (title, body) = validate_content(title, body)?;
+            let (body, blocks) = match blocks {
+                Some(document) => {
+                    let body = document
+                        .render_markdown()
+                        .map_err(|error| DomainError::InvalidBlocks(error.to_string()))?;
+                    (body, Some(document))
+                }
+                None => (body, None),
+            };
             let tags = tags.map(normalize_labels).transpose()?;
             let collections = collections.map(normalize_labels).transpose()?;
             let relations = relations
@@ -272,6 +299,7 @@ pub fn decide(
                     tags,
                     collections,
                     relations,
+                    blocks,
                 }],
             })
         }
@@ -350,6 +378,7 @@ pub fn evolve(state: Option<&Item>, event: &ItemEvent) -> Option<Item> {
             tags,
             collections,
             relations,
+            blocks,
         } => state.and_then(|current| {
             (current.id.as_str() == id.as_str()).then(|| Item {
                 id: id.clone(),
@@ -366,6 +395,7 @@ pub fn evolve(state: Option<&Item>, event: &ItemEvent) -> Option<Item> {
                 relations: relations
                     .clone()
                     .unwrap_or_else(|| current.relations.clone()),
+                blocks: blocks.clone().unwrap_or_else(|| current.blocks.clone()),
             })
         }),
         ItemEvent::Archived { id, at, version } => {
@@ -406,8 +436,24 @@ fn transition(
             tags: current.tags.clone(),
             collections: current.collections.clone(),
             relations: current.relations.clone(),
+            blocks: current.blocks.clone(),
         })
     })
+}
+
+fn render_blocks(
+    body: String,
+    blocks: Option<BlockDocument>,
+) -> Result<(String, BlockDocument), DomainError> {
+    match blocks {
+        Some(document) => {
+            let rendered = document
+                .render_markdown()
+                .map_err(|error| DomainError::InvalidBlocks(error.to_string()))?;
+            Ok((rendered, document))
+        }
+        None => Ok((body, BlockDocument::default())),
+    }
 }
 
 fn normalize_labels(values: Vec<String>) -> Result<Vec<String>, DomainError> {
@@ -516,6 +562,7 @@ mod tests {
             ItemCommand::Create {
                 title: "  Hello LiveHub  ".to_owned(),
                 body: "body".to_owned(),
+                blocks: None,
             },
             &ctx(),
         )
@@ -533,12 +580,37 @@ mod tests {
     }
 
     #[test]
+    fn create_with_blocks_renders_body_and_persists_ids() {
+        use lh_blocks::{Block, BlockKind};
+
+        let document = BlockDocument::new(vec![
+            Block::new(BlockKind::Heading1, "Title").with_id("h1"),
+            Block::new(BlockKind::Paragraph, "body").with_id("p1"),
+        ]);
+        let decision = decide(
+            None,
+            ItemCommand::Create {
+                title: "Blocks".to_owned(),
+                body: "ignored".to_owned(),
+                blocks: Some(document.clone()),
+            },
+            &ctx(),
+        )
+        .expect("create");
+        let item = replay(&decision.events).expect("item");
+        assert_eq!(item.body, "# Title\n\nbody");
+        assert_eq!(item.blocks.blocks.len(), 2);
+        assert_eq!(item.blocks.blocks[0].id, "h1");
+    }
+
+    #[test]
     fn empty_title_is_rejected() {
         let err = decide(
             None,
             ItemCommand::Create {
                 title: "   ".to_owned(),
                 body: String::new(),
+                blocks: None,
             },
             &ctx(),
         )
@@ -558,6 +630,7 @@ mod tests {
                 tags: None,
                 collections: None,
                 relations: None,
+                blocks: None,
                 expected_version: 1,
             },
             &ctx(),
@@ -577,6 +650,7 @@ mod tests {
                 tags: None,
                 collections: None,
                 relations: None,
+                blocks: None,
                 expected_version: 1,
             },
             &ctx(),
@@ -610,6 +684,7 @@ mod tests {
                 ]),
                 collections: Some(vec![" reading ".to_owned()]),
                 relations: Some(vec![relation.clone(), relation]),
+                blocks: None,
                 expected_version: 1,
             },
             &ctx(),
@@ -637,6 +712,7 @@ mod tests {
                     predicate: "related_to".to_owned(),
                     target_id: item.id.clone(),
                 }]),
+                blocks: None,
                 expected_version: 1,
             },
             &ctx(),
@@ -727,6 +803,7 @@ mod tests {
                 tags: None,
                 collections: None,
                 relations: None,
+                blocks: None,
                 expected_version: 2,
             },
             &ctx(),

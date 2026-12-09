@@ -70,7 +70,8 @@ impl SqliteStore {
                 lifecycle   TEXT NOT NULL DEFAULT 'active',
                 tags_json        TEXT NOT NULL DEFAULT '[]',
                 collections_json TEXT NOT NULL DEFAULT '[]',
-                relations_json   TEXT NOT NULL DEFAULT '[]'
+                relations_json   TEXT NOT NULL DEFAULT '[]',
+                blocks_json      TEXT NOT NULL DEFAULT '{}'
             );
 
             CREATE TABLE IF NOT EXISTS audit_checkpoints (
@@ -206,7 +207,7 @@ impl SqliteStore {
         let mut stmt = conn
             .prepare(
                 "SELECT id, title, body, created_at, updated_at, version, lifecycle,
-                        tags_json, collections_json, relations_json
+                        tags_json, collections_json, relations_json, blocks_json
                  FROM items
                  ORDER BY created_at ASC, id ASC",
             )
@@ -291,8 +292,8 @@ impl ItemStore for SqliteStore {
         tx.execute(
             "INSERT INTO items
                 (id, title, body, created_at, updated_at, version, lifecycle,
-                 tags_json, collections_json, relations_json)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 tags_json, collections_json, relations_json, blocks_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 body = excluded.body,
@@ -301,7 +302,8 @@ impl ItemStore for SqliteStore {
                 lifecycle = excluded.lifecycle,
                 tags_json = excluded.tags_json,
                 collections_json = excluded.collections_json,
-                relations_json = excluded.relations_json",
+                relations_json = excluded.relations_json,
+                blocks_json = excluded.blocks_json",
             params![
                 item.id,
                 item.title,
@@ -312,7 +314,8 @@ impl ItemStore for SqliteStore {
                 item.lifecycle.as_str(),
                 serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
                 serde_json::to_string(&item.collections).unwrap_or_else(|_| "[]".to_owned()),
-                serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned())
+                serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned()),
+                serde_json::to_string(&item.blocks).unwrap_or_else(|_| "{}".to_owned())
             ],
         )
         .map_err(db_error)?;
@@ -349,7 +352,7 @@ impl ItemStore for SqliteStore {
         let mut stmt = if lifecycle.is_some() {
             conn.prepare(
                 "SELECT id, title, body, created_at, updated_at, version, lifecycle,
-                        tags_json, collections_json, relations_json
+                        tags_json, collections_json, relations_json, blocks_json
                  FROM items
                  WHERE lifecycle = ?1
                  ORDER BY created_at DESC, id DESC
@@ -358,7 +361,7 @@ impl ItemStore for SqliteStore {
         } else {
             conn.prepare(
                 "SELECT id, title, body, created_at, updated_at, version, lifecycle,
-                        tags_json, collections_json, relations_json
+                        tags_json, collections_json, relations_json, blocks_json
                  FROM items
                  ORDER BY created_at DESC, id DESC
                  LIMIT ?1",
@@ -389,7 +392,7 @@ impl ItemStore for SqliteStore {
         let mut stmt = if lifecycle.is_some() {
             conn.prepare(
                 r"SELECT id, title, body, created_at, updated_at, version, lifecycle,
-                        tags_json, collections_json, relations_json
+                        tags_json, collections_json, relations_json, blocks_json
                   FROM items
                   WHERE (title LIKE ?1 ESCAPE '\' OR body LIKE ?1 ESCAPE '\')
                     AND lifecycle = ?2
@@ -399,7 +402,7 @@ impl ItemStore for SqliteStore {
         } else {
             conn.prepare(
                 r"SELECT id, title, body, created_at, updated_at, version, lifecycle,
-                        tags_json, collections_json, relations_json
+                        tags_json, collections_json, relations_json, blocks_json
                   FROM items
                   WHERE title LIKE ?1 ESCAPE '\' OR body LIKE ?1 ESCAPE '\'
                   ORDER BY updated_at DESC, id DESC
@@ -424,7 +427,7 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         conn.query_row(
             "SELECT id, title, body, created_at, updated_at, version, lifecycle,
-                        tags_json, collections_json, relations_json
+                        tags_json, collections_json, relations_json, blocks_json
              FROM items WHERE id = ?1",
             params![id],
             row_to_item,
@@ -810,8 +813,8 @@ impl ItemStore for SqliteStore {
             tx.execute(
                 "INSERT INTO items
                     (id, title, body, created_at, updated_at, version, lifecycle,
-                     tags_json, collections_json, relations_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                     tags_json, collections_json, relations_json, blocks_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     item.id,
                     item.title,
@@ -822,7 +825,8 @@ impl ItemStore for SqliteStore {
                     item.lifecycle.as_str(),
                     serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
                     serde_json::to_string(&item.collections).unwrap_or_else(|_| "[]".to_owned()),
-                    serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned())
+                    serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned()),
+                    serde_json::to_string(&item.blocks).unwrap_or_else(|_| "{}".to_owned())
                 ],
             )
             .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
@@ -903,6 +907,10 @@ fn ensure_item_columns(conn: &Connection) -> Result<(), StoreError> {
             "relations_json",
             "ALTER TABLE items ADD COLUMN relations_json TEXT NOT NULL DEFAULT '[]'",
         ),
+        (
+            "blocks_json",
+            "ALTER TABLE items ADD COLUMN blocks_json TEXT NOT NULL DEFAULT '{}'",
+        ),
     ];
 
     for (name, ddl) in columns {
@@ -953,6 +961,8 @@ fn row_to_item(row: &Row<'_>) -> rusqlite::Result<Item> {
         serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default();
     let relations: Vec<lh_domain::ItemRelation> =
         serde_json::from_str(&row.get::<_, String>(9)?).unwrap_or_default();
+    let blocks: lh_blocks::BlockDocument =
+        serde_json::from_str(&row.get::<_, String>(10)?).unwrap_or_default();
     Ok(Item {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -964,6 +974,7 @@ fn row_to_item(row: &Row<'_>) -> rusqlite::Result<Item> {
         tags,
         collections,
         relations,
+        blocks,
     })
 }
 
@@ -1020,6 +1031,7 @@ mod tests {
             ItemCommand::Create {
                 title: title.to_owned(),
                 body: "hello world".to_owned(),
+                blocks: None,
             },
             &CommandContext {
                 id: id.to_owned(),
@@ -1101,6 +1113,7 @@ mod tests {
                 tags: None,
                 collections: None,
                 relations: None,
+                blocks: None,
                 expected_version: 1,
             },
         );
@@ -1212,6 +1225,7 @@ mod tests {
                     predicate: "references".to_owned(),
                     target_id: target.id.clone(),
                 }]),
+                blocks: None,
                 expected_version: 1,
             },
         );
@@ -1220,6 +1234,48 @@ mod tests {
         assert_eq!(backlinks[0].source_id, updated.id);
         assert_eq!(backlinks[0].predicate, "references");
         assert_eq!(store.list_collections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn blocks_round_trip_in_projection_and_snapshot() {
+        use lh_blocks::{Block, BlockDocument, BlockKind};
+
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let (item, event) = make_item("Blocks", "01JTESTITEM000000000000008");
+        store.append_event(&event, &item).expect("append");
+        let document = BlockDocument::new(vec![
+            Block::new(BlockKind::Heading1, "Title").with_id("h1"),
+            Block::new(BlockKind::Paragraph, "body").with_id("p1"),
+        ]);
+        let updated = append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Blocks".to_owned(),
+                body: "ignored".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: Some(document),
+                expected_version: 1,
+            },
+        );
+        assert_eq!(updated.body, "# Title\n\nbody");
+        let fetched = store.get_item(&item.id).expect("get").expect("exists");
+        assert_eq!(fetched.blocks.blocks.len(), 2);
+        assert_eq!(fetched.blocks.blocks[0].id, "h1");
+
+        let snapshot = store
+            .export_snapshot("2026-12-09T08:00:00Z")
+            .expect("export");
+        let target_dir = tempdir().expect("temp dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        target.import_snapshot(&snapshot).expect("import");
+        let imported = target.get_item(&item.id).expect("get").expect("exists");
+        assert_eq!(imported.blocks.blocks[0].id, "h1");
+        assert_eq!(imported.body, "# Title\n\nbody");
     }
 
     #[test]
@@ -1239,6 +1295,7 @@ mod tests {
             tags: Vec::new(),
             collections: Vec::new(),
             relations: Vec::new(),
+            blocks: Default::default(),
         };
         store
             .append_event(
@@ -1261,6 +1318,7 @@ mod tests {
                     predicate: "references".to_owned(),
                     target_id: target.id,
                 }]),
+                blocks: None,
                 expected_version: 1,
             },
         );
@@ -1427,6 +1485,7 @@ mod tests {
                 tags: None,
                 collections: None,
                 relations: None,
+                blocks: None,
                 expected_version: 1,
             },
         );
@@ -1458,6 +1517,7 @@ mod tests {
                 tags: None,
                 collections: None,
                 relations: None,
+                blocks: None,
                 expected_version: 1,
             },
         );

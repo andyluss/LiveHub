@@ -6,5 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+lh-blocks = { path = "../lh-blocks" }
 serde.workspace = true
 thiserror.workspace = true

@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+lh-blocks = { path = "../lh-blocks" }
 lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }
 blake3.workspace = true

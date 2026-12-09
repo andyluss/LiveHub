@@ -16,6 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use lh_app::{AppError, ItemService, MetadataUpdate};
+use lh_blocks::BlockDocument;
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
 use lh_ports::{
     AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats,
@@ -309,7 +310,7 @@ fn dispatch<S: ItemStore>(
             let params: CreateParams = parse_params(params)?;
             let item = state
                 .service
-                .create(params.title, params.body.unwrap_or_default())
+                .create_with_blocks(params.title, params.body.unwrap_or_default(), params.blocks)
                 .map_err(map_app_error)?;
             to_value(item)
         }
@@ -325,6 +326,7 @@ fn dispatch<S: ItemStore>(
                         tags: params.tags,
                         collections: params.collections,
                         relations: params.relations,
+                        blocks: params.blocks,
                     },
                     params.expected_version,
                 )
@@ -555,6 +557,7 @@ fn map_app_error(error: AppError) -> RpcError {
 struct CreateParams {
     title: String,
     body: Option<String>,
+    blocks: Option<BlockDocument>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -565,6 +568,7 @@ struct UpdateParams {
     tags: Option<Vec<String>>,
     collections: Option<Vec<String>>,
     relations: Option<Vec<ItemRelation>>,
+    blocks: Option<BlockDocument>,
     expected_version: u64,
 }
 
