@@ -5,7 +5,8 @@
 - 使用 Tauri 2 + 系统 WebView；
 - 默认加载 `http://127.0.0.1:8787`；
 - 可通过 `LIVEHUB_URL` 指向其他本地/自托管地址；
-- 不把 daemon 打包进二进制（sidecar 打包留到下一阶段）。
+- 启动时尝试自动拉起 `livehubd`（优先 `LIVEHUB_DAEMON`、可执行文件同目录、dev `target/debug`）；
+- 关闭窗口隐藏到托盘，托盘菜单可显示/退出。
 
 ## 运行
 
@@ -36,8 +37,16 @@ cd apps/desktop/src-tauri
 cargo build --release
 ```
 
+## 打包辅助
+
+```bash
+./scripts/bundle-desktop.sh
+```
+
+把 release daemon 与 `apps/web/dist` 放到 `target/release/`，便于本地运行/后续安装包。
+
 ## 边界
 
-- 当前是“桌面壳 + 本地 daemon”，不是单文件安装包。
-- 下一阶段会增加 sidecar 打包、托盘、全局快捷键、自动更新。
+- 已有自动拉起与托盘；尚无签名安装包、公证、自动更新。
+- 打包脚本是开发辅助，不是完整 `.app`/`.dmg` 流水线。
 - 非 WebView 的原生渲染器仍是独立路线，不在本阶段承诺。
