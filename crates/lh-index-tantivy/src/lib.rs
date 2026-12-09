@@ -377,6 +377,24 @@ impl SearchIndex for TantivyIndex {
         Ok(())
     }
 
+    fn index_items(&self, items: &[Item]) -> Result<(), SearchError> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let mut writer = self.lock_writer()?;
+        for item in items {
+            writer.delete_term(Term::from_field_text(self.fields.id, &item.id));
+            writer
+                .add_document(self.document(item))
+                .map_err(tantivy_error)?;
+        }
+        writer.commit().map_err(tantivy_error)?;
+        drop(writer);
+        self.reader.reload().map_err(tantivy_error)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
     fn remove_item(&self, id: &str) -> Result<(), SearchError> {
         let mut writer = self.lock_writer()?;
         writer.delete_term(Term::from_field_text(self.fields.id, id));

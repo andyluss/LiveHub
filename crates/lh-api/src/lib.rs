@@ -323,6 +323,25 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(item)
         }
+        "items.import_bulk" => {
+            let params: BulkImportParams = parse_params(params)?;
+            if params.items.is_empty() || params.items.len() > 10_000 {
+                return Err(RpcError::invalid_params(
+                    "items must contain 1..=10000 entries",
+                ));
+            }
+            let imported = state
+                .service
+                .import_items(
+                    params
+                        .items
+                        .into_iter()
+                        .map(|item| (item.title, item.body))
+                        .collect(),
+                )
+                .map_err(map_app_error)?;
+            to_value(json!({ "imported": imported }))
+        }
         "items.history" => {
             let params: GetParams = parse_params(params)?;
             let versions = state.service.history(&params.id).map_err(map_app_error)?;
@@ -735,6 +754,17 @@ struct BackupParams {
 #[derive(Debug, Deserialize)]
 struct BackupRestoreParams {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct BulkImportParams {
+    items: Vec<BulkItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BulkItem {
+    title: String,
+    body: String,
 }
 
 #[derive(Debug, Deserialize)]

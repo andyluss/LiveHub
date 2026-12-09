@@ -101,6 +101,38 @@ impl<S: ItemStore> ItemService<S> {
         self.create_with_blocks(title, body, None)
     }
 
+    pub fn import_items(&self, items: Vec<(String, String)>) -> Result<usize, AppError> {
+        let count = items.len();
+        let mut created = Vec::with_capacity(count);
+        for (title, body) in items {
+            let ctx = CommandContext {
+                id: ulid::Ulid::new().to_string(),
+                now: now_rfc3339(),
+            };
+            let decision = decide(
+                None,
+                ItemCommand::Create {
+                    title,
+                    body,
+                    blocks: None,
+                },
+                &ctx,
+            )?;
+            let event = decision
+                .events
+                .into_iter()
+                .next()
+                .ok_or(AppError::EmptyDecision)?;
+            let item = evolve(None, &event).ok_or(AppError::EmptyDecision)?;
+            self.store.append_event(&event, &item)?;
+            created.push(item);
+        }
+        if let Some(search) = &self.search {
+            search.index_items(&created)?;
+        }
+        Ok(count)
+    }
+
     pub fn create_with_blocks(
         &self,
         title: String,

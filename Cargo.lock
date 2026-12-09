@@ -701,6 +701,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lh-bench"
+version = "0.1.0"
+dependencies = [
+ "lh-app",
+ "lh-domain",
+ "lh-index-tantivy",
+ "lh-ports",
+ "lh-store-sqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "lh-blocks"
 version = "0.1.0"
 dependencies = [

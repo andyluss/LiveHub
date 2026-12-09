@@ -226,6 +226,12 @@ pub enum SearchError {
 /// at any time; the event journal remains the source of truth.
 pub trait SearchIndex: Send + Sync {
     fn index_item(&self, item: &Item) -> Result<(), SearchError>;
+    fn index_items(&self, items: &[Item]) -> Result<(), SearchError> {
+        for item in items {
+            self.index_item(item)?;
+        }
+        Ok(())
+    }
     fn remove_item(&self, id: &str) -> Result<(), SearchError>;
     fn rebuild(&self, items: &[Item]) -> Result<(), SearchError>;
     fn search(

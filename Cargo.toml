@@ -5,6 +5,7 @@ members = [
     "crates/lh-domain",
     "crates/lh-ports",
     "crates/lh-app",
+    "crates/lh-bench",
     "crates/lh-store-sqlite",
     "crates/lh-index-tantivy",
     "crates/lh-api",
