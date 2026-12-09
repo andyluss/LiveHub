@@ -27,6 +27,7 @@
 | P1.19 | [P1.19：CRDT/OT 选型 spike](21-P1.19-collaboration-spike.md) | spike 完成 |
 | P1.20 | [P1.20：发布流水线与签名/公证/自动更新占位](22-P1.20-release-pipeline.md) | 脚手架 |
 | 盘点 | [P1 盘点：已完成、部分完成与剩余项](23-P1-inventory.md) | 2026-12-09 |
+| P1.21 | [P1.21：保存视图、排序与筛选](24-P1.21-saved-views.md) | 已完成 |
 
 ## 约定
 
