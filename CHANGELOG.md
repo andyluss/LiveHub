@@ -22,6 +22,7 @@
   标题/正文命中片段与字符范围；Web 支持高亮和“加载更多”。
 - 短语查询：引号查询要求相邻，如 `"本地优先"`；新增 phrase 字段与索引版本 2。
 - 游标分页：`next_cursor` 带索引代际；索引变化后旧 cursor 返回 `-32008`。
+- 真正的 keyset 搜索：v2 cursor 使用 `(score, segment, doc)` search-after，稳定排序，兼容 v1 offset cursor。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

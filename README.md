@@ -2,7 +2,7 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.4**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链校验、Tantivy 中文全文检索、搜索高亮/分页，以及短语查询与游标分页。
+当前仓库是 **P1.5**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链校验、Tantivy 中文全文检索、高亮/分页、短语查询，以及真正的 keyset 搜索。
 
 ![LiveHub P1.4 搜索](docs/assets/livehub-p1.4.png)
 
@@ -14,6 +14,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - P1.2 Tantivy 检索：[docs/tasks/04-P1.2-tantivy-search.md](docs/tasks/04-P1.2-tantivy-search.md)
 - P1.3 搜索高亮与分页：[docs/tasks/05-P1.3-search-highlight-pagination.md](docs/tasks/05-P1.3-search-highlight-pagination.md)
 - P1.4 短语查询与游标分页：[docs/tasks/06-P1.4-cursor-phrase.md](docs/tasks/06-P1.4-cursor-phrase.md)
+- P1.5 keyset 搜索：[docs/tasks/07-P1.5-keyset-search.md](docs/tasks/07-P1.5-keyset-search.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -29,7 +30,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **搜索**：Tantivy 全文索引；中文按单字 + 重叠二元组、英文按小写词切分；标题加权、lifecycle 过滤。
 - **搜索分页/高亮**：`items.search_page` 返回 total/offset/has_more/next_cursor 与标题/正文命中片段；Web 支持“加载更多”。
 - **短语查询**：引号查询要求相邻，如 `"本地优先"`。
-- **游标分页**：cursor 带索引代际；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
+- **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
 

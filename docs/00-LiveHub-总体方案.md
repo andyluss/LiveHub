@@ -1,11 +1,11 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.8（P1.4 短语查询/游标分页已落地）
+> **文档版本**：v0.9（P1.5 keyset 搜索已落地）
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链 + P1.2 Tantivy + P1.3 高亮/分页 + P1.4 短语/游标已完成；见 `docs/tasks/` 索引。
+> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链 + P1.2 Tantivy + P1.3 高亮/分页 + P1.4 短语 + P1.5 keyset 已完成；见 `docs/tasks/` 索引。
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。
@@ -947,7 +947,7 @@ vault/
 - 高亮片段 + 原文定位。
 - 索引按 workspace 过滤；大团队可考虑分片索引。
 
-**P1.2–P1.4 实现**：Tantivy + 中文单字/重叠二元组，英文小写词；标题加权 2.0，正文 1.0；`items.search_page` 支持 total/has_more/next_cursor 与标题/正文命中片段；引号短语使用 phrase 字段；cursor 带索引代际，旧 cursor 返回 `-32008`。
+**P1.2–P1.5 实现**：Tantivy + 中文单字/重叠二元组，英文小写词；标题加权 2.0，正文 1.0；`items.search_page` 支持 total/has_more/next_cursor 与标题/正文命中片段；引号短语使用 phrase 字段；v2 cursor 是 `(score, segment, doc)` 的 search-after，旧 v1 offset cursor 兼容。
 
 ### 9.3 语义检索（可选）
 
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.8 已记录六项决策；P0 骨架、ADR-0001~0007、P1 第一切片、P1.1 审计链、P1.2 Tantivy、P1.3 高亮/分页、P1.4 短语/游标已完成。下一步：keyset collector、搜索查询语法、审计 checkpoint、标签/关系、块编辑器与 Tauri 壳。*
+*v0.9 已记录六项决策；P0 骨架、ADR-0001~0007、P1.1 审计链、P1.2 Tantivy、P1.3 高亮/分页、P1.4 短语、P1.5 keyset 已完成。下一步：搜索查询语法、审计 checkpoint、标签/关系、块编辑器与 Tauri 壳。*
