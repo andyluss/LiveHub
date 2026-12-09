@@ -20,10 +20,12 @@ import {
   formatDate,
   getStats,
   importSnapshot,
+  itemHistory,
   listBacklinks,
   listCollections,
   listItems,
   listViews,
+  undoItem,
   uploadAsset,
   renameCollection,
   recentEvents,
@@ -40,6 +42,7 @@ import {
   type Item,
   type ItemRelation,
   type Lifecycle,
+  type ItemVersion,
   type SavedView,
   type StructuredBlock,
   type SearchHighlight,
@@ -86,6 +89,11 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState("");
+  const [historyItem, setHistoryItem] = useState<Item | null>(null);
+  const [historyVersions, setHistoryVersions] = useState<ItemVersion[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
@@ -112,6 +120,22 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem("livehub.theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+        setPaletteQuery("");
+      }
+      if (event.key === "Escape") {
+        setPaletteOpen(false);
+        setHistoryItem(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     void refresh(view);
@@ -417,6 +441,49 @@ export default function App() {
     setStatus(`已应用视图 “${selected.name}”`);
   }
 
+  async function handleOpenHistory(item: Item) {
+    setHistoryItem(item);
+    setHistoryBusy(true);
+    setError(null);
+    try {
+      setHistoryVersions(await itemHistory(item.id));
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  async function handleUndo() {
+    if (!historyItem) {
+      return;
+    }
+    setHistoryBusy(true);
+    setError(null);
+    try {
+      await undoItem(historyItem.id);
+      await refresh(view);
+      setHistoryItem(null);
+      setHistoryVersions([]);
+      setStatus(`已撤销 “${historyItem.title}” 到上一版`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  function newItem() {
+    setEditing(null);
+    setTitle("");
+    setBody("");
+    setTagsText("");
+    setCollectionsText("");
+    setEditingRelations([]);
+    setEditingBlocks([]);
+    document.querySelector<HTMLInputElement>("#title")?.focus();
+  }
+
   async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -587,6 +654,24 @@ export default function App() {
     ? searchResults
     : items.map((item) => ({ item, score: 0, highlights: [] }));
 
+  const paletteCommands = [
+    { label: "新建条目", key: "N", run: newItem },
+    {
+      label: "聚焦搜索",
+      key: "/",
+      run: () => document.querySelector<HTMLInputElement>("#search")?.focus(),
+    },
+    { label: "保存当前视图", key: "S", run: () => void handleSaveView() },
+    { label: "校验审计链", key: "A", run: () => void handleVerifyAudit() },
+    { label: "创建审计锚点", key: "C", run: () => void handleCreateCheckpoint() },
+    { label: "导出快照", key: "E", run: () => void handleExport() },
+    {
+      label: "切换主题",
+      key: "T",
+      run: () => setTheme((current) => (current === "dark" ? "light" : "dark")),
+    },
+  ];
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -594,7 +679,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.21</span>
+            <span>local-first information hub · P1.22</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1013,6 +1098,14 @@ export default function App() {
                     <button
                       type="button"
                       className="small"
+                      onClick={() => void handleOpenHistory(item)}
+                      disabled={busy}
+                    >
+                      历史
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
                       onClick={() => void handleLoadBacklinks(item.id)}
                       disabled={busy || backlinkBusy === item.id}
                     >
@@ -1123,8 +1216,82 @@ export default function App() {
         </aside>
       </div>
 
+      {paletteOpen ? (
+        <div className="modal-backdrop" onClick={() => setPaletteOpen(false)}>
+          <div className="modal palette" onClick={(event) => event.stopPropagation()}>
+            <input
+              autoFocus
+              value={paletteQuery}
+              onChange={(event) => setPaletteQuery(event.target.value)}
+              placeholder="输入命令… (Esc 关闭)"
+              aria-label="命令面板"
+            />
+            <div className="palette-list">
+              {paletteCommands
+                .filter((command) =>
+                  command.label.toLowerCase().includes(paletteQuery.toLowerCase()),
+                )
+                .map((command) => (
+                  <button
+                    type="button"
+                    key={command.label}
+                    onClick={() => {
+                      setPaletteOpen(false);
+                      command.run();
+                    }}
+                  >
+                    <span>{command.label}</span>
+                    <kbd>{command.key}</kbd>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {historyItem ? (
+        <div className="modal-backdrop" onClick={() => setHistoryItem(null)}>
+          <div className="modal history" onClick={(event) => event.stopPropagation()}>
+            <h3>历史 · {historyItem.title}</h3>
+            {historyBusy ? (
+              <p className="hint">加载中…</p>
+            ) : (
+              <ol>
+                {historyVersions
+                  .slice()
+                  .reverse()
+                  .map((version) => (
+                    <li key={version.version}>
+                      <span className="mono">v{version.version}</span>
+                      <span>{version.title}</span>
+                      <time>{version.updated_at}</time>
+                    </li>
+                  ))}
+              </ol>
+            )}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="small"
+                onClick={() => setHistoryItem(null)}
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void handleUndo()}
+                disabled={historyBusy || historyVersions.length < 2}
+              >
+                撤销到上一版
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <footer className="footer">
-        <span>LiveHub P1.21 skeleton</span>
+        <span>LiveHub P1.22 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

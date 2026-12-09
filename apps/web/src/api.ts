@@ -1,5 +1,12 @@
 export type Lifecycle = "active" | "archived" | "trashed";
 
+export type ItemVersion = {
+  version: number;
+  title: string;
+  body: string;
+  updated_at: string;
+};
+
 export type ItemRelation = {
   predicate: string;
   target_id: string;
@@ -275,6 +282,14 @@ export function updateItem(
     blocks,
     expected_version: expectedVersion,
   });
+}
+
+export function itemHistory(id: string): Promise<ItemVersion[]> {
+  return rpc<ItemVersion[]>("items.history", { id });
+}
+
+export function undoItem(id: string): Promise<Item> {
+  return rpc<Item>("items.undo", { id });
 }
 
 export function archiveItem(id: string, expectedVersion: number): Promise<Item> {

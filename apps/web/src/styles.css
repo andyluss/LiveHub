@@ -937,3 +937,93 @@ button.small.danger {
     animation-iteration-count: 1 !important;
   }
 }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgb(0 0 0 / 55%);
+  backdrop-filter: blur(4px);
+}
+
+.modal {
+  width: min(560px, calc(100vw - 2rem));
+  max-height: 70vh;
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  padding: 0.75rem;
+}
+
+.modal.palette {
+  padding: 0.5rem;
+}
+
+.modal.palette > input {
+  width: 100%;
+  margin-bottom: 0.4rem;
+}
+
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.palette-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0.55rem 0.6rem;
+  text-align: left;
+}
+
+.palette-list button:hover {
+  background: var(--panel-2);
+}
+
+.palette-list kbd {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.modal.history h3 {
+  margin: 0 0 0.5rem;
+}
+
+.modal.history ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 40vh;
+  overflow: auto;
+  padding-left: 1.1rem;
+}
+
+.modal.history li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.modal.history time {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.65rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
