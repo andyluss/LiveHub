@@ -8,6 +8,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub mod ops;
+
 pub const BLOCK_SCHEMA_VERSION: u32 = 1;
 pub const MAX_BLOCKS: usize = 2_000;
 pub const MAX_DEPTH: usize = 8;
@@ -64,6 +66,8 @@ pub struct Block {
     #[serde(default)]
     pub marks: Vec<InlineMark>,
     #[serde(default)]
+    pub data: BlockData,
+    #[serde(default)]
     pub children: Vec<Block>,
 }
 
@@ -74,6 +78,7 @@ impl Block {
             kind,
             text: text.into(),
             marks: Vec::new(),
+            data: BlockData::None,
             children: Vec::new(),
         }
     }
@@ -85,6 +90,11 @@ impl Block {
 
     pub fn with_mark(mut self, mark: InlineMark) -> Self {
         self.marks.push(mark);
+        self
+    }
+
+    pub fn with_data(mut self, data: BlockData) -> Self {
+        self.data = data;
         self
     }
 
@@ -103,6 +113,10 @@ pub enum BlockKind {
     Quote,
     Bullet,
     Code,
+    Table,
+    Image,
+    Attachment,
+    Callout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +157,45 @@ pub enum InlineMarkKind {
     Link,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BlockData {
+    #[default]
+    None,
+    Table(TableData),
+    Image(ImageData),
+    Attachment(AttachmentData),
+    Callout(CalloutData),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableData {
+    pub headers: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageData {
+    pub src: String,
+    #[serde(default)]
+    pub alt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentData {
+    pub name: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalloutData {
+    pub tone: String,
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum BlockError {
     #[error("unsupported block schema version {0}")]
@@ -167,6 +220,110 @@ pub enum BlockError {
     InvalidChildren,
     #[error("code blocks cannot carry inline marks")]
     CodeMarks,
+    #[error("block kind and data do not match")]
+    DataMismatch,
+    #[error("rich block data is invalid: {0}")]
+    InvalidData(String),
+    #[error("block not found: {0}")]
+    BlockNotFound(String),
+    #[error("block index out of bounds")]
+    IndexOutOfBounds,
+}
+
+fn validate_data(block: &Block) -> Result<(), BlockError> {
+    match (&block.kind, &block.data) {
+        (
+            BlockKind::Table | BlockKind::Image | BlockKind::Attachment | BlockKind::Callout,
+            BlockData::None,
+        ) => return Err(BlockError::DataMismatch),
+        (BlockKind::Table, BlockData::Table(table)) => {
+            if table.headers.is_empty()
+                || table
+                    .rows
+                    .iter()
+                    .any(|row| row.len() != table.headers.len())
+            {
+                return Err(BlockError::InvalidData(
+                    "table rows must match headers".to_owned(),
+                ));
+            }
+        }
+        (BlockKind::Image, BlockData::Image(image)) => {
+            if image.src.trim().is_empty() {
+                return Err(BlockError::InvalidData("image src is empty".to_owned()));
+            }
+        }
+        (BlockKind::Attachment, BlockData::Attachment(attachment)) => {
+            if attachment.name.trim().is_empty() || attachment.path.trim().is_empty() {
+                return Err(BlockError::InvalidData(
+                    "attachment name/path is empty".to_owned(),
+                ));
+            }
+        }
+        (BlockKind::Callout, BlockData::Callout(callout)) => {
+            if callout.tone.trim().is_empty() {
+                return Err(BlockError::InvalidData("callout tone is empty".to_owned()));
+            }
+        }
+        (
+            BlockKind::Paragraph
+            | BlockKind::Heading1
+            | BlockKind::Heading2
+            | BlockKind::Quote
+            | BlockKind::Bullet
+            | BlockKind::Code,
+            BlockData::None,
+        ) => {}
+        _ => return Err(BlockError::DataMismatch),
+    }
+    Ok(())
+}
+
+fn render_table(data: &BlockData) -> String {
+    let BlockData::Table(table) = data else {
+        return String::new();
+    };
+    let mut lines = vec![
+        format!("| {} |", table.headers.join(" | ")),
+        format!(
+            "| {} |",
+            table
+                .headers
+                .iter()
+                .map(|_| "---")
+                .collect::<Vec<_>>()
+                .join(" | ")
+        ),
+    ];
+    for row in &table.rows {
+        lines.push(format!("| {} |", row.join(" | ")));
+    }
+    lines.join("\n")
+}
+
+fn render_image(data: &BlockData) -> String {
+    let BlockData::Image(image) = data else {
+        return String::new();
+    };
+    let mut out = format!("![{}]({})", image.alt, image.src);
+    if let Some(caption) = &image.caption {
+        out.push_str(&format!("\n\n{caption}"));
+    }
+    out
+}
+
+fn render_attachment(data: &BlockData) -> String {
+    let BlockData::Attachment(attachment) = data else {
+        return String::new();
+    };
+    format!("[{}]({})", attachment.name, attachment.path)
+}
+
+fn render_callout(data: &BlockData, text: &str) -> String {
+    let BlockData::Callout(callout) = data else {
+        return String::new();
+    };
+    format!("> [!{}]\n> {text}", callout.tone)
 }
 
 fn validate_block(
@@ -200,6 +357,7 @@ fn validate_block(
     if block.kind != BlockKind::Bullet && !block.children.is_empty() {
         return Err(BlockError::InvalidChildren);
     }
+    validate_data(block)?;
     let chars = block.text.chars().count();
     for mark in &block.marks {
         if mark.start >= mark.end || mark.end > chars {
@@ -224,6 +382,10 @@ fn render_block(block: &Block) -> String {
         BlockKind::Quote => format!("> {text}"),
         BlockKind::Bullet => format!("- {text}"),
         BlockKind::Code => format!("```\n{}\n```", block.text),
+        BlockKind::Table => render_table(&block.data),
+        BlockKind::Image => render_image(&block.data),
+        BlockKind::Attachment => render_attachment(&block.data),
+        BlockKind::Callout => render_callout(&block.data, &text),
     };
     if block.children.is_empty() {
         return line;
@@ -372,6 +534,48 @@ mod tests {
             .expect("render");
         assert!(markdown.contains("[LiveHub](https://example.test)"));
         assert!(markdown.contains("```\nlet x = 1;\n```"));
+    }
+
+    #[test]
+    fn renders_rich_blocks() {
+        let table = Block::new(BlockKind::Table, "").with_data(BlockData::Table(TableData {
+            headers: vec!["a".to_owned(), "b".to_owned()],
+            rows: vec![vec!["1".to_owned(), "2".to_owned()]],
+        }));
+        let image = Block::new(BlockKind::Image, "").with_data(BlockData::Image(ImageData {
+            src: "asset://cover.png".to_owned(),
+            alt: "cover".to_owned(),
+            caption: Some("caption".to_owned()),
+        }));
+        let attachment = Block::new(BlockKind::Attachment, "").with_data(BlockData::Attachment(
+            AttachmentData {
+                name: "spec.pdf".to_owned(),
+                path: "vault/spec.pdf".to_owned(),
+                mime: Some("application/pdf".to_owned()),
+            },
+        ));
+        let callout =
+            Block::new(BlockKind::Callout, "note").with_data(BlockData::Callout(CalloutData {
+                tone: "note".to_owned(),
+            }));
+        let markdown = BlockDocument::new(vec![table, image, attachment, callout])
+            .render_markdown()
+            .expect("render");
+        assert!(markdown.contains("| a | b |"));
+        assert!(markdown.contains("![cover](asset://cover.png)"));
+        assert!(markdown.contains("[spec.pdf](vault/spec.pdf)"));
+        assert!(markdown.contains("> [!note]\n> note"));
+    }
+
+    #[test]
+    fn rejects_rich_kind_without_data() {
+        let invalid = Block::new(BlockKind::Table, "");
+        assert_eq!(
+            BlockDocument::new(vec![invalid])
+                .validate()
+                .expect_err("data"),
+            BlockError::DataMismatch
+        );
     }
 
     #[test]
