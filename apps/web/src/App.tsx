@@ -310,7 +310,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.5</span>
+            <span>local-first information hub · P1.6</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -409,7 +409,7 @@ export default function App() {
                 id="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索标题或正文…"
+                placeholder={'搜索… 支持 AND/OR/NOT、title:、"短语"'}
               />
               <button type="submit" disabled={busy}>
                 搜索
@@ -586,7 +586,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.5 skeleton</span>
+        <span>LiveHub P1.6 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
