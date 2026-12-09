@@ -9,6 +9,7 @@
 | [0005](0005-ui-as-data-web-first.md) | UI as Data，Web 优先，Tauri 先行 | Accepted |
 | [0006](0006-license-mpl-apache-sdk.md) | 核心 MPL-2.0 + SDK Apache-2.0 | Accepted（待法律审阅） |
 | [0007](0007-local-session-auth.md) | 本地 session 认证与 CSRF 防护 | Accepted |
+| [0008](0008-collaboration-model.md) | 协同编辑模型暂不引入 CRDT | Proposed |
 
 ## 约定
 

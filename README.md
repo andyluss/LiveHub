@@ -2,7 +2,7 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.18**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产存储与桌面 sidecar/托盘。
+当前仓库是 **P1.19**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产与协同选型 spike。
 
 ![LiveHub P1.9 反链与集合](docs/assets/livehub-p1.9.png)
 
@@ -28,6 +28,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - P1.16 富内容块/协同 spike：[docs/tasks/18-P1.16-rich-blocks-collab-spike.md](docs/tasks/18-P1.16-rich-blocks-collab-spike.md)
 - P1.17 block 持久化：[docs/tasks/19-P1.17-block-persistence.md](docs/tasks/19-P1.17-block-persistence.md)
 - P1.18 附件资产：[docs/tasks/20-P1.18-asset-storage.md](docs/tasks/20-P1.18-asset-storage.md)
+- P1.19 CRDT/OT spike：[docs/tasks/21-P1.19-collaboration-spike.md](docs/tasks/21-P1.19-collaboration-spike.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -56,6 +57,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **富内容块/协同 spike**：`lh-blocks` 增加 table/image/attachment/callout 与 `BlockOp` 操作日志。
 - **block 持久化**：Item 保存 `blocks`，快照 v4；API/编辑器可提交结构化块，body 由 blocks 渲染。
 - **附件资产**：vault/assets 内容哈希存储、去重、受保护下载，Web 可上传并插入链接。
+- **协同选型**：P1 不引入 CRDT/OT，保留顺序 BlockOp；ADR-0008 记录理由。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
@@ -158,7 +160,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：blocks 9、domain 9、store 14、index 8、api 4，共 44 个。
+当前测试：blocks 10、domain 9、store 14、index 8、api 4，共 45 个。
 
 ## 仓库规范
 

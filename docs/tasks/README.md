@@ -24,6 +24,7 @@
 | P1.16 | [P1.16：富内容块与协同编辑 spike](18-P1.16-rich-blocks-collab-spike.md) | spike 完成 |
 | P1.17 | [P1.17：结构化 block 持久化接入](19-P1.17-block-persistence.md) | 已完成 |
 | P1.18 | [P1.18：附件资产存储](20-P1.18-asset-storage.md) | 已完成 |
+| P1.19 | [P1.19：CRDT/OT 选型 spike](21-P1.19-collaboration-spike.md) | spike 完成 |
 
 ## 约定
 
