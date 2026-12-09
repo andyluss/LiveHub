@@ -2,7 +2,7 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.13**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳，已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索与块编辑器。
+当前仓库是 **P1.14**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、Markdown 块编辑器与独立结构化 block schema crate。
 
 ![LiveHub P1.9 反链与集合](docs/assets/livehub-p1.9.png)
 
@@ -23,6 +23,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - P1.11 Tauri 桌面壳：[docs/tasks/13-P1.11-tauri-shell.md](docs/tasks/13-P1.11-tauri-shell.md)
 - P1.12 块编辑器：[docs/tasks/14-P1.12-block-editor.md](docs/tasks/14-P1.12-block-editor.md)
 - P1.13 集合 ID/CRUD：[docs/tasks/15-P1.13-collection-id-crud.md](docs/tasks/15-P1.13-collection-id-crud.md)
+- P1.14 结构化 block schema：[docs/tasks/16-P1.14-block-schema.md](docs/tasks/16-P1.14-block-schema.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -46,6 +47,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **Tauri 桌面壳**：`apps/desktop` 加载本地 daemon 的 Web UI；当前需先启动 `livehubd`，sidecar 打包后续。
 - **块编辑器基础版**：内容区支持段落/标题/引用/列表/代码块，增删与上下移动，仍以 Markdown 持久化。
 - **集合 ID/CRUD**：集合带稳定 ID，支持改名/删除；条目仍以名称引用（过渡）。
+- **结构化 block schema**：`lh-blocks` 提供稳定 block id、嵌套 bullet、inline marks、Markdown 渲染与校验；尚未接入 Item。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
@@ -148,7 +150,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：domain 8、store 12、index 8、api 4，共 32 个。
+当前测试：blocks 4、domain 8、store 12、index 8、api 4，共 36 个。
 
 ## 仓库规范
 

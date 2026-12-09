@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/lh-blocks",
     "crates/lh-domain",
     "crates/lh-ports",
     "crates/lh-app",

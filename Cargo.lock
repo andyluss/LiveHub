@@ -698,6 +698,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lh-blocks"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "ulid",
+]
+
+[[package]]
 name = "lh-domain"
 version = "0.1.0"
 dependencies = [
