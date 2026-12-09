@@ -2,25 +2,26 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P0 可运行骨架**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳。它不是完整产品，但已经跑通“创建 → 搜索 → 审计 → 导出 → 恢复”的最小闭环。
+当前仓库是 **P1 第一切片**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证与条目生命周期（更新/归档/回收站/恢复）。
 
-P0 已于 2026-12-09 完成构建、Rust 测试、clippy 与端到端 smoke 验证。
-
-![LiveHub P0 UI](docs/assets/livehub-p0.png)
+![LiveHub P1 UI](docs/assets/livehub-p1.png)
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - P0 任务拆解：[docs/01-P0-任务拆解.md](docs/01-P0-任务拆解.md)
+- P1 任务拆解：[docs/02-P1-任务拆解.md](docs/02-P1-任务拆解.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
 
-- 创建纯文本条目（标题/正文）。
-- 列表、`LIKE` 搜索（P1 换 Tantivy 中文检索）。
-- 事件日志 + item 投影，同一 SQLite 事务提交。
-- 事件哈希链：`BLAKE3(prev_hash | event_id | recorded_at | payload)`。
-- 活动/审计面板。
-- 快照导出（items + events）与空 vault 恢复。
-- React Web 壳：主题切换、键盘焦点、响应式布局。
+- **本地认证**：Bearer token（CLI/脚本）+ HttpOnly/SameSite cookie（Web UI）；cookie 写操作要求 `X-LiveHub-Request: 1`。
+- **条目生命周期**：创建、更新、归档、移入回收站、恢复；乐观版本冲突检测。
+- **状态筛选**：活跃 / 已归档 / 回收站 / 全部；Web UI 支持编辑与状态操作。
+- **事件日志 + item 投影**：同一 SQLite 事务提交。
+- **事件哈希链**：`BLAKE3(prev_hash | event_id | recorded_at | payload)`。
+- **活动/审计面板**：显示事件类型、时间、哈希。
+- **快照导出/恢复**：items + events；v2 保留 lifecycle/版本；兼容 v1 快照；只允许恢复到空 vault。
+- **搜索**：`LIKE` 子串搜索（中文可用）；P1 后续换 Tantivy 分词。
+- **Web UI**：主题切换、键盘焦点、响应式布局。
 
 ## 快速开始
 
@@ -38,7 +39,7 @@ cargo run -p lh-server --bin livehubd
 open http://127.0.0.1:8787
 ```
 
-默认数据目录是 `./vault`。可通过环境变量覆盖：
+默认数据目录是 `./vault`，session token 写在 `./vault/session-token`（`0600`）。可通过环境变量覆盖：
 
 ```bash
 LIVEHUB_VAULT=~/LiveHubData \
@@ -58,50 +59,68 @@ pnpm --dir apps/web dev
 ## API 速查
 
 ```bash
+TOKEN=$(cat vault/session-token)
+
 curl -s http://127.0.0.1:8787/health
 
 curl -s http://127.0.0.1:8787/rpc \
   -H 'content-type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"jsonrpc":"2.0","id":"1","method":"items.create","params":{"title":"Hello","body":"LiveHub"}}'
 
 curl -s http://127.0.0.1:8787/rpc \
   -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":"2","method":"items.search","params":{"query":"LiveHub"}}'
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"jsonrpc":"2.0","id":"2","method":"items.search","params":{"query":"LiveHub","lifecycle":"active"}}'
 
-curl -s http://127.0.0.1:8787/api/export -o snapshot.json
+curl -s http://127.0.0.1:8787/api/export \
+  -H "Authorization: Bearer $TOKEN" \
+  -o snapshot.json
 ```
 
-完整方法列表见 [P0 任务拆解](docs/01-P0-任务拆解.md)。
+Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [P1 任务拆解](docs/02-P1-任务拆解.md)。
 
 ## 目录
 
 ```text
-crates/lh-domain        纯领域：Item、Command、Event、decide/evolve
+crates/lh-domain        纯领域：Item/Lifecycle、Command、Event、decide/evolve
 crates/lh-ports         端口：ItemStore、Snapshot、StoreError
-crates/lh-app           用例：创建/列表/搜索/导出/导入
-crates/lh-store-sqlite  SQLite 事件日志、投影、哈希链
-crates/lh-api           JSON-RPC / HTTP / 静态资源
-crates/lh-server        livehubd
+crates/lh-app           用例：创建/更新/归档/回收站/恢复/导出/导入
+crates/lh-store-sqlite  SQLite 事件日志、投影、生命周期迁移、哈希链
+crates/lh-api           JSON-RPC / HTTP / session auth / 静态资源
+crates/lh-server        livehubd、token 生命周期
 apps/web                React + TypeScript + Vite
-docs                   方案、ADR、P0 计划
+docs                    方案、ADR、P0/P1 计划
 ```
 
-## 安全边界（P0）
+## 安全边界（P1）
 
-- daemon 默认只监听 `127.0.0.1`，**没有认证**；不要绑定公网地址。
-- Web 与 API 同源；P1 再加 session token、CSRF、CSP。
-- 导入只允许空 vault；P1 再做合并/迁移。
-- 不要用 P0 保存敏感生产数据；先把它当作可运行的架构验证。
+- daemon 默认只监听 `127.0.0.1`；**本地认证不是公网安全方案**。
+- 没有 TLS、OIDC、多用户 ACL、速率限制；不要直接暴露公网。
+- token 文件与 vault 同权限；本机其他同用户进程仍可读取，这是本地信任边界。
+- Web cookie 为 HttpOnly + SameSite=Strict；写操作要求自定义 CSRF header。
+- 导入只允许空 vault；合并/迁移策略在后续阶段实现。
+- 仍处于 pre-1.0，不建议保存唯一副本的敏感生产数据。
 
 ## 开发检查
 
 ```bash
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 pnpm --dir apps/web build
 ```
 
+当前测试：domain 6、store 6、api 4，共 16 个。
+
+## 仓库规范
+
+- 分支：`main`；提交：[Conventional Commits](https://www.conventionalcommits.org/)；提交需 `git commit -s`（DCO）。
+- CI：Rust fmt/clippy/test（Linux/macOS/Windows）+ Web build + 本地 Markdown 链接检查。
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 安全策略：[SECURITY.md](SECURITY.md)
+- 变更记录：[CHANGELOG.md](CHANGELOG.md)
+
 ## 许可证
 
-核心计划采用 MPL-2.0，SDK/示例计划采用 Apache-2.0；正式发布前需法律审阅。见 [ADR-0006](docs/adr/0006-license-mpl-apache-sdk.md)。
+核心采用 [MPL-2.0](LICENSE)。SDK、WIT 定义、示例计划采用 Apache-2.0；正式发布前仍需法律审阅。见 [ADR-0006](docs/adr/0006-license-mpl-apache-sdk.md)。

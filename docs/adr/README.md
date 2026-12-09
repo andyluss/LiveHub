@@ -8,6 +8,7 @@
 | [0004](0004-wasm-extensions-capabilities.md) | WASM 扩展 + 受信 sidecar + 能力安全 | Accepted |
 | [0005](0005-ui-as-data-web-first.md) | UI as Data，Web 优先，Tauri 先行 | Accepted |
 | [0006](0006-license-mpl-apache-sdk.md) | 核心 MPL-2.0 + SDK Apache-2.0 | Accepted（待法律审阅） |
+| [0007](0007-local-session-auth.md) | 本地 session 认证与 CSRF 防护 | Accepted |
 
 ## 约定
 

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   CSRF custom-header check, token persisted with `0600` permissions.
 - Item lifecycle: update, archive, trash, restore; lifecycle-aware list/search.
 - React UI: edit, filter by active/archived/trash, lifecycle actions, auth bootstrap.
+- Snapshot schema v2 with lifecycle; v1 snapshots remain importable.
+- ADR-0007, P1 task breakdown, and P1 UI screenshot.
 
 ### Changed
 

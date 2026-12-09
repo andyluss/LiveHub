@@ -34,11 +34,18 @@ Out of scope:
 - Issues requiring a fully compromised local account/OS.
 - Social engineering, physical access, denial of service from a local admin.
 
-## Current P0 security boundary
+## Current P1 security boundary
 
-The P0 skeleton is **loopback-only**. It has no authentication and must not be
-exposed to a network interface or the public internet. See the README for the
-current boundary; P1 adds session auth and CSRF protection.
+The P1 slice is **loopback-only** and uses local session authentication:
+
+- bearer token in `vault/session-token` (`0600`) for CLI/scripts;
+- HttpOnly/SameSite=Strict cookie for the web UI;
+- custom `X-LiveHub-Request` header for cookie-authenticated mutations;
+- constant-time token comparison; token is not logged.
+
+There is **no TLS, OIDC, multi-user ACL, rate limiting, or CSP yet**. Do not
+expose the daemon to a network interface or the public internet. A local
+same-user process can still read the token file; that is the local trust boundary.
 
 ## Disclosure
 
