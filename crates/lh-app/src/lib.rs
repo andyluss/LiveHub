@@ -9,7 +9,8 @@ use lh_domain::{
     CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
 };
 use lh_ports::{
-    AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats, StoreError,
+    AuditEvent, AuditVerification, ImportReport, ItemStore, SearchError, SearchIndex, Snapshot,
+    Stats, StoreError,
 };
 use std::sync::Arc;
 use thiserror::Error;
@@ -23,6 +24,8 @@ pub enum AppError {
     Domain(#[from] DomainError),
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error(transparent)]
+    Search(#[from] SearchError),
     #[error("item not found: {0}")]
     NotFound(String),
     #[error("query must not be empty")]
@@ -34,12 +37,21 @@ pub enum AppError {
 #[derive(Clone)]
 pub struct ItemService<S: ItemStore> {
     store: Arc<S>,
+    search: Option<Arc<dyn SearchIndex>>,
 }
 
 impl<S: ItemStore> ItemService<S> {
     pub fn new(store: S) -> Self {
         Self {
             store: Arc::new(store),
+            search: None,
+        }
+    }
+
+    pub fn with_search(store: S, search: Arc<dyn SearchIndex>) -> Self {
+        Self {
+            store: Arc::new(store),
+            search: Some(search),
         }
     }
 
@@ -134,9 +146,18 @@ impl<S: ItemStore> ItemService<S> {
         if query.is_empty() {
             return Err(AppError::EmptyQuery);
         }
-        Ok(self
-            .store
-            .search_items(query, lifecycle, clamp_limit(limit))?)
+        let limit = clamp_limit(limit);
+        if let Some(search) = &self.search {
+            let hits = search.search(query, lifecycle, limit)?;
+            let mut items = Vec::with_capacity(hits.len());
+            for hit in hits {
+                if let Some(item) = self.store.get_item(&hit.id)? {
+                    items.push(item);
+                }
+            }
+            return Ok(items);
+        }
+        Ok(self.store.search_items(query, lifecycle, limit)?)
     }
 
     pub fn get(&self, id: &str) -> Result<Item, AppError> {
@@ -162,7 +183,24 @@ impl<S: ItemStore> ItemService<S> {
     }
 
     pub fn import(&self, snapshot: &Snapshot) -> Result<ImportReport, AppError> {
-        Ok(self.store.import_snapshot(snapshot)?)
+        let report = self.store.import_snapshot(snapshot)?;
+        self.rebuild_search()?;
+        Ok(report)
+    }
+
+    pub fn rebuild_search(&self) -> Result<(), AppError> {
+        if let Some(search) = &self.search {
+            let items = self.store.list_items(None, usize::MAX)?;
+            search.rebuild(&items)?;
+        }
+        Ok(())
+    }
+
+    pub fn search_is_empty(&self) -> Result<bool, AppError> {
+        match &self.search {
+            Some(search) => Ok(search.is_empty()?),
+            None => Ok(true),
+        }
     }
 
     fn persist(&self, before: Option<&Item>, decision: Decision) -> Result<Item, AppError> {
@@ -173,6 +211,9 @@ impl<S: ItemStore> ItemService<S> {
             .ok_or(AppError::EmptyDecision)?;
         let item = evolve(before, &event).ok_or(AppError::EmptyDecision)?;
         self.store.append_event(&event, &item)?;
+        if let Some(search) = &self.search {
+            search.index_item(&item)?;
+        }
         Ok(item)
     }
 }

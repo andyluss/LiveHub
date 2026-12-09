@@ -1,12 +1,14 @@
 use anyhow::{Context, Result, bail};
 use lh_api::{ApiState, SessionAuth, router};
 use lh_app::ItemService;
+use lh_index_tantivy::TantivyIndex;
 use lh_store_sqlite::SqliteStore;
 use rand::RngCore;
 use std::fs;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -38,8 +40,17 @@ async fn main() -> Result<()> {
     let db_path = vault.join("livehub.sqlite");
     let store = SqliteStore::open(&db_path)
         .with_context(|| format!("failed to open vault database at {}", db_path.display()))?;
+    let search_path = vault.join("search");
+    let search = TantivyIndex::open(&search_path)
+        .with_context(|| format!("failed to open search index at {}", search_path.display()))?;
     let token = load_or_create_token(&vault)?;
-    let service = ItemService::new(store);
+    let service = ItemService::with_search(store, Arc::new(search));
+    let rebuild_search =
+        std::env::var("LIVEHUB_REBUILD_SEARCH").is_ok() || service.search_is_empty()?;
+    if rebuild_search {
+        tracing::info!("rebuilding search index from SQLite");
+        service.rebuild_search()?;
+    }
     let app = router(
         ApiState::new(service, VERSION, SessionAuth::new(token)),
         web_dir.clone(),
@@ -58,6 +69,7 @@ async fn main() -> Result<()> {
     tracing::info!(
         url = %format!("http://{addr}"),
         vault = %vault.display(),
+        search = %search_path.display(),
         token_file = %vault.join(TOKEN_FILE).display(),
         version = VERSION,
         "LiveHub daemon started; use the session token for CLI/API clients"

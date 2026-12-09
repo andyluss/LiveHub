@@ -443,6 +443,11 @@ fn map_app_error(error: AppError) -> RpcError {
             err.to_string(),
             Some(json!({ "kind": "storage", "detail": err.to_string() })),
         ),
+        AppError::Search(err) => RpcError::new(
+            -32003,
+            err.to_string(),
+            Some(json!({ "kind": "search", "detail": err.to_string() })),
+        ),
         AppError::NotFound(id) => RpcError::new(-32004, format!("item not found: {id}"), None),
         AppError::EmptyQuery => RpcError::invalid_params("query must not be empty"),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
@@ -559,6 +564,7 @@ fn api_error(error: AppError) -> Response {
             StatusCode::BAD_REQUEST
         }
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        AppError::Search(_) => StatusCode::SERVICE_UNAVAILABLE,
     };
     (status, Json(json!({ "error": error.to_string() }))).into_response()
 }
