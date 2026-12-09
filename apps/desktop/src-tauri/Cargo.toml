@@ -1,0 +1,15 @@
+[package]
+name = "livehub-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+# Keep the Tauri shell out of the root workspace so headless CI does not need
+# WebKitGTK/Windows WebView build dependencies.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = [] }
