@@ -171,9 +171,8 @@ export default function App() {
     }
   }
 
-  async function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = query.trim();
+  async function runSearch(term: string) {
+    const trimmed = term.trim();
     if (!trimmed) {
       await refresh(view);
       return;
@@ -181,6 +180,7 @@ export default function App() {
 
     setBusy(true);
     setError(null);
+    setQuery(trimmed);
     try {
       const page = await searchPage(trimmed, view, null, PAGE_SIZE);
       setSearchResults(page.items);
@@ -194,6 +194,11 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await runSearch(query);
   }
 
   async function handleLoadMore() {
@@ -434,7 +439,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.9</span>
+            <span>local-first information hub · P1.10</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -627,7 +632,7 @@ export default function App() {
                 id="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={'搜索… 支持 AND/OR/NOT、title:、"短语"'}
+                placeholder={'搜索… 支持 AND/OR/NOT、title:、tag:、"短语"'}
               />
               <button type="submit" disabled={busy}>
                 搜索
@@ -683,14 +688,26 @@ export default function App() {
                   item.relations.length > 0 ? (
                     <div className="meta-chips item-taxonomy">
                       {item.tags.map((tag) => (
-                        <span className="chip tag" key={`tag-${tag}`}>
+                        <button
+                          type="button"
+                          className="chip tag"
+                          key={`tag-${tag}`}
+                          onClick={() => void runSearch(`tag:${tag}`)}
+                          title={`搜索标签 ${tag}`}
+                        >
                           #{tag}
-                        </span>
+                        </button>
                       ))}
                       {item.collections.map((collection) => (
-                        <span className="chip collection" key={`col-${collection}`}>
+                        <button
+                          type="button"
+                          className="chip collection"
+                          key={`col-${collection}`}
+                          onClick={() => void runSearch(`collection:${collection}`)}
+                          title={`搜索集合 ${collection}`}
+                        >
                           {collection}
-                        </span>
+                        </button>
                       ))}
                       {item.relations.map((relation) => (
                         <span
@@ -861,7 +878,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.9 skeleton</span>
+        <span>LiveHub P1.10 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
