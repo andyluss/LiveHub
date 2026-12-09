@@ -5,7 +5,7 @@
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链校验 + P1.2 Tantivy 检索已完成；见 `docs/01-P0-任务拆解.md`、`docs/02-P1-任务拆解.md`、`docs/03-P1.1-audit-verify.md`、`docs/04-P1.2-tantivy-search.md`
+> **状态**：P0 + P1 本地认证/生命周期 + P1.1 审计链校验 + P1.2 Tantivy 检索已完成；见 `docs/tasks/01-P0-任务拆解.md`、`docs/tasks/02-P1-任务拆解.md`、`docs/tasks/03-P1.1-audit-verify.md`、`docs/tasks/04-P1.2-tantivy-search.md`
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。

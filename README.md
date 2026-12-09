@@ -7,10 +7,11 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 ![LiveHub UI](docs/assets/livehub-p1.1.png)
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
-- P0 任务拆解：[docs/01-P0-任务拆解.md](docs/01-P0-任务拆解.md)
-- P1 任务拆解：[docs/02-P1-任务拆解.md](docs/02-P1-任务拆解.md)
-- P1.1 审计链校验：[docs/03-P1.1-audit-verify.md](docs/03-P1.1-audit-verify.md)
-- P1.2 Tantivy 检索：[docs/04-P1.2-tantivy-search.md](docs/04-P1.2-tantivy-search.md)
+- 任务文档索引：[docs/tasks/README.md](docs/tasks/README.md)
+- P0 任务拆解：[docs/tasks/01-P0-任务拆解.md](docs/tasks/01-P0-任务拆解.md)
+- P1 任务拆解：[docs/tasks/02-P1-任务拆解.md](docs/tasks/02-P1-任务拆解.md)
+- P1.1 审计链校验：[docs/tasks/03-P1.1-audit-verify.md](docs/tasks/03-P1.1-audit-verify.md)
+- P1.2 Tantivy 检索：[docs/tasks/04-P1.2-tantivy-search.md](docs/tasks/04-P1.2-tantivy-search.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -85,7 +86,7 @@ curl -s http://127.0.0.1:8787/api/audit/verify \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [P1 任务拆解](docs/02-P1-任务拆解.md)。
+Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [P1 任务拆解](docs/tasks/02-P1-任务拆解.md)。
 
 ## 目录
 
