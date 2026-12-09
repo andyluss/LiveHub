@@ -1,16 +1,16 @@
-# Contributing to LiveHub
+# 为 LiveHub 做贡献
 
-Thanks for helping build a local-first, auditable information hub.
+感谢你帮助构建一个 local-first、可审计的信息中心。
 
-## Before you start
+## 开始之前
 
-- Read [the architecture proposal](docs/00-LiveHub-总体方案.md) and the [ADRs](docs/adr/README.md).
-- For a non-trivial change, open an issue or draft RFC first. Do not surprise-maintain large architectural changes in a PR.
-- Security issues must not be filed publicly. See [SECURITY.md](SECURITY.md).
+- 先阅读[总体方案](docs/00-LiveHub-总体方案.md)与 [ADR](docs/adr/README.md)。
+- 非小型改动请先开 issue 或写 RFC 草稿；不要在 Pull Request 里突然提交大规模架构变更。
+- 安全漏洞不要公开提交，请先看 [SECURITY.md](SECURITY.md)。
 
-## Development setup
+## 开发环境
 
-Requirements: Rust 1.85+, Node.js 20+, pnpm.
+要求：Rust 1.85+、Node.js 20+、pnpm。
 
 ```bash
 pnpm --dir apps/web install
@@ -20,7 +20,7 @@ cargo test --workspace
 cargo run -p lh-server --bin livehubd
 ```
 
-Useful checks before opening a PR:
+提交 PR 前建议运行：
 
 ```bash
 cargo fmt --all -- --check
@@ -29,9 +29,9 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-## Commit convention
+## 提交约定
 
-Use [Conventional Commits](https://www.conventionalcommits.org/):
+使用 [Conventional Commits](https://www.conventionalcommits.org/)：
 
 ```text
 <type>(<scope>): <summary>
@@ -41,10 +41,10 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 <footer>
 ```
 
-Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`.
-Scopes: `domain`, `ports`, `app`, `store`, `api`, `server`, `web`, `docs`, `ci`.
+常用类型：`feat`、`fix`、`docs`、`refactor`、`test`、`perf`、`build`、`ci`、`chore`。
+常用 scope：`domain`、`ports`、`app`、`store`、`api`、`server`、`web`、`docs`、`ci`。
 
-Examples:
+示例（提交信息保留英文是合适的）：
 
 ```text
 feat(api): add local session authentication
@@ -52,40 +52,38 @@ fix(store): keep item projection atomic with event append
 docs(adr): record SQLite and search storage decision
 ```
 
-Rules:
+规则：
 
-- One logical change per commit.
-- Use imperative, lower-case summaries; no trailing period.
-- Reference issues in the footer (`Closes #12`).
-- Sign off every commit with `git commit -s` (DCO). By signing off you certify the
-  [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+- 一个提交只做一件逻辑上的事。
+- summary 使用祈使语气、小写开头、不加句号。
+- 在 footer 引用 issue（如 `Closes #12`）。
+- 每个提交都用 `git commit -s` 签名（DCO）。签名即表示你同意
+  [Developer Certificate of Origin 1.1](https://developercertificate.org/)。
 
-## Pull requests
+## Pull Request
 
-- Keep PRs focused; split refactors from behavior changes.
-- Describe the problem, the approach, and the verification performed.
-- Add tests for behavior changes. Domain changes need pure-function tests;
-  storage changes need a temporary-vault test.
-- Update docs, ADRs, and `CHANGELOG.md` when behavior or contracts change.
-- Do not commit secrets, local vaults, build artifacts, or generated `dist/`.
+- 保持 PR 聚焦；重构与行为变更分开。
+- 说明问题、方案与验证方式。
+- 行为变更补测试：领域变更需要纯函数测试，存储变更需要临时 vault 测试。
+- 行为或契约变化时同步更新文档、ADR 和 `CHANGELOG.md`。
+- 不要提交密钥、本地 vault、构建产物或生成的 `dist/`。
 
-## Architecture rules
+## 架构规则
 
-- `lh-domain` is pure: no clock, filesystem, network, database, or async runtime.
-- Dependencies point inward: `server → api → app → ports → domain`.
-- Adapters implement ports; they do not leak database types into the application.
-- New architecture decisions go into `docs/adr/` as a new ADR (do not rewrite history).
-- Public API/event schema changes need a versioning/migration note.
+- `lh-domain` 必须保持纯函数：不读时钟、不访问文件/网络/数据库、不启动异步任务。
+- 依赖方向：`server → api → app → ports → domain`。
+- 适配器实现端口，不把数据库类型泄漏到应用层。
+- 新架构决策写入 `docs/adr/`，不要改写已有 ADR 的历史。
+- 公共 API、事件 schema、快照版本变更必须附版本与迁移说明。
 
-## Code style
+## 代码风格
 
-- Rust: `cargo fmt`, `clippy -D warnings`, `thiserror` in libraries, `anyhow` in binaries.
-- TypeScript: strict mode, no `any` at boundaries, generated/shared DTOs over duplication.
-- Prefer small pure functions and explicit data over hidden global state.
-- Comments explain *why*, not *what* the code already says.
+- Rust：`cargo fmt`、`clippy -D warnings`；库用 `thiserror`，二进制用 `anyhow`。
+- TypeScript：严格模式；边界不用 `any`；优先使用生成/共享的 DTO，避免重复定义。
+- 优先小而纯的函数与显式数据，避免隐藏的全局状态。
+- 注释解释**为什么**，而不是重复代码已经说清楚的**是什么**。
 
-## License
+## 许可证
 
-Core contributions are accepted under MPL-2.0. SDK/examples are planned as Apache-2.0.
-By contributing you agree that your contribution is licensed under the applicable
-project license and that you have the right to submit it.
+核心贡献按 MPL-2.0 接受；SDK/示例计划采用 Apache-2.0。
+提交贡献即表示你同意按适用的项目许可证授权，并确认你有权提交该内容。

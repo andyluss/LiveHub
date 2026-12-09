@@ -1,37 +1,37 @@
-# Changelog
+# 变更记录
 
-All notable changes to LiveHub are documented here.
+本文件记录 LiveHub 的重要变更。
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/).
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [未发布]
 
-### Added
+### 新增
 
-- Local session authentication: loopback-only bearer token + HttpOnly/SameSite cookie,
-  CSRF custom-header check, token persisted with `0600` permissions.
-- Item lifecycle: update, archive, trash, restore; lifecycle-aware list/search.
-- React UI: edit, filter by active/archived/trash, lifecycle actions, auth bootstrap.
-- Audit chain verification: `audit.verify` RPC + `GET /api/audit/verify`, with
-  `prev_hash_mismatch` / `hash_mismatch` issues and head hash.
-- Snapshot schema v2 with lifecycle; v1 snapshots remain importable.
-- ADR-0007, P1/P1.1 task breakdowns, and UI screenshots.
+- 本地 session 认证：仅 loopback 的 Bearer token + HttpOnly/SameSite cookie，
+  CSRF 自定义请求头校验，token 以 `0600` 权限持久化。
+- 条目生命周期：更新、归档、移入回收站、恢复；列表/搜索支持 lifecycle 筛选。
+- React UI：编辑、按活跃/归档/回收站筛选、生命周期操作、认证引导。
+- 审计链校验：`audit.verify` RPC + `GET /api/audit/verify`，返回
+  `prev_hash_mismatch` / `hash_mismatch` 与 head hash。
+- 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
+- ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
-### Changed
+### 变更
 
-- JSON-RPC lifecycle methods and item payloads include `lifecycle`.
-- `/rpc` and `/api/*` require authentication; `/health` remains public.
+- JSON-RPC 生命周期方法与条目 payload 增加 `lifecycle`。
+- `/rpc` 与 `/api/*` 需要认证；`/health` 保持公开。
 
 ## [0.1.0] - 2026-12-09
 
-### Added
+### 新增
 
-- Rust workspace: domain / ports / app / SQLite adapter / API / server.
-- Pure `decide/evolve` domain functions with validation and replay tests.
-- SQLite append-only event journal, item projection, BLAKE3 hash chain.
-- JSON-RPC: create/list/search/get, events, stats, export, import.
-- React + TypeScript P0 web shell with create/search/activity/import/export/theme.
-- Fast snapshot export and empty-vault restore with 409 on non-empty target.
-- Architecture proposal v0.3, ADR-0001~0006, P0 task breakdown, UI screenshot.
-- Repository standards: CI, contributing, security policy, changelog, editorconfig.
+- Rust workspace：domain / ports / app / SQLite 适配器 / API / server。
+- 纯 `decide/evolve` 领域函数，含校验与重放测试。
+- SQLite 追加式事件日志、item 投影、BLAKE3 哈希链。
+- JSON-RPC：创建/列表/搜索/读取、事件、统计、导出、导入。
+- React + TypeScript P0 Web 壳：创建/搜索/活动/导入导出/主题。
+- 快速快照导出与空 vault 恢复；非空 vault 返回 409。
+- 总体方案 v0.3、ADR-0001~0006、P0 任务拆解、UI 截图。
+- 仓库规范：CI、贡献指南、安全策略、变更记录、editorconfig。

@@ -1,63 +1,56 @@
-# Security Policy
+# 安全策略
 
-## Supported versions
+## 支持版本
 
-LiveHub is pre-1.0. Security fixes target the `main` branch and the latest tagged
-release. Older pre-release builds are not supported.
+LiveHub 目前是 pre-1.0。安全修复面向 `main` 分支和最新发布标签；更早的预发布版本不再单独支持。
 
-## Reporting a vulnerability
+## 报告漏洞
 
-Do **not** open a public issue for a vulnerability.
+**不要**为安全漏洞开公开 issue。
 
-- Prefer a private GitHub Security Advisory on the hosting repository.
-- If advisories are not enabled yet, contact the project maintainer through the
-  private channel listed in the repository profile.
-- Include: affected version/commit, reproduction steps, impact, and any suggested fix.
-- We will acknowledge receipt, investigate, and coordinate disclosure.
+- 优先使用托管仓库的 GitHub Security Advisory 私密报告。
+- 如果尚未启用 advisory，请通过仓库主页列出的维护者私密渠道联系。
+- 请附上：受影响版本/提交、复现步骤、影响范围，以及可选的修复建议。
+- 我们会确认收到、调查，并协调披露时间。
 
-Please do not test against other people's deployments or data.
+请不要测试他人的部署或数据。
 
-## Scope
+## 范围
 
-In scope:
+范围内：
 
-- `livehubd`, JSON-RPC/HTTP surface, session/auth handling.
-- Web UI, XSS/CSRF/CSP, file and URL handling.
-- SQLite event/journal integrity, migrations, import/export.
-- WASM plugin host, capability enforcement, network broker (when implemented).
-- Sync relay and E2EE protocol (when implemented).
-- Supply chain and release artifacts.
+- `livehubd`、JSON-RPC/HTTP 接口、session/认证处理。
+- Web UI、XSS/CSRF/CSP、文件与 URL 处理。
+- SQLite 事件日志/审计完整性、迁移、导入导出。
+- WASM 插件宿主、能力约束、网络代理（实现后）。
+- 同步中继与 E2EE 协议（实现后）。
+- 供应链与发布产物。
 
-Out of scope:
+范围外：
 
-- Vulnerabilities in third-party dependencies without a LiveHub-specific impact.
-- Issues requiring a fully compromised local account/OS.
-- Social engineering, physical access, denial of service from a local admin.
+- 第三方依赖自身漏洞，且没有 LiveHub 特定的影响。
+- 需要完全攻陷本机账号/操作系统的场景。
+- 社会工程、物理访问、本地管理员发起的拒绝服务。
 
-## Current P1.1 security boundary
+## 当前 P1.1 安全边界
 
-The P1.1 slice is **loopback-only** and uses local session authentication:
+P1.1 仅监听 **loopback**，并使用本地 session 认证：
 
-- bearer token in `vault/session-token` (`0600`) for CLI/scripts;
-- HttpOnly/SameSite=Strict cookie for the web UI;
-- custom `X-LiveHub-Request` header for cookie-authenticated mutations;
-- constant-time token comparison; token is not logged.
+- CLI/脚本使用 `vault/session-token` 中的 Bearer token（权限 `0600`）；
+- Web UI 使用 HttpOnly + SameSite=Strict cookie；
+- cookie 认证的写操作要求 `X-LiveHub-Request` 自定义请求头；
+- token 比较使用常量时间；token 不写入日志。
 
-There is **no TLS, OIDC, multi-user ACL, rate limiting, or CSP yet**. Do not
-expose the daemon to a network interface or the public internet. A local
-same-user process can still read the token file; that is the local trust boundary.
+目前**没有 TLS、OIDC、多用户 ACL、速率限制或 CSP**。不要把 daemon 暴露到网络接口或公网。本机同用户进程仍可读取 token 文件，这是本地信任边界。
 
-`audit.verify` recomputes the local hash chain and reports internal consistency.
-It is **not** an authenticity proof: an attacker with database write access can
-rewrite the whole chain. Anchor the reported head hash externally for stronger
-tamper evidence.
+`audit.verify` 会重算本地哈希链并报告内部一致性；它**不是**真实性证明。拥有数据库写权限的攻击者可以重写整条链。需要更强证据时，请把返回的 head hash 锚定到外部。
 
-## Disclosure
+## 披露
 
-We aim to:
+我们的目标：
 
-1. Acknowledge within 3 business days.
-2. Provide an initial assessment within 10 business days.
-3. Ship a fix and advisory as soon as practical, with credit if desired.
+1. 3 个工作日内确认收到。
+2. 10 个工作日内给出初步评估。
+3. 尽快发布修复与安全公告；如愿意，我们会致谢报告者。
 
-Thank you for helping keep LiveHub users safe.
+感谢你帮助 LiveHub 用户保持安全。

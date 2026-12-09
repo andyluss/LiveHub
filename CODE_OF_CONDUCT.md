@@ -1,40 +1,33 @@
-# Code of Conduct
+# 行为准则
 
-LiveHub adopts the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+LiveHub 采用 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)。
 
-We pledge to make participation in this project a harassment-free experience for
-everyone, regardless of age, body size, visible or invisible disability, ethnicity,
-sex characteristics, gender identity and expression, level of experience, education,
-socio-economic status, nationality, personal appearance, race, religion, or sexual
-identity and orientation.
+我们承诺：无论年龄、体型、可见或不可见残障、族裔、性征、性别认同与表达、
+经验水平、教育背景、社会经济地位、国籍、外貌、种族、宗教或性取向如何，
+参与本项目都应是无骚扰的体验。
 
-## Our standards
+## 我们的标准
 
-Examples of behavior that contributes to a positive environment:
+有助于形成积极环境的行为包括：
 
-- Demonstrating empathy and kindness toward other people.
-- Being respectful of differing opinions, viewpoints, and experiences.
-- Giving and gracefully accepting constructive feedback.
-- Accepting responsibility, apologizing to those affected by our mistakes, and
-  learning from the experience.
-- Focusing on what is best for the community and the project.
+- 对他人展现同理心与善意。
+- 尊重不同观点、视角与经历。
+- 给予并坦然接受建设性反馈。
+- 承担责任，向受影响的人道歉，并从经验中学习。
+- 关注社区与项目的整体利益。
 
-Unacceptable behavior includes harassment, trolling, insulting or derogatory
-comments, personal or political attacks, publishing others' private information,
-and other conduct which could reasonably be considered inappropriate in a
-professional setting.
+不可接受的行为包括：骚扰、挑衅、侮辱或贬损性评论、人身或政治攻击、
+公开他人隐私信息，以及在职业环境中可合理视为不当的其他行为。
 
-## Enforcement
+## 执行
 
-Project maintainers are responsible for clarifying and enforcing these standards.
-They may remove, edit, or reject comments, commits, code, issues, and other
-contributions that do not align with this Code of Conduct.
+项目维护者负责解释和执行本准则，并可删除、编辑或拒绝不符合本准则的评论、
+提交、代码、issue 和其他贡献。
 
-Report incidents privately to the project maintainers through the contact channel
-listed in the repository profile. All complaints will be reviewed and investigated
-promptly and fairly. Maintainers must respect the privacy and security of reporters.
+请通过仓库主页列出的联系渠道，私下向项目维护者报告事件。所有投诉都会被
+及时、公平地审查和调查；维护者必须尊重报告者的隐私与安全。
 
-## Attribution
+## 来源
 
-This Code of Conduct is adapted from the Contributor Covenant, version 2.1,
-available at <https://www.contributor-covenant.org/version/2/1/code_of_conduct/>.
+本行为准则改编自 Contributor Covenant 2.1：
+<https://www.contributor-covenant.org/version/2/1/code_of_conduct/>。
