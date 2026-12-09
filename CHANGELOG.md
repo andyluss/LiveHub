@@ -42,6 +42,7 @@
 - 保存视图：saved_views CRUD、列表 tag/collection 筛选、updated/created/title 排序，Web 视图栏。
 - 命令面板/检查器/撤销：Cmd/Ctrl+K、条目历史重放、撤销到上一版（新事件）。
 - 备份/恢复/诊断：备份轮转、空 vault 恢复、诊断计数/大小。
+- 100k 基准/10k 导入：lh-bench、批量索引、items.import_bulk、Web 多文件导入。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
