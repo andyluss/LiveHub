@@ -523,8 +523,58 @@ button.small.danger {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   padding-bottom: 0.7rem;
   border-bottom: 1px solid var(--border);
+}
+
+.activity-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.audit-result {
+  margin-top: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.6rem;
+  font-size: 0.74rem;
+}
+
+.audit-result.ok {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+}
+
+.audit-result.bad {
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  background: color-mix(in srgb, var(--danger-bg) 55%, transparent);
+}
+
+.audit-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem;
+}
+
+.audit-summary strong {
+  color: var(--text);
+}
+
+.audit-result.ok .audit-summary strong {
+  color: var(--success);
+}
+
+.audit-result.bad .audit-summary strong {
+  color: var(--danger);
+}
+
+.audit-errors {
+  margin: 0.45rem 0 0;
+  padding-left: 1rem;
+  color: var(--danger);
+  font-size: 0.7rem;
 }
 
 .events {

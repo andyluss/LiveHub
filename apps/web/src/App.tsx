@@ -19,7 +19,9 @@ import {
   shortHash,
   trashItem,
   updateItem,
+  verifyAudit,
   type AuditEvent,
+  type AuditVerification,
   type Item,
   type Lifecycle,
   type Stats,
@@ -50,6 +52,8 @@ export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
+  const [auditReport, setAuditReport] = useState<AuditVerification | null>(null);
+  const [auditBusy, setAuditBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [query, setQuery] = useState("");
@@ -80,6 +84,7 @@ export default function App() {
       setItems(nextItems);
       setEvents(nextEvents);
       setStats(nextStats);
+      setAuditReport(null);
       setError(null);
       setStatus(`已连接 · ${nextStats.items} 条目 / ${nextStats.events} 事件`);
     } catch (err) {
@@ -131,6 +136,24 @@ export default function App() {
       setError(asMessage(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleVerifyAudit() {
+    setAuditBusy(true);
+    setError(null);
+    try {
+      const report = await verifyAudit();
+      setAuditReport(report);
+      setStatus(
+        report.valid
+          ? `审计链完整 · ${report.checked} 事件`
+          : `审计链异常 · ${report.errors.length} 个问题`,
+      );
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setAuditBusy(false);
     }
   }
 
@@ -424,8 +447,45 @@ export default function App() {
         <aside className="panel activity">
           <div className="activity-head">
             <h2>活动 / 审计</h2>
-            <span className="mono">{events.length}</span>
+            <div className="activity-tools">
+              <span className="mono">{events.length}</span>
+              <button
+                type="button"
+                className="small"
+                onClick={() => void handleVerifyAudit()}
+                disabled={busy || auditBusy}
+              >
+                {auditBusy ? "校验中…" : "校验链"}
+              </button>
+            </div>
           </div>
+          {auditReport ? (
+            <div className={`audit-result ${auditReport.valid ? "ok" : "bad"}`}>
+              <div className="audit-summary">
+                <strong>{auditReport.valid ? "链完整" : "链异常"}</strong>
+                <span>{auditReport.checked} 事件</span>
+              </div>
+              {auditReport.head_hash ? (
+                <div className="mono">
+                  head {shortHash(auditReport.head_hash)}
+                  {auditReport.head_seq !== null ? ` · #${auditReport.head_seq}` : ""}
+                </div>
+              ) : null}
+              {auditReport.errors.length > 0 ? (
+                <ul className="audit-errors">
+                  {auditReport.errors.map((issue) => (
+                    <li key={`${issue.seq}-${issue.kind}-${issue.event_id}`}>
+                      #{issue.seq} {auditIssueLabel(issue.kind)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {auditReport.truncated ? (
+                <p className="hint">问题较多，仅展示前 50 个。</p>
+              ) : null}
+              <p className="hint">本机链完整不等于外部锚定；请对比 head hash。</p>
+            </div>
+          ) : null}
           {events.length === 0 ? (
             <p className="hint">创建条目后，这里会出现不可变事件记录。</p>
           ) : (
@@ -450,6 +510,10 @@ export default function App() {
       </footer>
     </div>
   );
+}
+
+function auditIssueLabel(kind: "prev_hash_mismatch" | "hash_mismatch"): string {
+  return kind === "prev_hash_mismatch" ? "前序哈希不匹配" : "事件哈希不匹配";
 }
 
 function viewLabel(view: View): string {

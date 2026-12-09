@@ -24,6 +24,25 @@ export type Stats = {
   events: number;
 };
 
+export type AuditIssueKind = "prev_hash_mismatch" | "hash_mismatch";
+
+export type AuditIssue = {
+  seq: number;
+  event_id: string;
+  kind: AuditIssueKind;
+  expected: string;
+  actual: string;
+};
+
+export type AuditVerification = {
+  checked: number;
+  valid: boolean;
+  head_seq: number | null;
+  head_hash: string | null;
+  errors: AuditIssue[];
+  truncated: boolean;
+};
+
 type RpcPayload<T> = {
   result?: T;
   error?: {
@@ -129,6 +148,10 @@ export function recentEvents(limit = 50): Promise<AuditEvent[]> {
 
 export function getStats(): Promise<Stats> {
   return rpc<Stats>("data.stats");
+}
+
+export function verifyAudit(): Promise<AuditVerification> {
+  return rpc<AuditVerification>("audit.verify", {});
 }
 
 export async function importSnapshot(file: File): Promise<{
