@@ -34,7 +34,7 @@ pub struct AuditEvent {
 }
 
 /// Portable, human-readable export. Restoring is only allowed into an empty
-/// vault in P0 so that the exported journal hash chain stays intact.
+/// vault so that the exported journal hash chain stays intact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub schema_version: u32,
@@ -53,6 +53,36 @@ pub struct Stats {
 pub struct ImportReport {
     pub items: usize,
     pub events: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditIssueKind {
+    PrevHashMismatch,
+    HashMismatch,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditIssue {
+    pub seq: i64,
+    pub event_id: String,
+    pub kind: AuditIssueKind,
+    pub expected: String,
+    pub actual: String,
+}
+
+/// Result of recomputing the local event hash chain. A valid chain proves
+/// internal consistency, not authenticity: an attacker with write access could
+/// rewrite the whole chain. Compare `head_hash` with an external checkpoint for
+/// stronger tamper evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditVerification {
+    pub checked: usize,
+    pub valid: bool,
+    pub head_seq: Option<i64>,
+    pub head_hash: Option<String>,
+    pub errors: Vec<AuditIssue>,
+    pub truncated: bool,
 }
 
 #[derive(Debug, Error)]
@@ -87,6 +117,7 @@ pub trait ItemStore: Send + Sync {
     fn get_item(&self, id: &str) -> Result<Option<Item>, StoreError>;
     fn recent_events(&self, limit: usize) -> Result<Vec<AuditEvent>, StoreError>;
     fn stats(&self) -> Result<Stats, StoreError>;
+    fn verify_audit(&self) -> Result<AuditVerification, StoreError>;
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError>;
     fn import_snapshot(&self, snapshot: &Snapshot) -> Result<ImportReport, StoreError>;
 }

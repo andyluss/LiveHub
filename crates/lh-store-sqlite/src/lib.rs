@@ -7,14 +7,16 @@
 
 use lh_domain::{Item, ItemEvent, Lifecycle};
 use lh_ports::{
-    AuditEvent, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError,
-    StoredEvent,
+    AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, ImportReport, ItemStore,
+    SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+const MAX_AUDIT_ERRORS: usize = 50;
 
 #[derive(Debug, Clone)]
 pub struct SqliteStore {
@@ -334,6 +336,83 @@ impl ItemStore for SqliteStore {
         Ok(Stats { items, events })
     }
 
+    fn verify_audit(&self) -> Result<AuditVerification, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT global_seq, event_id, payload_json, recorded_at, prev_hash, hash
+                 FROM events
+                 ORDER BY global_seq ASC",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                ))
+            })
+            .map_err(db_error)?;
+
+        let mut checked = 0usize;
+        let mut expected_prev = "genesis".to_owned();
+        let mut head_seq = None;
+        let mut head_hash = None;
+        let mut errors = Vec::new();
+        let mut truncated = false;
+
+        for row in rows {
+            let (seq, event_id, payload, recorded_at, prev_hash, hash) = row.map_err(db_error)?;
+            checked += 1;
+
+            if prev_hash != expected_prev {
+                record_audit_issue(
+                    &mut errors,
+                    &mut truncated,
+                    AuditIssue {
+                        seq,
+                        event_id: event_id.clone(),
+                        kind: AuditIssueKind::PrevHashMismatch,
+                        expected: expected_prev.clone(),
+                        actual: prev_hash.clone(),
+                    },
+                );
+            }
+
+            let expected_hash = event_hash(&prev_hash, &event_id, &payload, &recorded_at);
+            if hash != expected_hash {
+                record_audit_issue(
+                    &mut errors,
+                    &mut truncated,
+                    AuditIssue {
+                        seq,
+                        event_id,
+                        kind: AuditIssueKind::HashMismatch,
+                        expected: expected_hash,
+                        actual: hash.clone(),
+                    },
+                );
+            }
+
+            expected_prev = hash.clone();
+            head_seq = Some(seq);
+            head_hash = Some(hash);
+        }
+
+        Ok(AuditVerification {
+            checked,
+            valid: errors.is_empty(),
+            head_seq,
+            head_hash,
+            errors,
+            truncated,
+        })
+    }
+
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError> {
         Ok(Snapshot {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
@@ -428,6 +507,14 @@ fn ensure_lifecycle_column(conn: &Connection) -> Result<(), StoreError> {
         .map_err(db_error)?;
     }
     Ok(())
+}
+
+fn record_audit_issue(errors: &mut Vec<AuditIssue>, truncated: &mut bool, issue: AuditIssue) {
+    if errors.len() < MAX_AUDIT_ERRORS {
+        errors.push(issue);
+    } else {
+        *truncated = true;
+    }
 }
 
 fn event_type(event: &ItemEvent) -> &'static str {
@@ -718,6 +805,105 @@ mod tests {
         let items = store.list_items(None, 10).expect("list");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].lifecycle, Lifecycle::Active);
+    }
+
+    #[test]
+    fn verifies_empty_and_valid_audit_chains() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let empty = store.verify_audit().expect("verify empty");
+        assert!(empty.valid);
+        assert_eq!(empty.checked, 0);
+        assert!(empty.head_hash.is_none());
+
+        let (item, event) = make_item("Audit", "01JTESTITEM000000000000004");
+        store.append_event(&event, &item).expect("create");
+        let updated = append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Audit v2".to_owned(),
+                body: "two".to_owned(),
+                expected_version: 1,
+            },
+        );
+        let _ = updated;
+
+        let report = store.verify_audit().expect("verify");
+        assert!(report.valid);
+        assert_eq!(report.checked, 2);
+        assert_eq!(report.head_seq, Some(2));
+        assert_eq!(report.head_hash.as_deref().map(str::len), Some(64));
+        assert!(report.errors.is_empty());
+        assert!(!report.truncated);
+    }
+
+    #[test]
+    fn detects_tampered_payload_or_hash_or_prev_link() {
+        let dir = tempdir().expect("temp dir");
+        let path = dir.path().join("vault.sqlite");
+        let store = SqliteStore::open(&path).expect("open");
+        let (item, event) = make_item("Tamper", "01JTESTITEM000000000000005");
+        store.append_event(&event, &item).expect("create");
+        append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "Tamper v2".to_owned(),
+                body: "two".to_owned(),
+                expected_version: 1,
+            },
+        );
+
+        let conn = Connection::open(&path).expect("raw db");
+        conn.execute(
+            "UPDATE events SET payload_json = '{}' WHERE global_seq = 1",
+            [],
+        )
+        .expect("tamper payload");
+        drop(conn);
+        let payload_report = store.verify_audit().expect("verify payload");
+        assert!(!payload_report.valid);
+        assert!(
+            payload_report
+                .errors
+                .iter()
+                .any(|issue| { issue.seq == 1 && issue.kind == AuditIssueKind::HashMismatch })
+        );
+
+        let conn = Connection::open(&path).expect("raw db");
+        conn.execute(
+            "UPDATE events SET prev_hash = 'tampered' WHERE global_seq = 2",
+            [],
+        )
+        .expect("tamper prev");
+        drop(conn);
+        let prev_report = store.verify_audit().expect("verify prev");
+        assert!(!prev_report.valid);
+        assert!(
+            prev_report
+                .errors
+                .iter()
+                .any(|issue| { issue.seq == 2 && issue.kind == AuditIssueKind::PrevHashMismatch })
+        );
+
+        let conn = Connection::open(&path).expect("raw db");
+        conn.execute(
+            "UPDATE events SET hash = 'tampered' WHERE global_seq = 1",
+            [],
+        )
+        .expect("tamper hash");
+        drop(conn);
+        let hash_report = store.verify_audit().expect("verify hash");
+        assert!(!hash_report.valid);
+        assert!(
+            hash_report
+                .errors
+                .iter()
+                .any(|issue| { issue.seq == 1 && issue.kind == AuditIssueKind::HashMismatch })
+        );
     }
 
     #[test]

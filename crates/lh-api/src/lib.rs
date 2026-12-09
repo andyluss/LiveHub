@@ -17,7 +17,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use lh_app::{AppError, ItemService};
 use lh_domain::{DomainError, Lifecycle};
-use lh_ports::{AuditEvent, ImportReport, ItemStore, Snapshot, Stats, StoreError};
+use lh_ports::{
+    AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats, StoreError,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -81,6 +83,7 @@ where
         .route("/api/export", get(export_snapshot::<S>))
         .route("/api/import", post(import_snapshot::<S>))
         .route("/api/stats", get(stats::<S>))
+        .route("/api/audit/verify", get(verify_audit::<S>))
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(state, require_auth::<S>))
         .fallback_service(static_files)
@@ -378,6 +381,10 @@ fn dispatch<S: ItemStore>(
             let stats: Stats = state.service.stats().map_err(map_app_error)?;
             to_value(stats)
         }
+        "audit.verify" => {
+            let report: AuditVerification = state.service.verify_audit().map_err(map_app_error)?;
+            to_value(report)
+        }
         "data.export" => {
             let snapshot = state.service.export().map_err(map_app_error)?;
             to_value(snapshot)
@@ -528,6 +535,16 @@ where
 {
     match state.service.stats() {
         Ok(stats) => Json(stats).into_response(),
+        Err(err) => api_error(err),
+    }
+}
+
+async fn verify_audit<S>(State(state): State<ApiState<S>>) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.verify_audit() {
+        Ok(report) => Json(report).into_response(),
         Err(err) => api_error(err),
     }
 }

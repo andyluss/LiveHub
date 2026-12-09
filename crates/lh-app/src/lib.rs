@@ -8,7 +8,9 @@
 use lh_domain::{
     CommandContext, Decision, DomainError, Item, ItemCommand, Lifecycle, decide, evolve,
 };
-use lh_ports::{AuditEvent, ImportReport, ItemStore, Snapshot, Stats, StoreError};
+use lh_ports::{
+    AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot, Stats, StoreError,
+};
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -149,6 +151,10 @@ impl<S: ItemStore> ItemService<S> {
 
     pub fn stats(&self) -> Result<Stats, AppError> {
         Ok(self.store.stats()?)
+    }
+
+    pub fn verify_audit(&self) -> Result<AuditVerification, AppError> {
+        Ok(self.store.verify_audit()?)
     }
 
     pub fn export(&self) -> Result<Snapshot, AppError> {
