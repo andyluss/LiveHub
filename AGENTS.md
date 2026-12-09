@@ -31,7 +31,9 @@
 
 - 主分支：`main`。
 - 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/)：
-  `type(scope): summary`。
+  `type(scope): 中文摘要`。
+- 提交信息的摘要与正文使用中文；`type`、`scope`、API 名称、命令、类型名等技术标识保留英文。
+  例如：`feat(api): 增加本地 session 认证`。
 - 一个提交只做一件逻辑上的事；重构与行为变更分开。
 - 每个提交使用 `git commit -s` 签名（DCO）。
 - 提交前检查 `git status`，不要提交密钥、本地 vault、`target/`、`dist/`、`node_modules/`。
