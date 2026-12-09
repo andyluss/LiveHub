@@ -8,34 +8,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - 任务文档索引：[docs/tasks/README.md](docs/tasks/README.md)
-- P0 任务拆解：[docs/tasks/01-P0-任务拆解.md](docs/tasks/01-P0-任务拆解.md)
-- P1 任务拆解：[docs/tasks/02-P1-任务拆解.md](docs/tasks/02-P1-任务拆解.md)
-- P1.1 审计链校验：[docs/tasks/03-P1.1-audit-verify.md](docs/tasks/03-P1.1-audit-verify.md)
-- P1.2 Tantivy 检索：[docs/tasks/04-P1.2-tantivy-search.md](docs/tasks/04-P1.2-tantivy-search.md)
-- P1.3 搜索高亮与分页：[docs/tasks/05-P1.3-search-highlight-pagination.md](docs/tasks/05-P1.3-search-highlight-pagination.md)
-- P1.4 短语查询与游标分页：[docs/tasks/06-P1.4-cursor-phrase.md](docs/tasks/06-P1.4-cursor-phrase.md)
-- P1.5 keyset 搜索：[docs/tasks/07-P1.5-keyset-search.md](docs/tasks/07-P1.5-keyset-search.md)
-- P1.6 搜索查询语法：[docs/tasks/08-P1.6-query-syntax.md](docs/tasks/08-P1.6-query-syntax.md)
-- P1.7 审计 checkpoint：[docs/tasks/09-P1.7-audit-checkpoint.md](docs/tasks/09-P1.7-audit-checkpoint.md)
-- P1.8 标签/集合/关系：[docs/tasks/10-P1.8-tags-collections-relations.md](docs/tasks/10-P1.8-tags-collections-relations.md)
-- P1.9 集合/反链：[docs/tasks/11-P1.9-collections-backlinks.md](docs/tasks/11-P1.9-collections-backlinks.md)
-- P1.10 tag/collection 搜索：[docs/tasks/12-P1.10-tag-collection-search.md](docs/tasks/12-P1.10-tag-collection-search.md)
-- P1.11 Tauri 桌面壳：[docs/tasks/13-P1.11-tauri-shell.md](docs/tasks/13-P1.11-tauri-shell.md)
-- P1.12 块编辑器：[docs/tasks/14-P1.12-block-editor.md](docs/tasks/14-P1.12-block-editor.md)
-- P1.13 集合 ID/CRUD：[docs/tasks/15-P1.13-collection-id-crud.md](docs/tasks/15-P1.13-collection-id-crud.md)
-- P1.14 结构化 block schema：[docs/tasks/16-P1.14-block-schema.md](docs/tasks/16-P1.14-block-schema.md)
-- P1.15 Tauri sidecar/托盘：[docs/tasks/17-P1.15-tauri-sidecar-tray.md](docs/tasks/17-P1.15-tauri-sidecar-tray.md)
-- P1.16 富内容块/协同 spike：[docs/tasks/18-P1.16-rich-blocks-collab-spike.md](docs/tasks/18-P1.16-rich-blocks-collab-spike.md)
-- P1.17 block 持久化：[docs/tasks/19-P1.17-block-persistence.md](docs/tasks/19-P1.17-block-persistence.md)
-- P1.18 附件资产：[docs/tasks/20-P1.18-asset-storage.md](docs/tasks/20-P1.18-asset-storage.md)
-- P1.19 CRDT/OT spike：[docs/tasks/21-P1.19-collaboration-spike.md](docs/tasks/21-P1.19-collaboration-spike.md)
-- P1.20 发布流水线：[docs/tasks/22-P1.20-release-pipeline.md](docs/tasks/22-P1.20-release-pipeline.md) · [发布文档](docs/release.md)
-- P1 盘点：[docs/tasks/23-P1-inventory.md](docs/tasks/23-P1-inventory.md)
-- P1.21 保存视图：[docs/tasks/24-P1.21-saved-views.md](docs/tasks/24-P1.21-saved-views.md)
-- P1.22 命令面板/检查器/撤销：[docs/tasks/25-P1.22-command-palette-inspector-undo.md](docs/tasks/25-P1.22-command-palette-inspector-undo.md)
-- P1.23 备份/恢复/诊断：[docs/tasks/26-P1.23-backup-recovery-diagnostics.md](docs/tasks/26-P1.23-backup-recovery-diagnostics.md)
-- P1.24 100k 基准/10k 导入：[docs/tasks/27-P1.24-benchmark-import.md](docs/tasks/27-P1.24-benchmark-import.md)
-- P1.25 安装包/签名/updater：[docs/tasks/28-P1.25-installer-signing-updater.md](docs/tasks/28-P1.25-installer-signing-updater.md)
+- 发布文档：[docs/release.md](docs/release.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -138,7 +111,7 @@ curl -s http://127.0.0.1:8787/api/audit/verify \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [P1 任务拆解](docs/tasks/02-P1-任务拆解.md)。
+Web UI 通过 `/api/session` 获取 cookie，不需要手动处理 token。完整方法列表见 [任务文档索引](docs/tasks/README.md)。
 
 ## 目录
 
