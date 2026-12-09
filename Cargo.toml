@@ -5,6 +5,7 @@ members = [
     "crates/lh-ports",
     "crates/lh-app",
     "crates/lh-store-sqlite",
+    "crates/lh-index-tantivy",
     "crates/lh-api",
     "crates/lh-server",
 ]
@@ -24,6 +25,7 @@ rand = "0.9"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+tantivy = "0.27"
 tempfile = "3"
 thiserror = "2.0"
 time = { version = "0.3", features = ["formatting", "parsing"] }

@@ -85,6 +85,35 @@ pub struct AuditVerification {
     pub truncated: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SearchHit {
+    pub id: String,
+    pub score: f32,
+}
+
+#[derive(Debug, Error)]
+pub enum SearchError {
+    #[error("search backend error: {0}")]
+    Backend(String),
+    #[error("search index is invalid: {0}")]
+    InvalidIndex(String),
+}
+
+/// Derived full-text index. Implementations may be rebuilt from `ItemStore`
+/// at any time; the event journal remains the source of truth.
+pub trait SearchIndex: Send + Sync {
+    fn index_item(&self, item: &Item) -> Result<(), SearchError>;
+    fn remove_item(&self, id: &str) -> Result<(), SearchError>;
+    fn rebuild(&self, items: &[Item]) -> Result<(), SearchError>;
+    fn search(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>, SearchError>;
+    fn is_empty(&self) -> Result<bool, SearchError>;
+}
+
 #[derive(Debug, Error)]
 pub enum StoreError {
     #[error("storage backend error: {0}")]
