@@ -10,8 +10,8 @@ use lh_domain::{
     evolve,
 };
 use lh_ports::{
-    AuditCheckpoint, AuditEvent, AuditVerification, CheckpointVerification, ImportReport,
-    ItemStore, SearchCursor, SearchError, SearchHighlight, SearchIndex,
+    AuditCheckpoint, AuditEvent, AuditVerification, Backlink, CheckpointVerification, Collection,
+    ImportReport, ItemStore, SearchCursor, SearchError, SearchHighlight, SearchIndex,
     SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
@@ -33,6 +33,8 @@ pub enum AppError {
     NotFound(String),
     #[error("query must not be empty")]
     EmptyQuery,
+    #[error("invalid collection name")]
+    InvalidCollection,
     #[error("domain decision produced no events")]
     EmptyDecision,
     #[error("invalid search cursor")]
@@ -120,6 +122,9 @@ impl<S: ItemStore> ItemService<S> {
                 }
             }
         }
+        if let Some(collections) = &metadata.collections {
+            self.store.ensure_collections(collections, &now_rfc3339())?;
+        }
 
         let current = self.get(id)?;
         let ctx = context_for(id);
@@ -179,6 +184,22 @@ impl<S: ItemStore> ItemService<S> {
             &ctx,
         )?;
         self.persist(Some(&current), decision)
+    }
+
+    pub fn create_collection(&self, name: &str) -> Result<Collection, AppError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 64 {
+            return Err(AppError::InvalidCollection);
+        }
+        Ok(self.store.create_collection(name, &now_rfc3339())?)
+    }
+
+    pub fn list_collections(&self) -> Result<Vec<Collection>, AppError> {
+        Ok(self.store.list_collections()?)
+    }
+
+    pub fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, AppError> {
+        Ok(self.store.backlinks(item_id)?)
     }
 
     pub fn list(

@@ -7,8 +7,9 @@
 
 use lh_domain::{Item, ItemEvent, Lifecycle};
 use lh_ports::{
-    AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, ImportReport,
-    ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError, StoredEvent,
+    AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
+    Collection, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, Snapshot, Stats, StoreError,
+    StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -83,6 +84,23 @@ impl SqliteStore {
                 checkpoint_hash TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS collections (
+                name       TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS item_relations (
+                from_id   TEXT NOT NULL,
+                predicate TEXT NOT NULL,
+                to_id     TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (from_id, predicate, to_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_item_relations_target
+                ON item_relations (to_id);
+
             CREATE INDEX IF NOT EXISTS idx_items_created
                 ON items (created_at DESC, id DESC);
             "#,
@@ -96,11 +114,82 @@ impl SqliteStore {
         )
         .map_err(db_error)?;
 
-        Ok(Self { path })
+        let store = Self { path };
+        store.sync_derived_indexes()?;
+        Ok(store)
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    fn sync_derived_indexes(&self) -> Result<(), StoreError> {
+        self.ensure_collections_from_items()?;
+        let conn = self.connect()?;
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM item_relations", [], |row| row.get(0))
+            .map_err(db_error)?;
+        if count == 0 {
+            self.rebuild_relation_index()?;
+        }
+        Ok(())
+    }
+
+    fn ensure_collections_from_items(&self) -> Result<(), StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT collections_json FROM items")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(db_error)?;
+        let mut names = Vec::new();
+        for row in rows {
+            let json = row.map_err(db_error)?;
+            let values: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+            names.extend(values);
+        }
+        drop(stmt);
+        if names.is_empty() {
+            return Ok(());
+        }
+        let now = now_rfc3339();
+        self.ensure_collections(&names, &now)
+    }
+
+    fn rebuild_relation_index(&self) -> Result<(), StoreError> {
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        let mut stmt = tx
+            .prepare("SELECT id, relations_json FROM items")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?;
+        let mut relations = Vec::new();
+        for row in rows {
+            let (id, relations_json) = row.map_err(db_error)?;
+            let values: Vec<lh_domain::ItemRelation> =
+                serde_json::from_str(&relations_json).unwrap_or_default();
+            for relation in values {
+                relations.push((id.clone(), relation.predicate, relation.target_id));
+            }
+        }
+        drop(stmt);
+        tx.execute("DELETE FROM item_relations", [])
+            .map_err(db_error)?;
+        let now = now_rfc3339();
+        for (from_id, predicate, to_id) in relations {
+            tx.execute(
+                "INSERT OR IGNORE INTO item_relations (from_id, predicate, to_id, created_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![from_id, predicate, to_id, now],
+            )
+            .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)
     }
 
     fn connect(&self) -> Result<Connection, StoreError> {
@@ -225,6 +314,26 @@ impl ItemStore for SqliteStore {
             ],
         )
         .map_err(db_error)?;
+
+        tx.execute(
+            "DELETE FROM item_relations WHERE from_id = ?1",
+            params![item.id],
+        )
+        .map_err(db_error)?;
+        for relation in &item.relations {
+            tx.execute(
+                "INSERT OR IGNORE INTO item_relations
+                    (from_id, predicate, to_id, created_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    item.id,
+                    relation.predicate,
+                    relation.target_id,
+                    item.updated_at
+                ],
+            )
+            .map_err(db_error)?;
+        }
 
         tx.commit().map_err(db_error)
     }
@@ -501,6 +610,91 @@ impl ItemStore for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
+    fn create_collection(&self, name: &str, now: &str) -> Result<Collection, StoreError> {
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO collections (name, created_at, updated_at)
+             VALUES (?1, ?2, ?2)
+             ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at",
+            params![name, now],
+        )
+        .map_err(db_error)?;
+        conn.query_row(
+            "SELECT name, created_at, updated_at FROM collections WHERE name = ?1",
+            params![name],
+            |row| {
+                Ok(Collection {
+                    name: row.get(0)?,
+                    created_at: row.get(1)?,
+                    updated_at: row.get(2)?,
+                })
+            },
+        )
+        .map_err(db_error)
+    }
+
+    fn list_collections(&self) -> Result<Vec<Collection>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT name, created_at, updated_at FROM collections ORDER BY name")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(Collection {
+                    name: row.get(0)?,
+                    created_at: row.get(1)?,
+                    updated_at: row.get(2)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn ensure_collections(&self, names: &[String], now: &str) -> Result<(), StoreError> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        for name in names {
+            if name.trim().is_empty() {
+                continue;
+            }
+            tx.execute(
+                "INSERT INTO collections (name, created_at, updated_at)
+                 VALUES (?1, ?2, ?2)
+                 ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at",
+                params![name.trim(), now],
+            )
+            .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)
+    }
+
+    fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT r.from_id, i.title, r.predicate, r.to_id
+                 FROM item_relations r
+                 JOIN items i ON i.id = r.from_id
+                 WHERE r.to_id = ?1
+                 ORDER BY r.predicate, i.title",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![item_id], |row| {
+                Ok(Backlink {
+                    source_id: row.get(0)?,
+                    source_title: row.get(1)?,
+                    predicate: row.get(2)?,
+                    target_id: row.get(3)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError> {
         Ok(Snapshot {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
@@ -575,6 +769,8 @@ impl ItemStore for SqliteStore {
         }
 
         tx.commit().map_err(db_error)?;
+        self.rebuild_relation_index()?;
+        self.ensure_collections_from_items()?;
         Ok(ImportReport {
             items: snapshot.items.len(),
             events: snapshot.events.len(),
@@ -701,6 +897,12 @@ fn escape_like(input: &str) -> String {
         }
     }
     out
+}
+
+fn now_rfc3339() -> String {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .expect("UTC timestamps always format as RFC3339")
 }
 
 fn db_error(err: rusqlite::Error) -> StoreError {
@@ -863,6 +1065,43 @@ mod tests {
         );
         assert_eq!(restored.lifecycle, Lifecycle::Active);
         assert_eq!(store.stats().expect("stats").events, 5);
+    }
+
+    #[test]
+    fn collections_and_backlinks_are_derived() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let collection = store
+            .create_collection("reading", "2026-12-09T07:00:00Z")
+            .expect("create collection");
+        assert_eq!(collection.name, "reading");
+        assert_eq!(store.list_collections().expect("list").len(), 1);
+
+        let (target, target_event) = make_item("Target", "01JTARGET0000000000000000");
+        store.append_event(&target_event, &target).expect("target");
+        let (source, source_event) = make_item("Source", "01JSOURCE00000000000000000");
+        store.append_event(&source_event, &source).expect("source");
+        let updated = append(
+            &store,
+            &source,
+            ItemCommand::Update {
+                id: source.id.clone(),
+                title: "Source".to_owned(),
+                body: "with relation".to_owned(),
+                tags: Some(vec!["rust".to_owned()]),
+                collections: Some(vec!["reading".to_owned()]),
+                relations: Some(vec![ItemRelation {
+                    predicate: "references".to_owned(),
+                    target_id: target.id.clone(),
+                }]),
+                expected_version: 1,
+            },
+        );
+        let backlinks = store.backlinks(&target.id).expect("backlinks");
+        assert_eq!(backlinks.len(), 1);
+        assert_eq!(backlinks[0].source_id, updated.id);
+        assert_eq!(backlinks[0].predicate, "references");
+        assert_eq!(store.list_collections().expect("list").len(), 1);
     }
 
     #[test]

@@ -11,6 +11,7 @@ lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }
 rusqlite.workspace = true
 serde_json.workspace = true
+time.workspace = true
 ulid.workspace = true
 
 [dev-dependencies]

@@ -50,6 +50,21 @@ pub struct Stats {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Collection {
+    pub name: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Backlink {
+    pub source_id: String,
+    pub source_title: String,
+    pub predicate: String,
+    pub target_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportReport {
     pub items: usize,
     pub events: usize,
@@ -217,6 +232,10 @@ pub trait ItemStore: Send + Sync {
     fn stats(&self) -> Result<Stats, StoreError>;
     fn verify_audit(&self) -> Result<AuditVerification, StoreError>;
     fn event_hash_at(&self, seq: i64) -> Result<Option<String>, StoreError>;
+    fn create_collection(&self, name: &str, now: &str) -> Result<Collection, StoreError>;
+    fn list_collections(&self) -> Result<Vec<Collection>, StoreError>;
+    fn ensure_collections(&self, names: &[String], now: &str) -> Result<(), StoreError>;
+    fn backlinks(&self, item_id: &str) -> Result<Vec<Backlink>, StoreError>;
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;
     fn list_checkpoints(&self, limit: usize) -> Result<Vec<AuditCheckpoint>, StoreError>;
     fn export_snapshot(&self, exported_at: &str) -> Result<Snapshot, StoreError>;

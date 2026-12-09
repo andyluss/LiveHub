@@ -415,6 +415,26 @@ fn dispatch<S: ItemStore>(
             let report: AuditVerification = state.service.verify_audit().map_err(map_app_error)?;
             to_value(report)
         }
+        "collections.create" => {
+            let params: CollectionParams = parse_params(params)?;
+            let collection = state
+                .service
+                .create_collection(&params.name)
+                .map_err(map_app_error)?;
+            to_value(collection)
+        }
+        "collections.list" => {
+            let collections = state.service.list_collections().map_err(map_app_error)?;
+            to_value(collections)
+        }
+        "relations.backlinks" => {
+            let params: BacklinkParams = parse_params(params)?;
+            let backlinks = state
+                .service
+                .backlinks(&params.item_id)
+                .map_err(map_app_error)?;
+            to_value(backlinks)
+        }
         "audit.checkpoint" => {
             let params: CheckpointParams = parse_params(params)?;
             let checkpoint = state
@@ -504,6 +524,7 @@ fn map_app_error(error: AppError) -> RpcError {
         ),
         AppError::NotFound(id) => RpcError::new(-32004, format!("item not found: {id}"), None),
         AppError::EmptyQuery => RpcError::invalid_params("query must not be empty"),
+        AppError::InvalidCollection => RpcError::invalid_params("invalid collection name"),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
         AppError::InvalidCursor => RpcError::invalid_params("invalid search cursor"),
         AppError::StaleCursor => RpcError::new(
@@ -572,6 +593,16 @@ struct GetParams {
 #[derive(Debug, Default, Deserialize)]
 struct CheckpointParams {
     note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CollectionParams {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct BacklinkParams {
+    item_id: String,
 }
 
 async fn export_snapshot<S>(State(state): State<ApiState<S>>) -> Response
@@ -676,6 +707,7 @@ fn api_error(error: AppError) -> Response {
         AppError::Domain(_)
         | AppError::EmptyQuery
         | AppError::EmptyDecision
+        | AppError::InvalidCollection
         | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
         AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
