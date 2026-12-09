@@ -310,7 +310,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.4</span>
+            <span>local-first information hub · P1.5</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -586,7 +586,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.4 skeleton</span>
+        <span>LiveHub P1.5 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
