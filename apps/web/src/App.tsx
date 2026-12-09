@@ -4,6 +4,7 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import {
   archiveItem,
@@ -15,7 +16,7 @@ import {
   listItems,
   recentEvents,
   restoreItem,
-  searchItems,
+  searchPage,
   shortHash,
   trashItem,
   updateItem,
@@ -24,12 +25,15 @@ import {
   type AuditVerification,
   type Item,
   type Lifecycle,
+  type SearchHighlight,
+  type SearchPageItem,
   type Stats,
 } from "./api";
 
 type Theme = "dark" | "light";
 type View = Lifecycle | "all";
 
+const PAGE_SIZE = 20;
 const EMPTY_STATS: Stats = { items: 0, events: 0 };
 const VIEWS: { id: View; label: string }[] = [
   { id: "active", label: "活跃" },
@@ -54,6 +58,10 @@ export default function App() {
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [auditReport, setAuditReport] = useState<AuditVerification | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
+  const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
+  const [searchTotal, setSearchTotal] = useState(0);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [activeQuery, setActiveQuery] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [query, setQuery] = useState("");
@@ -84,6 +92,7 @@ export default function App() {
       setItems(nextItems);
       setEvents(nextEvents);
       setStats(nextStats);
+      clearSearchState();
       setAuditReport(null);
       setError(null);
       setStatus(`已连接 · ${nextStats.items} 条目 / ${nextStats.events} 事件`);
@@ -91,6 +100,13 @@ export default function App() {
       setError(asMessage(err));
       setStatus("连接失败");
     }
+  }
+
+  function clearSearchState() {
+    setSearchResults([]);
+    setSearchTotal(0);
+    setSearchHasMore(false);
+    setActiveQuery("");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -124,14 +140,46 @@ export default function App() {
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      await refresh(view);
+      return;
+    }
+
     setBusy(true);
     setError(null);
     try {
-      const next = query.trim()
-        ? await searchItems(query.trim(), view, 100)
-        : await listItems(view, 100);
-      setItems(next);
-      setStatus(query.trim() ? `搜索 “${query.trim()}” · ${next.length} 条` : viewLabel(view));
+      const page = await searchPage(trimmed, view, 0, PAGE_SIZE);
+      setSearchResults(page.items);
+      setSearchTotal(page.total);
+      setSearchHasMore(page.has_more);
+      setActiveQuery(trimmed);
+      setStatus(`搜索 “${trimmed}” · ${page.total} 条`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLoadMore() {
+    if (!activeQuery || busy) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await searchPage(
+        activeQuery,
+        view,
+        searchResults.length,
+        PAGE_SIZE,
+      );
+      setSearchResults((previous) => [...previous, ...page.items]);
+      setSearchTotal(page.total);
+      setSearchHasMore(page.has_more);
+      setStatus(`搜索 “${activeQuery}” · ${page.total} 条`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -243,7 +291,12 @@ export default function App() {
     setView(next);
     setQuery("");
     setEditing(null);
+    clearSearchState();
   }
+
+  const displayItems: SearchPageItem[] = activeQuery
+    ? searchResults
+    : items.map((item) => ({ item, score: 0, highlights: [] }));
 
   return (
     <div className="app-shell">
@@ -252,7 +305,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1</span>
+            <span>local-first information hub · P1.3</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -374,16 +427,20 @@ export default function App() {
           </nav>
 
           <div className="list" aria-live="polite">
-            {items.length === 0 ? (
+            {displayItems.length === 0 ? (
               <div className="empty">
-                <strong>{emptyTitle(view)}</strong>
-                <span>从左侧写下第一条，或切换状态筛选。</span>
+                <strong>{activeQuery ? "没有匹配结果" : emptyTitle(view)}</strong>
+                <span>
+                  {activeQuery
+                    ? "换个关键词，或切换状态筛选。"
+                    : "从左侧写下第一条，或切换状态筛选。"}
+                </span>
               </div>
             ) : (
-              items.map((item) => (
+              displayItems.map(({ item, highlights }) => (
                 <article className="item" key={item.id}>
                   <div className="item-head">
-                    <h3>{item.title}</h3>
+                    <h3>{renderHighlighted(item.title, highlights, "title")}</h3>
                     <div className="item-badges">
                       <span className={`badge ${item.lifecycle}`}>
                         {LIFECYCLE_LABELS[item.lifecycle]}
@@ -391,7 +448,13 @@ export default function App() {
                       <span className="mono">v{item.version}</span>
                     </div>
                   </div>
-                  {item.body ? <p className="item-body">{item.body}</p> : null}
+                  {highlightFor(highlights, "body") ? (
+                    <p className="item-body">
+                      {renderHighlighted(item.body, highlights, "body")}
+                    </p>
+                  ) : item.body ? (
+                    <p className="item-body">{item.body}</p>
+                  ) : null}
                   <div className="item-meta">
                     <span>{formatDate(item.updated_at)}</span>
                     <span className="mono">{item.id.slice(0, 12)}…</span>
@@ -441,6 +504,19 @@ export default function App() {
                 </article>
               ))
             )}
+            {activeQuery && searchHasMore ? (
+              <div className="load-more">
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMore()}
+                  disabled={busy}
+                >
+                  {busy
+                    ? "加载中…"
+                    : `加载更多（${searchResults.length}/${searchTotal}）`}
+                </button>
+              </div>
+            ) : null}
           </div>
         </main>
 
@@ -505,19 +581,59 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1 skeleton</span>
-        <span>SQLite journal + projection · JSON-RPC · React</span>
+        <span>LiveHub P1.3 skeleton</span>
+        <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
   );
 }
 
-function auditIssueLabel(kind: "prev_hash_mismatch" | "hash_mismatch"): string {
-  return kind === "prev_hash_mismatch" ? "前序哈希不匹配" : "事件哈希不匹配";
+function highlightFor(
+  highlights: SearchHighlight[],
+  field: "title" | "body",
+): SearchHighlight | undefined {
+  return highlights.find((highlight) => highlight.field === field);
 }
 
-function viewLabel(view: View): string {
-  return VIEWS.find((candidate) => candidate.id === view)?.label ?? view;
+function renderHighlighted(
+  text: string,
+  highlights: SearchHighlight[],
+  field: "title" | "body",
+): ReactNode {
+  const highlight = highlightFor(highlights, field);
+  if (!highlight) {
+    return text;
+  }
+
+  const chars = Array.from(highlight.snippet);
+  const ranges = [...highlight.ranges].sort((left, right) => left.start - right.start);
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+
+  ranges.forEach((range, index) => {
+    const start = Math.max(cursor, Math.min(range.start, chars.length));
+    const end = Math.max(start, Math.min(range.end, chars.length));
+    if (start > cursor) {
+      nodes.push(chars.slice(cursor, start).join(""));
+    }
+    if (end > start) {
+      nodes.push(
+        <mark key={`${start}-${end}-${index}`}>
+          {chars.slice(start, end).join("")}
+        </mark>,
+      );
+    }
+    cursor = Math.max(cursor, end);
+  });
+
+  if (cursor < chars.length) {
+    nodes.push(chars.slice(cursor).join(""));
+  }
+  return nodes.length > 0 ? nodes : highlight.snippet;
+}
+
+function auditIssueLabel(kind: "prev_hash_mismatch" | "hash_mismatch"): string {
+  return kind === "prev_hash_mismatch" ? "前序哈希不匹配" : "事件哈希不匹配";
 }
 
 function emptyTitle(view: View): string {

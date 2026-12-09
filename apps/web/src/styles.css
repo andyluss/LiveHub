@@ -468,6 +468,20 @@ textarea {
   font-size: 0.72rem;
 }
 
+.item h3 mark,
+.item-body mark {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0 0.25rem;
+}
+
 .item-actions {
   display: flex;
   flex-wrap: wrap;

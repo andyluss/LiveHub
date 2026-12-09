@@ -24,6 +24,31 @@ export type Stats = {
   events: number;
 };
 
+export type TextRange = {
+  start: number;
+  end: number;
+};
+
+export type SearchHighlight = {
+  field: string;
+  snippet: string;
+  ranges: TextRange[];
+};
+
+export type SearchPageItem = {
+  item: Item;
+  score: number;
+  highlights: SearchHighlight[];
+};
+
+export type SearchPage = {
+  items: SearchPageItem[];
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+};
+
 export type AuditIssueKind = "prev_hash_mismatch" | "hash_mismatch";
 
 export type AuditIssue = {
@@ -110,6 +135,20 @@ export function searchItems(
   limit = 100,
 ): Promise<Item[]> {
   return rpc<Item[]>("items.search", { query, lifecycle, limit });
+}
+
+export function searchPage(
+  query: string,
+  lifecycle: Lifecycle | "all" = "active",
+  offset = 0,
+  limit = 20,
+): Promise<SearchPage> {
+  return rpc<SearchPage>("items.search_page", {
+    query,
+    lifecycle,
+    offset,
+    limit,
+  });
 }
 
 export function createItem(title: string, body: string): Promise<Item> {
