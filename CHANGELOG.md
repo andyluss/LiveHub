@@ -37,6 +37,7 @@
 - block 持久化：Item.blocks、blocks_json、快照 v4、API/编辑器提交结构化块。
 - 附件资产：vault/assets 内容哈希去重、assets API、受保护下载、Web 上传。
 - 协同选型 spike：ADR-0008 暂不引入 CRDT/OT，记录 last-writer-wins 实验。
+- 发布流水线脚手架：CI、桌面 draft release、签名/公证/自动更新清单。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
