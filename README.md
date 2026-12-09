@@ -2,14 +2,15 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.1**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期，以及可定位到具体事件的审计链校验。
+当前仓库是 **P1.2**：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳，已加入本地 session 认证、条目生命周期、审计链校验，以及 Tantivy 中文全文检索。
 
-![LiveHub P1.1 UI](docs/assets/livehub-p1.1.png)
+![LiveHub UI](docs/assets/livehub-p1.1.png)
 
 - 总体方案：[docs/00-LiveHub-总体方案.md](docs/00-LiveHub-总体方案.md)
 - P0 任务拆解：[docs/01-P0-任务拆解.md](docs/01-P0-任务拆解.md)
 - P1 任务拆解：[docs/02-P1-任务拆解.md](docs/02-P1-任务拆解.md)
 - P1.1 审计链校验：[docs/03-P1.1-audit-verify.md](docs/03-P1.1-audit-verify.md)
+- P1.2 Tantivy 检索：[docs/04-P1.2-tantivy-search.md](docs/04-P1.2-tantivy-search.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用
@@ -22,7 +23,8 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **活动/审计面板**：显示事件类型、时间、哈希；支持一键校验链。
 - **审计链校验**：`audit.verify` 重算 BLAKE3 链，报告 `prev_hash_mismatch` / `hash_mismatch` 与 head hash。
 - **快照导出/恢复**：items + events；v2 保留 lifecycle/版本；兼容 v1 快照；只允许恢复到空 vault。
-- **搜索**：`LIKE` 子串搜索（中文可用）；P1 后续换 Tantivy 分词。
+- **搜索**：Tantivy 全文索引；中文按单字 + 重叠二元组、英文按小写词切分；标题加权、lifecycle 过滤。
+- **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
 
 ## 快速开始
@@ -92,6 +94,7 @@ crates/lh-domain        纯领域：Item/Lifecycle、Command、Event、decide/ev
 crates/lh-ports         端口：ItemStore、Snapshot、StoreError
 crates/lh-app           用例：创建/更新/归档/回收站/恢复/导出/导入
 crates/lh-store-sqlite  SQLite 事件日志、投影、生命周期迁移、哈希链
+crates/lh-index-tantivy Tantivy 全文索引与中文字/二元组 tokenizer
 crates/lh-api           JSON-RPC / HTTP / session auth / 静态资源
 crates/lh-server        livehubd、token 生命周期
 apps/web                React + TypeScript + Vite
@@ -117,7 +120,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：domain 6、store 8、api 4，共 18 个。
+当前测试：domain 6、store 8、index 3、api 4，共 21 个。
 
 ## 仓库规范
 

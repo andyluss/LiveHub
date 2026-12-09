@@ -42,7 +42,7 @@ pnpm --dir apps/web build
 ```
 
 常用类型：`feat`、`fix`、`docs`、`refactor`、`test`、`perf`、`build`、`ci`、`chore`。
-常用 scope：`domain`、`ports`、`app`、`store`、`api`、`server`、`web`、`docs`、`ci`。
+常用 scope：`domain`、`ports`、`app`、`store`、`search`、`api`、`server`、`web`、`docs`、`ci`。
 
 示例（提交信息保留英文是合适的）：
 

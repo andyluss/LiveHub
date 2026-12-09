@@ -15,6 +15,9 @@
 - React UI：编辑、按活跃/归档/回收站筛选、生命周期操作、认证引导。
 - 审计链校验：`audit.verify` RPC + `GET /api/audit/verify`，返回
   `prev_hash_mismatch` / `hash_mismatch` 与 head hash。
+- Tantivy 中文全文检索：单字 + 重叠二元组、英文小写词、标题加权、
+  lifecycle 过滤；索引可从 SQLite 重建。
+- 新增 `lh-index-tantivy` crate 与 `SearchIndex` 端口；搜索错误码 `-32003`。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
