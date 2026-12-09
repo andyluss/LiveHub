@@ -47,6 +47,7 @@ export type SearchPage = {
   offset: number;
   limit: number;
   has_more: boolean;
+  next_cursor: string | null;
 };
 
 export type AuditIssueKind = "prev_hash_mismatch" | "hash_mismatch";
@@ -140,13 +141,13 @@ export function searchItems(
 export function searchPage(
   query: string,
   lifecycle: Lifecycle | "all" = "active",
-  offset = 0,
+  cursor: string | null = null,
   limit = 20,
 ): Promise<SearchPage> {
   return rpc<SearchPage>("items.search_page", {
     query,
     lifecycle,
-    offset,
+    cursor,
     limit,
   });
 }

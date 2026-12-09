@@ -61,6 +61,7 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchCursor, setSearchCursor] = useState<string | null>(null);
   const [activeQuery, setActiveQuery] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -106,6 +107,7 @@ export default function App() {
     setSearchResults([]);
     setSearchTotal(0);
     setSearchHasMore(false);
+    setSearchCursor(null);
     setActiveQuery("");
   }
 
@@ -149,10 +151,11 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      const page = await searchPage(trimmed, view, 0, PAGE_SIZE);
+      const page = await searchPage(trimmed, view, null, PAGE_SIZE);
       setSearchResults(page.items);
       setSearchTotal(page.total);
       setSearchHasMore(page.has_more);
+      setSearchCursor(page.next_cursor);
       setActiveQuery(trimmed);
       setStatus(`搜索 “${trimmed}” · ${page.total} 条`);
     } catch (err) {
@@ -163,25 +166,27 @@ export default function App() {
   }
 
   async function handleLoadMore() {
-    if (!activeQuery || busy) {
+    if (!activeQuery || !searchCursor || busy) {
       return;
     }
 
     setBusy(true);
     setError(null);
     try {
-      const page = await searchPage(
-        activeQuery,
-        view,
-        searchResults.length,
-        PAGE_SIZE,
-      );
+      const page = await searchPage(activeQuery, view, searchCursor, PAGE_SIZE);
       setSearchResults((previous) => [...previous, ...page.items]);
       setSearchTotal(page.total);
       setSearchHasMore(page.has_more);
+      setSearchCursor(page.next_cursor);
       setStatus(`搜索 “${activeQuery}” · ${page.total} 条`);
     } catch (err) {
-      setError(asMessage(err));
+      const message = asMessage(err);
+      if (message.includes("cursor")) {
+        clearSearchState();
+        setStatus("搜索索引已更新，请重新搜索");
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -305,7 +310,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.3</span>
+            <span>local-first information hub · P1.4</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -581,7 +586,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.3 skeleton</span>
+        <span>LiveHub P1.4 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
