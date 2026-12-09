@@ -1,11 +1,11 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.29（P1.24 100k 基准/10k 导入）
+> **文档版本**：v0.30（P1.25 安装包 sidecar/签名脚手架）
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0–P1.24 已完成：本地认证/生命周期、审计/checkpoint、Tantivy 检索、查询语法、标签/集合/关系、集合/反链/CRUD、tag/collection 搜索、Tauri 桌面壳、块编辑器、结构化 block 持久化、附件资产、协同 spike、发布脚手架、保存视图、命令面板/撤销、备份/诊断、100k 基准/10k 导入；见 `docs/tasks/` 索引。
+> **状态**：P0–P1.25 已完成：本地认证/生命周期、审计/checkpoint、Tantivy 检索、查询语法、标签/集合/关系、集合/反链/CRUD、tag/collection 搜索、Tauri 桌面壳、块编辑器、结构化 block 持久化、附件资产、协同 spike、发布脚手架、保存视图、命令面板/撤销、备份/诊断、100k 基准/10k 导入、安装包 sidecar/签名脚手架；见 `docs/tasks/` 索引。
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.29 已记录七项决策；P1.24 完成。下一步：安装包 sidecar/签名/公证/updater、收口盘点。*
+*v0.30 已记录七项决策；P1.25 sidecar/签名脚手架完成。真实公证/updater 仍需证书与 keypair。*

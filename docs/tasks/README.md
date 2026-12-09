@@ -31,6 +31,7 @@
 | P1.22 | [P1.22：命令面板、检查器与撤销](25-P1.22-command-palette-inspector-undo.md) | 已完成 |
 | P1.23 | [P1.23：备份轮转、恢复与诊断](26-P1.23-backup-recovery-diagnostics.md) | 已完成 |
 | P1.24 | [P1.24：100k 基准与 10k Markdown 导入](27-P1.24-benchmark-import.md) | 已完成 |
+| P1.25 | [P1.25：安装包 sidecar、签名/公证与 updater](28-P1.25-installer-signing-updater.md) | sidecar/签名脚手架；updater 未接线 |
 
 ## 约定
 

@@ -23,8 +23,8 @@
 
 当前边界：
 
-- 未把 `livehubd` 放进安装包；
-- 桌面壳会尝试找可执行文件同目录的 `livehubd`，所以安装包需要额外 sidecar 资源；
+- 已配置 Tauri `resources` 与 `scripts/bundle-desktop.sh` 把 daemon/web 放进 resources；
+- 未在真实安装包里验证资源路径/首次启动；
 - 未配置 Tauri updater 插件；
 - 未在真实 Apple/Windows 证书上跑过。
 

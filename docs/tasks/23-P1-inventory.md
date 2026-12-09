@@ -110,10 +110,10 @@ P1 的**纵向骨架已经打通**：
 
 ### 3.6 桌面与发布
 
-- [ ] 把 `livehubd` + web 资源打进安装包。
-- [ ] macOS 签名/公证。
-- [ ] Windows 签名。
-- [ ] Tauri updater/自动更新/回滚。
+- [~] 把 `livehubd` + web 资源打进安装包（resources 配置/脚本完成，未跑真实 bundle）。
+- [~] macOS 签名/公证脚本（未跑证书）。
+- [~] Windows 签名 secrets 占位（未跑证书）。
+- [ ] Tauri updater/自动更新/回滚（未接线）。
 - [ ] Linux 安装包/CI 矩阵。
 - [ ] 安装包首次启动/端口冲突处理。
 
