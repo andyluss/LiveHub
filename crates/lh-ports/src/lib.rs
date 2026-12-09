@@ -58,6 +58,14 @@ pub struct Collection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemVersion {
+    pub version: u64,
+    pub title: String,
+    pub body: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedView {
     pub id: String,
     pub name: String,
@@ -278,6 +286,8 @@ pub trait ItemStore: Send + Sync {
     fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError>;
     fn create_view(&self, view: &SavedView) -> Result<(), StoreError>;
     fn list_views(&self) -> Result<Vec<SavedView>, StoreError>;
+    fn item_history(&self, id: &str) -> Result<Vec<ItemVersion>, StoreError>;
+    fn item_at_version(&self, id: &str, version: u64) -> Result<Option<Item>, StoreError>;
     fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;
     fn delete_view(&self, id: &str) -> Result<bool, StoreError>;
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;

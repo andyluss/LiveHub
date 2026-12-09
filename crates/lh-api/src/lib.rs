@@ -323,6 +323,16 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(item)
         }
+        "items.history" => {
+            let params: GetParams = parse_params(params)?;
+            let versions = state.service.history(&params.id).map_err(map_app_error)?;
+            to_value(versions)
+        }
+        "items.undo" => {
+            let params: GetParams = parse_params(params)?;
+            let item = state.service.undo(&params.id).map_err(map_app_error)?;
+            to_value(item)
+        }
         "items.update" => {
             let params: UpdateParams = parse_params(params)?;
             let item = state
@@ -612,6 +622,7 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::InvalidCollection => RpcError::invalid_params("invalid collection name"),
         AppError::InvalidAsset => RpcError::invalid_params("invalid asset"),
         AppError::InvalidView => RpcError::invalid_params("invalid saved view"),
+        AppError::NoHistory => RpcError::invalid_params("item has no previous version"),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
         AppError::InvalidCursor => RpcError::invalid_params("invalid search cursor"),
         AppError::StaleCursor => RpcError::new(
@@ -893,6 +904,7 @@ fn api_error(error: AppError) -> Response {
         | AppError::InvalidCollection
         | AppError::InvalidAsset
         | AppError::InvalidView
+        | AppError::NoHistory
         | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
         AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,

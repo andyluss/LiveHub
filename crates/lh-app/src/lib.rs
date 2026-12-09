@@ -12,8 +12,8 @@ use lh_domain::{
 };
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, CheckpointVerification,
-    Collection, ImportReport, ItemStore, SavedView, SearchCursor, SearchError, SearchHighlight,
-    SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    Collection, ImportReport, ItemStore, ItemVersion, SavedView, SearchCursor, SearchError,
+    SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -40,6 +40,8 @@ pub enum AppError {
     InvalidAsset,
     #[error("invalid saved view")]
     InvalidView,
+    #[error("item has no previous version")]
+    NoHistory,
     #[error("domain decision produced no events")]
     EmptyDecision,
     #[error("invalid search cursor")]
@@ -364,6 +366,32 @@ impl<S: ItemStore> ItemService<S> {
         }
         items.truncate(clamp_limit(limit));
         Ok(items)
+    }
+
+    pub fn history(&self, id: &str) -> Result<Vec<ItemVersion>, AppError> {
+        Ok(self.store.item_history(id)?)
+    }
+
+    pub fn undo(&self, id: &str) -> Result<Item, AppError> {
+        let current = self.get(id)?;
+        let versions = self.store.item_history(id)?;
+        let previous_version = versions
+            .iter()
+            .filter(|version| version.version < current.version)
+            .map(|version| version.version)
+            .max()
+            .ok_or(AppError::NoHistory)?;
+        let previous = self
+            .store
+            .item_at_version(id, previous_version)?
+            .ok_or(AppError::NoHistory)?;
+        let metadata = MetadataUpdate {
+            tags: Some(previous.tags.clone()),
+            collections: Some(previous.collections.clone()),
+            relations: Some(previous.relations.clone()),
+            blocks: (!previous.blocks.blocks.is_empty()).then(|| previous.blocks.clone()),
+        };
+        self.update_with_metadata(id, previous.title, previous.body, metadata, current.version)
     }
 
     pub fn list_views(&self) -> Result<Vec<SavedView>, AppError> {

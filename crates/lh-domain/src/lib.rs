@@ -281,7 +281,7 @@ pub fn decide(
                         .map_err(|error| DomainError::InvalidBlocks(error.to_string()))?;
                     (body, Some(document))
                 }
-                None => (body, None),
+                None => (body, Some(BlockDocument::default())),
             };
             let tags = tags.map(normalize_labels).transpose()?;
             let collections = collections.map(normalize_labels).transpose()?;

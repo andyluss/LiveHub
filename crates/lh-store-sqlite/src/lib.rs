@@ -5,11 +5,11 @@
 
 #![forbid(unsafe_code)]
 
-use lh_domain::{Item, ItemEvent, Lifecycle};
+use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Collection, ImportReport, ItemStore, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, Stats,
-    StoreError, StoredEvent,
+    Collection, ImportReport, ItemStore, ItemVersion, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot,
+    Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -213,6 +213,28 @@ impl SqliteStore {
             .map_err(db_error)?;
         }
         tx.commit().map_err(db_error)
+    }
+
+    fn item_states(&self, id: &str) -> Result<Vec<(u64, Item)>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM events WHERE stream_id = ?1 ORDER BY stream_seq")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![id], |row| row.get::<_, String>(0))
+            .map_err(db_error)?;
+        let mut state: Option<Item> = None;
+        let mut versions = Vec::new();
+        for row in rows {
+            let payload = row.map_err(db_error)?;
+            let event: ItemEvent = serde_json::from_str(&payload)
+                .map_err(|e| StoreError::InvalidEvent(e.to_string()))?;
+            state = evolve(state.as_ref(), &event);
+            if let Some(item) = state.as_ref() {
+                versions.push((item.version, item.clone()));
+            }
+        }
+        Ok(versions)
     }
 
     fn assets_dir(&self) -> PathBuf {
@@ -677,6 +699,27 @@ impl ItemStore for SqliteStore {
             })
             .map_err(db_error)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn item_history(&self, id: &str) -> Result<Vec<ItemVersion>, StoreError> {
+        Ok(self
+            .item_states(id)?
+            .into_iter()
+            .map(|(version, item)| ItemVersion {
+                version,
+                title: item.title,
+                body: item.body,
+                updated_at: item.updated_at,
+            })
+            .collect())
+    }
+
+    fn item_at_version(&self, id: &str, version: u64) -> Result<Option<Item>, StoreError> {
+        Ok(self
+            .item_states(id)?
+            .into_iter()
+            .find(|(candidate, _)| *candidate == version)
+            .map(|(_, item)| item))
     }
 
     fn create_view(&self, view: &SavedView) -> Result<(), StoreError> {
@@ -1426,6 +1469,38 @@ mod tests {
         assert_eq!(backlinks[0].source_id, updated.id);
         assert_eq!(backlinks[0].predicate, "references");
         assert_eq!(store.list_collections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn item_history_replays_versions() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let (item, event) = make_item("History", "01JTESTITEM000000000000009");
+        store.append_event(&event, &item).expect("append");
+        append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: "History v2".to_owned(),
+                body: "two".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: 1,
+            },
+        );
+        let history = store.item_history(&item.id).expect("history");
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0].version, 1);
+        assert_eq!(history[0].title, "History");
+        let first = store
+            .item_at_version(&item.id, 1)
+            .expect("get")
+            .expect("exists");
+        assert_eq!(first.title, "History");
+        assert_eq!(first.body, "hello world");
     }
 
     #[test]
