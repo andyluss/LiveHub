@@ -116,6 +116,21 @@ export type AuditVerification = {
   truncated: boolean;
 };
 
+export type Backup = {
+  name: string;
+  created_at: string;
+  size: number;
+};
+
+export type Diagnostics = {
+  items: number;
+  events: number;
+  assets: number;
+  asset_bytes: number;
+  backups: number;
+  db_bytes: number;
+};
+
 export type Asset = {
   id: string;
   name: string;
@@ -357,6 +372,22 @@ export function deleteCollection(id: string): Promise<{ deleted: boolean }> {
 
 export function listBacklinks(itemId: string): Promise<Backlink[]> {
   return rpc<Backlink[]>("relations.backlinks", { item_id: itemId });
+}
+
+export function createBackup(keep = 10): Promise<Backup> {
+  return rpc<Backup>("backups.create", { keep });
+}
+
+export function listBackups(): Promise<Backup[]> {
+  return rpc<Backup[]>("backups.list", {});
+}
+
+export function restoreBackup(name: string): Promise<{ items: number; events: number }> {
+  return rpc<{ items: number; events: number }>("backups.restore", { name });
+}
+
+export function getDiagnostics(): Promise<Diagnostics> {
+  return rpc<Diagnostics>("diagnostics.get", {});
 }
 
 export async function uploadAsset(file: File): Promise<Asset> {

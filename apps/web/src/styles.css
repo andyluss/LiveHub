@@ -1027,3 +1027,24 @@ button.small.danger {
   gap: 0.4rem;
   margin-top: 0.75rem;
 }
+
+.backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.backup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.backup-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

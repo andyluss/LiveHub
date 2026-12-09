@@ -10,6 +10,7 @@ import BlockEditor from "./BlockEditor";
 import { toBlockDocument } from "./blocks";
 import {
   archiveItem,
+  createBackup,
   createCheckpoint,
   createCollection,
   createItem,
@@ -18,13 +19,16 @@ import {
   deleteView,
   ensureSession,
   formatDate,
+  getDiagnostics,
   getStats,
   importSnapshot,
   itemHistory,
   listBacklinks,
+  listBackups,
   listCollections,
   listItems,
   listViews,
+  restoreBackup,
   undoItem,
   uploadAsset,
   renameCollection,
@@ -37,8 +41,10 @@ import {
   verifyAudit,
   type AuditEvent,
   type AuditVerification,
+  type Backup,
   type Backlink,
   type Collection,
+  type Diagnostics,
   type Item,
   type ItemRelation,
   type Lifecycle,
@@ -84,6 +90,9 @@ export default function App() {
   const [backlinksByItem, setBacklinksByItem] = useState<Record<string, Backlink[]>>({});
   const [backlinkBusy, setBacklinkBusy] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [backups, setBackups] = useState<Backup[]>([]);
+  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
   const [sort, setSort] = useState("updated");
@@ -143,8 +152,15 @@ export default function App() {
 
   async function refresh(currentView: View = view): Promise<void> {
     try {
-      const [nextItems, nextEvents, nextStats, nextCollections, nextViews] =
-        await Promise.all([
+      const [
+        nextItems,
+        nextEvents,
+        nextStats,
+        nextCollections,
+        nextViews,
+        nextBackups,
+        nextDiagnostics,
+      ] = await Promise.all([
           listItems({
             lifecycle: currentView === "all" ? undefined : currentView,
             tag: filterTag || undefined,
@@ -156,12 +172,16 @@ export default function App() {
           getStats(),
           listCollections(),
           listViews(),
+          listBackups(),
+          getDiagnostics(),
         ]);
       setItems(nextItems);
       setEvents(nextEvents);
       setStats(nextStats);
       setCollectionsList(nextCollections);
       setViews(nextViews);
+      setBackups(nextBackups);
+      setDiagnostics(nextDiagnostics);
       setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
@@ -484,6 +504,37 @@ export default function App() {
     document.querySelector<HTMLInputElement>("#title")?.focus();
   }
 
+  async function handleCreateBackup() {
+    setBackupBusy(true);
+    setError(null);
+    try {
+      const backup = await createBackup(10);
+      await refresh(view);
+      setStatus(`已创建备份 ${backup.name}`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleRestoreBackup(name: string) {
+    if (!window.confirm(`从备份 ${name} 恢复？仅空 vault 可用。`)) {
+      return;
+    }
+    setBackupBusy(true);
+    setError(null);
+    try {
+      const report = await restoreBackup(name);
+      await refresh(view);
+      setStatus(`已恢复 ${report.items} 条目 / ${report.events} 事件`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
   async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -679,7 +730,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.22</span>
+            <span>local-first information hub · P1.23</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -838,6 +889,38 @@ export default function App() {
               P1 的恢复只接受空 vault；导入会保留事件日志与哈希链。API 需要本地
               session token。
             </p>
+            <button
+              type="button"
+              onClick={() => void handleCreateBackup()}
+              disabled={backupBusy}
+            >
+              {backupBusy ? "备份中…" : "创建备份"}
+            </button>
+            {backups.length > 0 ? (
+              <div className="backup-list">
+                {backups.map((backup) => (
+                  <div className="backup-row" key={backup.name}>
+                    <span title={backup.name}>
+                      {backup.created_at} · {formatBytes(backup.size)}
+                    </span>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void handleRestoreBackup(backup.name)}
+                      disabled={backupBusy}
+                    >
+                      恢复
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {diagnostics ? (
+              <p className="hint">
+                诊断：{diagnostics.items} 条目 / {diagnostics.events} 事件 /{" "}
+                {diagnostics.assets} 资产 / DB {formatBytes(diagnostics.db_bytes)}
+              </p>
+            ) : null}
           </div>
 
           <div className="divider" />
@@ -1291,11 +1374,17 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.22 skeleton</span>
+        <span>LiveHub P1.23 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
   );
+}
+
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function splitLabels(value: string): string[] {
