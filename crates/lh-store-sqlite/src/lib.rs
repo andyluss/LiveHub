@@ -8,8 +8,8 @@
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Collection, ImportReport, ItemStore, ItemVersion, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot,
-    Stats, StoreError, StoredEvent,
+    Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, SNAPSHOT_SCHEMA_VERSION,
+    SavedView, Snapshot, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -235,6 +235,13 @@ impl SqliteStore {
             }
         }
         Ok(versions)
+    }
+
+    fn backups_dir(&self) -> PathBuf {
+        self.path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("backups")
     }
 
     fn assets_dir(&self) -> PathBuf {
@@ -720,6 +727,100 @@ impl ItemStore for SqliteStore {
             .into_iter()
             .find(|(candidate, _)| *candidate == version)
             .map(|(_, item)| item))
+    }
+
+    fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError> {
+        let snapshot = self.export_snapshot(now)?;
+        let dir = self.backups_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| StoreError::Backend(e.to_string()))?;
+        let safe: String = now
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let name = format!("livehub-{safe}.json");
+        let bytes = serde_json::to_vec_pretty(&snapshot)
+            .map_err(|e| StoreError::Serialization(e.to_string()))?;
+        std::fs::write(dir.join(&name), &bytes).map_err(|e| StoreError::Backend(e.to_string()))?;
+
+        let mut backups = self.list_backups()?;
+        backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        for backup in backups.into_iter().skip(keep.max(1)) {
+            let _ = std::fs::remove_file(dir.join(backup.name));
+        }
+        Ok(Backup {
+            name,
+            created_at: now.to_owned(),
+            size: bytes.len(),
+        })
+    }
+
+    fn list_backups(&self) -> Result<Vec<Backup>, StoreError> {
+        let dir = self.backups_dir();
+        if !dir.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut backups = Vec::new();
+        for entry in std::fs::read_dir(&dir).map_err(|e| StoreError::Backend(e.to_string()))? {
+            let entry = entry.map_err(|e| StoreError::Backend(e.to_string()))?;
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let bytes = std::fs::read(&path).map_err(|e| StoreError::Backend(e.to_string()))?;
+            let snapshot: Snapshot = serde_json::from_slice(&bytes)
+                .map_err(|e| StoreError::Serialization(e.to_string()))?;
+            backups.push(Backup {
+                name: entry.file_name().to_string_lossy().to_string(),
+                created_at: snapshot.exported_at,
+                size: bytes.len(),
+            });
+        }
+        backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(backups)
+    }
+
+    fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError> {
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            return Err(StoreError::InvalidSnapshot(
+                "invalid backup name".to_owned(),
+            ));
+        }
+        let bytes = std::fs::read(self.backups_dir().join(name))
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let snapshot: Snapshot =
+            serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
+        self.import_snapshot(&snapshot)
+    }
+
+    fn diagnostics(&self) -> Result<Diagnostics, StoreError> {
+        let conn = self.connect()?;
+        let items: i64 = conn
+            .query_row("SELECT COUNT(*) FROM items", [], |row| row.get(0))
+            .map_err(db_error)?;
+        let events: i64 = conn
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .map_err(db_error)?;
+        let assets: i64 = conn
+            .query_row("SELECT COUNT(*) FROM assets", [], |row| row.get(0))
+            .map_err(db_error)?;
+        let db_bytes = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
+        let asset_bytes = std::fs::read_dir(self.assets_dir())
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter_map(|entry| entry.metadata().ok())
+                    .map(|metadata| metadata.len())
+                    .sum()
+            })
+            .unwrap_or(0);
+        Ok(Diagnostics {
+            items,
+            events,
+            assets,
+            asset_bytes,
+            backups: self.list_backups()?.len() as i64,
+            db_bytes,
+        })
     }
 
     fn create_view(&self, view: &SavedView) -> Result<(), StoreError> {
@@ -1469,6 +1570,37 @@ mod tests {
         assert_eq!(backlinks[0].source_id, updated.id);
         assert_eq!(backlinks[0].predicate, "references");
         assert_eq!(store.list_collections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn backups_rotate_and_restore_into_empty_vault() {
+        let dir = tempdir().expect("temp dir");
+        let source = SqliteStore::open(dir.path().join("source.sqlite")).expect("source");
+        let (item, event) = make_item("Backup", "01JTESTITEM000000000000010");
+        source.append_event(&event, &item).expect("append");
+        source.create_backup("2026-12-09T08:00:00Z", 2).expect("b1");
+        source.create_backup("2026-12-09T08:01:00Z", 2).expect("b2");
+        let latest = source.create_backup("2026-12-09T08:02:00Z", 2).expect("b3");
+        let backups = source.list_backups().expect("list");
+        assert_eq!(backups.len(), 2);
+        assert_eq!(backups[0].name, latest.name);
+
+        let target_dir = tempdir().expect("temp dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&latest.name),
+            target.backups_dir().join(&latest.name),
+        )
+        .expect("copy");
+        let report = target.restore_backup(&latest.name).expect("restore");
+        assert_eq!(report.items, 1);
+        assert!(target.get_item(&item.id).expect("get").is_some());
+
+        let diagnostics = source.diagnostics().expect("diagnostics");
+        assert_eq!(diagnostics.items, 1);
+        assert_eq!(diagnostics.events, 1);
+        assert_eq!(diagnostics.backups, 2);
     }
 
     #[test]

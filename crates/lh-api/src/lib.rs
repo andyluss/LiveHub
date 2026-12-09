@@ -478,6 +478,30 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(backlinks)
         }
+        "backups.create" => {
+            let params: BackupParams = parse_params(params)?;
+            let backup = state
+                .service
+                .create_backup(params.keep)
+                .map_err(map_app_error)?;
+            to_value(backup)
+        }
+        "backups.list" => {
+            let backups = state.service.list_backups().map_err(map_app_error)?;
+            to_value(backups)
+        }
+        "backups.restore" => {
+            let params: BackupRestoreParams = parse_params(params)?;
+            let report = state
+                .service
+                .restore_backup(&params.name)
+                .map_err(map_app_error)?;
+            to_value(report)
+        }
+        "diagnostics.get" => {
+            let diagnostics = state.service.diagnostics().map_err(map_app_error)?;
+            to_value(diagnostics)
+        }
         "views.list" => {
             let views = state.service.list_views().map_err(map_app_error)?;
             to_value(views)
@@ -700,6 +724,16 @@ struct CheckpointParams {
 
 #[derive(Debug, Deserialize)]
 struct CollectionParams {
+    name: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct BackupParams {
+    keep: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BackupRestoreParams {
     name: String,
 }
 

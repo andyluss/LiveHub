@@ -58,6 +58,23 @@ pub struct Collection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Backup {
+    pub name: String,
+    pub created_at: String,
+    pub size: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Diagnostics {
+    pub items: i64,
+    pub events: i64,
+    pub assets: i64,
+    pub asset_bytes: u64,
+    pub backups: i64,
+    pub db_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemVersion {
     pub version: u64,
     pub title: String,
@@ -288,6 +305,10 @@ pub trait ItemStore: Send + Sync {
     fn list_views(&self) -> Result<Vec<SavedView>, StoreError>;
     fn item_history(&self, id: &str) -> Result<Vec<ItemVersion>, StoreError>;
     fn item_at_version(&self, id: &str, version: u64) -> Result<Option<Item>, StoreError>;
+    fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError>;
+    fn list_backups(&self) -> Result<Vec<Backup>, StoreError>;
+    fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError>;
+    fn diagnostics(&self) -> Result<Diagnostics, StoreError>;
     fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;
     fn delete_view(&self, id: &str) -> Result<bool, StoreError>;
     fn insert_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<(), StoreError>;

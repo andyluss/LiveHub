@@ -11,9 +11,10 @@ use lh_domain::{
     evolve,
 };
 use lh_ports::{
-    Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, CheckpointVerification,
-    Collection, ImportReport, ItemStore, ItemVersion, SavedView, SearchCursor, SearchError,
-    SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, Backup,
+    CheckpointVerification, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion,
+    SavedView, SearchCursor, SearchError, SearchHighlight, SearchIndex,
+    SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -617,6 +618,24 @@ impl<S: ItemStore> ItemService<S> {
             current_head_hash: chain.head_hash,
             message,
         })
+    }
+
+    pub fn create_backup(&self, keep: Option<usize>) -> Result<Backup, AppError> {
+        Ok(self
+            .store
+            .create_backup(&now_rfc3339(), keep.unwrap_or(10))?)
+    }
+
+    pub fn list_backups(&self) -> Result<Vec<Backup>, AppError> {
+        Ok(self.store.list_backups()?)
+    }
+
+    pub fn restore_backup(&self, name: &str) -> Result<ImportReport, AppError> {
+        Ok(self.store.restore_backup(name)?)
+    }
+
+    pub fn diagnostics(&self) -> Result<Diagnostics, AppError> {
+        Ok(self.store.diagnostics()?)
     }
 
     pub fn export(&self) -> Result<Snapshot, AppError> {
