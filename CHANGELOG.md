@@ -30,6 +30,7 @@
 - tag:/collection: 搜索：Tantivy tags/collections 字段、精确过滤与组合查询，Web chip 可点击。
 - Tauri 2 桌面壳：加载本地 daemon Web UI，可配置 `LIVEHUB_URL`；桌面 target 独立于 root workspace。
 - 块编辑器基础版：Markdown-backed 段落/标题/引用/列表/代码块，增删/排序，body 仍可搜索与导出。
+- 集合 ID/CRUD：collections 增加 id，支持 rename/delete；条目名称引用随 CRUD 更新。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

@@ -18,6 +18,7 @@
 | P1.10 | [P1.10：tag:/collection: 搜索](12-P1.10-tag-collection-search.md) | 已完成 |
 | P1.11 | [P1.11：Tauri 桌面壳](13-P1.11-tauri-shell.md) | 基础版完成 |
 | P1.12 | [P1.12：块编辑器基础版](14-P1.12-block-editor.md) | 基础版完成 |
+| P1.13 | [P1.13：集合 ID 与 CRUD（过渡版）](15-P1.13-collection-id-crud.md) | 已完成 |
 
 ## 约定
 
