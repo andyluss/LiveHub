@@ -12,6 +12,7 @@ import {
   createCheckpoint,
   createCollection,
   createItem,
+  deleteCollection,
   ensureSession,
   formatDate,
   getStats,
@@ -19,6 +20,7 @@ import {
   listBacklinks,
   listCollections,
   listItems,
+  renameCollection,
   recentEvents,
   restoreItem,
   searchPage,
@@ -285,6 +287,41 @@ export default function App() {
     }
   }
 
+  async function handleRenameCollection(collection: Collection) {
+    const name = window.prompt("集合新名称", collection.name)?.trim();
+    if (!name || name === collection.name) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await renameCollection(collection.id, name);
+      await refresh();
+      setStatus(`集合已重命名为 “${name}”`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteCollection(collection: Collection) {
+    if (!window.confirm(`删除集合 “${collection.name}”？条目上的集合标记也会移除。`)) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteCollection(collection.id);
+      await refresh();
+      setStatus(`已删除集合 “${collection.name}”`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleLoadBacklinks(itemId: string) {
     setBacklinkBusy(itemId);
     setError(null);
@@ -440,7 +477,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.12</span>
+            <span>local-first information hub · P1.13</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -608,9 +645,33 @@ export default function App() {
               创建
             </button>
           </form>
-          <p className="hint">
-            已有：{collectionsList.map((collection) => collection.name).join("、") || "无"}
-          </p>
+          <div className="collection-list">
+            {collectionsList.length === 0 ? (
+              <p className="hint">还没有集合。</p>
+            ) : (
+              collectionsList.map((collection) => (
+                <div className="collection-row" key={collection.id}>
+                  <span>{collection.name}</span>
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => void handleRenameCollection(collection)}
+                    disabled={busy}
+                  >
+                    改名
+                  </button>
+                  <button
+                    type="button"
+                    className="small danger"
+                    onClick={() => void handleDeleteCollection(collection)}
+                    disabled={busy}
+                  >
+                    删除
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
         </aside>
 
         <main className="panel main">
@@ -873,7 +934,7 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P1.12 skeleton</span>
+        <span>LiveHub P1.13 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

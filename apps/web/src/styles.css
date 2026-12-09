@@ -611,6 +611,30 @@ button.chip.removable:hover {
   gap: 0.35rem;
 }
 
+.collection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.collection-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+}
+
+.collection-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.small.danger {
+  color: var(--danger);
+}
+
 .collection-create input {
   min-width: 0;
   padding: 0.4rem 0.5rem;

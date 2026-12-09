@@ -78,6 +78,7 @@ export type AuditVerification = {
 };
 
 export type Collection = {
+  id: string;
   name: string;
   created_at: string;
   updated_at: string;
@@ -242,6 +243,14 @@ export function listCollections(): Promise<Collection[]> {
 
 export function createCollection(name: string): Promise<Collection> {
   return rpc<Collection>("collections.create", { name });
+}
+
+export function renameCollection(id: string, name: string): Promise<Collection> {
+  return rpc<Collection>("collections.rename", { id, name });
+}
+
+export function deleteCollection(id: string): Promise<{ deleted: boolean }> {
+  return rpc<{ deleted: boolean }>("collections.delete", { id });
 }
 
 export function listBacklinks(itemId: string): Promise<Backlink[]> {
