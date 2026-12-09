@@ -111,6 +111,25 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_edits_are_last_writer_wins_without_merge() {
+        let doc = BlockDocument::new(vec![Block::new(BlockKind::Paragraph, "base").with_id("a")]);
+        let a = BlockOp::UpdateText {
+            id: "a".to_owned(),
+            text: "from a".to_owned(),
+        };
+        let b = BlockOp::UpdateText {
+            id: "a".to_owned(),
+            text: "from b".to_owned(),
+        };
+        let ab = apply(&apply(&doc, &a).expect("a"), &b).expect("b");
+        let ba = apply(&apply(&doc, &b).expect("b"), &a).expect("a");
+        assert_eq!(ab.blocks[0].text, "from b");
+        assert_eq!(ba.blocks[0].text, "from a");
+        // The spike intentionally has no merge/conflict detection.
+        assert_ne!(ab.blocks[0].text, ba.blocks[0].text);
+    }
+
+    #[test]
     fn update_text_clears_stale_marks() {
         let doc = BlockDocument::new(vec![
             Block::new(BlockKind::Paragraph, "abc")
