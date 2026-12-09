@@ -25,6 +25,7 @@
 - 真正的 keyset 搜索：v2 cursor 使用 `(score, segment, doc)` search-after，稳定排序，兼容 v1 offset cursor。
 - 搜索查询语法：AND/OR/NOT、隐式 OR、括号、`title:`/`body:`、引号短语与转义；中文多字查询改为 bigram 精度。
 - 审计 checkpoint：持久化 head_seq/head_hash/checkpoint_hash，支持列表与锚点复核；Web 可下载 JSON 锚点。
+- 标签/集合/关系基础版：条目 metadata、出边关系、快照 v3、Web 编辑与 chip 展示。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
