@@ -1,3 +1,5 @@
+export type Lifecycle = "active" | "archived" | "trashed";
+
 export type Item = {
   id: string;
   title: string;
@@ -5,6 +7,7 @@ export type Item = {
   created_at: string;
   updated_at: string;
   version: number;
+  lifecycle: Lifecycle;
 };
 
 export type AuditEvent = {
@@ -29,10 +32,30 @@ type RpcPayload<T> = {
   };
 };
 
+let sessionRequest: Promise<void> | null = null;
+
+export function ensureSession(): Promise<void> {
+  sessionRequest ??= fetch("/api/session", {
+    headers: { "X-LiveHub-Request": "1" },
+    credentials: "same-origin",
+  }).then((response) => {
+    if (!response.ok) {
+      throw new Error(`session failed (HTTP ${response.status})`);
+    }
+  });
+  return sessionRequest;
+}
+
 async function rpc<T>(method: string, params?: unknown): Promise<T> {
+  await ensureSession();
+
   const response = await fetch("/rpc", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-LiveHub-Request": "1",
+    },
+    credentials: "same-origin",
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: crypto.randomUUID(),
@@ -55,16 +78,49 @@ async function rpc<T>(method: string, params?: unknown): Promise<T> {
   return payload.result;
 }
 
-export function listItems(limit = 100): Promise<Item[]> {
-  return rpc<Item[]>("items.list", { limit });
+export function listItems(
+  lifecycle: Lifecycle | "all" = "active",
+  limit = 100,
+): Promise<Item[]> {
+  return rpc<Item[]>("items.list", { lifecycle, limit });
 }
 
-export function searchItems(query: string, limit = 100): Promise<Item[]> {
-  return rpc<Item[]>("items.search", { query, limit });
+export function searchItems(
+  query: string,
+  lifecycle: Lifecycle | "all" = "active",
+  limit = 100,
+): Promise<Item[]> {
+  return rpc<Item[]>("items.search", { query, lifecycle, limit });
 }
 
 export function createItem(title: string, body: string): Promise<Item> {
   return rpc<Item>("items.create", { title, body });
+}
+
+export function updateItem(
+  id: string,
+  title: string,
+  body: string,
+  expectedVersion: number,
+): Promise<Item> {
+  return rpc<Item>("items.update", {
+    id,
+    title,
+    body,
+    expected_version: expectedVersion,
+  });
+}
+
+export function archiveItem(id: string, expectedVersion: number): Promise<Item> {
+  return rpc<Item>("items.archive", { id, expected_version: expectedVersion });
+}
+
+export function trashItem(id: string, expectedVersion: number): Promise<Item> {
+  return rpc<Item>("items.trash", { id, expected_version: expectedVersion });
+}
+
+export function restoreItem(id: string, expectedVersion: number): Promise<Item> {
+  return rpc<Item>("items.restore", { id, expected_version: expectedVersion });
 }
 
 export function recentEvents(limit = 50): Promise<AuditEvent[]> {
@@ -79,12 +135,18 @@ export async function importSnapshot(file: File): Promise<{
   items: number;
   events: number;
 }> {
+  await ensureSession();
+
   const text = await file.text();
   JSON.parse(text);
 
   const response = await fetch("/api/import", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-LiveHub-Request": "1",
+    },
+    credentials: "same-origin",
     body: text,
   });
 

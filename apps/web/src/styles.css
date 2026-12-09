@@ -283,6 +283,30 @@ textarea {
   margin: 1.1rem 0;
 }
 
+.editing-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.55rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.75rem;
+}
+
+.link-button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .hint {
   margin: 0.15rem 0 0;
   color: var(--faint);
@@ -312,6 +336,33 @@ textarea {
   margin: 0;
   color: var(--muted);
   font-size: 0.78rem;
+}
+
+.view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.7rem 0 0.85rem;
+}
+
+.view-tabs button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.32rem 0.62rem;
+  font-size: 0.78rem;
+}
+
+.view-tabs button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.view-tabs button.active {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
 }
 
 .search {
@@ -365,6 +416,37 @@ textarea {
   color: var(--text);
 }
 
+.item-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.12rem 0.42rem;
+  font-size: 0.66rem;
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.badge.active {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+  color: var(--success);
+}
+
+.badge.archived {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+
+.badge.trashed {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  color: var(--danger);
+}
+
 .item-body {
   margin: 0.45rem 0 0;
   color: var(--muted);
@@ -384,6 +466,25 @@ textarea {
   margin-top: 0.65rem;
   color: var(--faint);
   font-size: 0.72rem;
+}
+
+.item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+button.small {
+  padding: 0.3rem 0.52rem;
+  font-size: 0.72rem;
+}
+
+button.small.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
 }
 
 .mono {

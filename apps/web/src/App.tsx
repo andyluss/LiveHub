@@ -6,22 +6,40 @@ import {
   type FormEvent,
 } from "react";
 import {
+  archiveItem,
   createItem,
+  ensureSession,
   formatDate,
   getStats,
   importSnapshot,
   listItems,
   recentEvents,
+  restoreItem,
   searchItems,
   shortHash,
+  trashItem,
+  updateItem,
   type AuditEvent,
   type Item,
+  type Lifecycle,
   type Stats,
 } from "./api";
 
 type Theme = "dark" | "light";
+type View = Lifecycle | "all";
 
 const EMPTY_STATS: Stats = { items: 0, events: 0 };
+const VIEWS: { id: View; label: string }[] = [
+  { id: "active", label: "活跃" },
+  { id: "archived", label: "已归档" },
+  { id: "trashed", label: "回收站" },
+  { id: "all", label: "全部" },
+];
+const LIFECYCLE_LABELS: Record<Lifecycle, string> = {
+  active: "活跃",
+  archived: "已归档",
+  trashed: "回收站",
+};
 
 function initialTheme(): Theme {
   const stored = window.localStorage.getItem("livehub.theme");
@@ -35,6 +53,8 @@ export default function App() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<View>("active");
+  const [editing, setEditing] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("正在连接本地 daemon…");
   const [error, setError] = useState<string | null>(null);
@@ -47,13 +67,13 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    void refresh();
-  }, []);
+    void refresh(view);
+  }, [view]);
 
-  async function refresh(): Promise<void> {
+  async function refresh(currentView: View = view): Promise<void> {
     try {
       const [nextItems, nextEvents, nextStats] = await Promise.all([
-        listItems(100),
+        listItems(currentView, 100),
         recentEvents(30),
         getStats(),
       ]);
@@ -68,7 +88,7 @@ export default function App() {
     }
   }
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!title.trim()) {
       setError("标题不能为空。");
@@ -78,12 +98,18 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      await createItem(title, body);
+      if (editing) {
+        await updateItem(editing.id, title, body, editing.version);
+        setStatus("已更新条目");
+      } else {
+        await createItem(title, body);
+        setStatus("已创建条目");
+      }
       setTitle("");
       setBody("");
+      setEditing(null);
       setQuery("");
       await refresh();
-      setStatus("已创建条目");
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -97,10 +123,10 @@ export default function App() {
     setError(null);
     try {
       const next = query.trim()
-        ? await searchItems(query.trim(), 100)
-        : await listItems(100);
+        ? await searchItems(query.trim(), view, 100)
+        : await listItems(view, 100);
       setItems(next);
-      setStatus(query.trim() ? `搜索 “${query.trim()}” · ${next.length} 条` : "信息流");
+      setStatus(query.trim() ? `搜索 “${query.trim()}” · ${next.length} 条` : viewLabel(view));
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -129,8 +155,71 @@ export default function App() {
     }
   }
 
-  function handleExport() {
-    window.location.assign("/api/export");
+  async function handleExport() {
+    setBusy(true);
+    setError(null);
+    try {
+      await ensureSession();
+      window.location.assign("/api/export");
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEdit(item: Item) {
+    setEditing(item);
+    setTitle(item.title);
+    setBody(item.body);
+    setError(null);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setTitle("");
+    setBody("");
+  }
+
+  async function handleLifecycle(
+    item: Item,
+    action: "archive" | "trash" | "restore",
+  ): Promise<void> {
+    if (
+      action === "trash" &&
+      !window.confirm(`将「${item.title}」移入回收站？`)
+    ) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      if (action === "archive") {
+        await archiveItem(item.id, item.version);
+        setStatus("已归档");
+      } else if (action === "trash") {
+        await trashItem(item.id, item.version);
+        setStatus("已移入回收站");
+      } else {
+        await restoreItem(item.id, item.version);
+        setStatus("已恢复");
+      }
+      if (editing?.id === item.id) {
+        cancelEdit();
+      }
+      await refresh();
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changeView(next: View) {
+    setView(next);
+    setQuery("");
+    setEditing(null);
   }
 
   return (
@@ -140,7 +229,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P0</span>
+            <span>local-first information hub · P1</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -165,8 +254,16 @@ export default function App() {
 
       <div className="workspace">
         <aside className="panel capture">
-          <h2>快速捕获</h2>
-          <form onSubmit={handleCreate} className="stack">
+          <h2>{editing ? "编辑条目" : "快速捕获"}</h2>
+          {editing ? (
+            <div className="editing-note">
+              正在编辑 v{editing.version}
+              <button type="button" className="link-button" onClick={cancelEdit}>
+                取消
+              </button>
+            </div>
+          ) : null}
+          <form onSubmit={handleSubmit} className="stack">
             <label htmlFor="title">标题</label>
             <input
               id="title"
@@ -181,11 +278,11 @@ export default function App() {
               id="body"
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder="纯文本。P1 会换成块编辑器。"
+              placeholder="纯文本。P1 仍保留为最小编辑体验。"
               rows={8}
             />
             <button type="submit" className="primary" disabled={busy}>
-              {busy ? "保存中…" : "保存条目"}
+              {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
             </button>
           </form>
 
@@ -193,7 +290,7 @@ export default function App() {
 
           <h3>数据主权</h3>
           <div className="stack">
-            <button type="button" onClick={handleExport} disabled={busy}>
+            <button type="button" onClick={() => void handleExport()} disabled={busy}>
               导出快照
             </button>
             <button
@@ -211,7 +308,8 @@ export default function App() {
               onChange={handleImport}
             />
             <p className="hint">
-              P0 的恢复只接受空 vault；导入会保留事件日志与哈希链。
+              P1 的恢复只接受空 vault；导入会保留事件日志与哈希链。API 需要本地
+              session token。
             </p>
           </div>
         </aside>
@@ -238,23 +336,84 @@ export default function App() {
             </form>
           </div>
 
+          <nav className="view-tabs" aria-label="条目状态">
+            {VIEWS.map((candidate) => (
+              <button
+                type="button"
+                key={candidate.id}
+                className={view === candidate.id ? "active" : ""}
+                aria-pressed={view === candidate.id}
+                onClick={() => changeView(candidate.id)}
+              >
+                {candidate.label}
+              </button>
+            ))}
+          </nav>
+
           <div className="list" aria-live="polite">
             {items.length === 0 ? (
               <div className="empty">
-                <strong>还没有条目</strong>
-                <span>从左侧写下第一条，或导入一个快照。</span>
+                <strong>{emptyTitle(view)}</strong>
+                <span>从左侧写下第一条，或切换状态筛选。</span>
               </div>
             ) : (
               items.map((item) => (
                 <article className="item" key={item.id}>
                   <div className="item-head">
                     <h3>{item.title}</h3>
-                    <span className="mono">v{item.version}</span>
+                    <div className="item-badges">
+                      <span className={`badge ${item.lifecycle}`}>
+                        {LIFECYCLE_LABELS[item.lifecycle]}
+                      </span>
+                      <span className="mono">v{item.version}</span>
+                    </div>
                   </div>
                   {item.body ? <p className="item-body">{item.body}</p> : null}
                   <div className="item-meta">
-                    <span>{formatDate(item.created_at)}</span>
+                    <span>{formatDate(item.updated_at)}</span>
                     <span className="mono">{item.id.slice(0, 12)}…</span>
+                  </div>
+                  <div className="item-actions">
+                    {item.lifecycle === "active" ? (
+                      <>
+                        <button
+                          type="button"
+                          className="small"
+                          onClick={() => startEdit(item)}
+                          disabled={busy}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="small"
+                          onClick={() => void handleLifecycle(item, "archive")}
+                          disabled={busy}
+                        >
+                          归档
+                        </button>
+                      </>
+                    ) : null}
+                    {item.lifecycle !== "trashed" ? (
+                      <button
+                        type="button"
+                        className="small danger"
+                        onClick={() => void handleLifecycle(item, "trash")}
+                        disabled={busy}
+                      >
+                        删除
+                      </button>
+                    ) : null}
+                    {item.lifecycle !== "active" ? (
+                      <button
+                        type="button"
+                        className="small"
+                        onClick={() => void handleLifecycle(item, "restore")}
+                        disabled={busy}
+                      >
+                        恢复
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               ))
@@ -286,11 +445,28 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        <span>LiveHub P0 skeleton</span>
+        <span>LiveHub P1 skeleton</span>
         <span>SQLite journal + projection · JSON-RPC · React</span>
       </footer>
     </div>
   );
+}
+
+function viewLabel(view: View): string {
+  return VIEWS.find((candidate) => candidate.id === view)?.label ?? view;
+}
+
+function emptyTitle(view: View): string {
+  if (view === "archived") {
+    return "没有已归档条目";
+  }
+  if (view === "trashed") {
+    return "回收站是空的";
+  }
+  if (view === "all") {
+    return "还没有条目";
+  }
+  return "还没有活跃条目";
 }
 
 function asMessage(error: unknown): string {
