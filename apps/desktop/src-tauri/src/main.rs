@@ -26,6 +26,21 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(DaemonState(Mutex::new(None)))
         .setup(move |app| {
+            #[cfg(desktop)]
+            app.handle().plugin(
+                tauri_plugin_global_shortcut::Builder::new()
+                    .with_shortcuts(["CommandOrControl+Shift+Space"])?
+                    .with_handler(|app, _shortcut, event| {
+                        if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                        }
+                    })
+                    .build(),
+            )?;
+
             if spawn_daemon && !port_open(DEFAULT_ADDR) {
                 if let Some(child) = start_daemon(app) {
                     *app.state::<DaemonState>().0.lock().expect("daemon lock") = Some(child);
