@@ -25,6 +25,7 @@ import {
   gcAssets,
   getDiagnostics,
   getStats,
+  exportEncryptedBundle,
   importAssetBundle,
   importSnapshot,
   inspectBackup,
@@ -756,16 +757,47 @@ export default function App() {
     if (!file) {
       return;
     }
+    const passphrase = /\.age$/i.test(file.name)
+      ? window.prompt("输入资产包口令") ?? ""
+      : undefined;
+    if (passphrase === "") {
+      setError("已取消：需要口令");
+      return;
+    }
     setBundleImporting(true);
     setError(null);
     try {
-      const result = await importAssetBundle(file);
+      const result = await importAssetBundle(file, passphrase);
       await refresh(view);
       setStatus(`已导入 ${result.imported} 个资产`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
       setBundleImporting(false);
+    }
+  }
+
+  async function handleExportEncryptedBundle() {
+    const passphrase = window.prompt("设置资产包口令（至少 8 位）") ?? "";
+    if (passphrase.length < 8) {
+      setError("口令至少 8 位");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const blob = await exportEncryptedBundle(passphrase);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "livehub-assets.tar.age";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setStatus("已导出加密资产包");
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -1073,6 +1105,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => void handleExportEncryptedBundle()}
+              disabled={busy}
+            >
+              导出加密包
+            </button>
+            <button
+              type="button"
               onClick={() => bundleInput.current?.click()}
               disabled={bundleImporting}
             >
@@ -1081,7 +1120,7 @@ export default function App() {
             <input
               ref={bundleInput}
               type="file"
-              accept=".tar,.tar.gz,.tgz,application/x-tar,application/gzip"
+              accept=".tar,.tar.gz,.tgz,.age,application/x-tar,application/gzip,application/age"
               onChange={(event) => void handleImportAssetBundle(event)}
               hidden
             />

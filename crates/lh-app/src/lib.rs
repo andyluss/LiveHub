@@ -44,6 +44,8 @@ pub enum AppError {
     InvalidView,
     #[error("restore preview is stale")]
     StaleManifest,
+    #[error("bundle encryption failed")]
+    EncryptionFailed,
     #[error("item has no previous version")]
     NoHistory,
     #[error("domain decision produced no events")]

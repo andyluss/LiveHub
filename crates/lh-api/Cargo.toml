@@ -10,6 +10,7 @@ axum.workspace = true
 base64 = "0.23"
 flate2 = "1.1"
 futures-util = "0.3"
+age = "0.11"
 lh-app = { path = "../lh-app" }
 lh-blocks = { path = "../lh-blocks" }
 lh-domain = { path = "../lh-domain" }

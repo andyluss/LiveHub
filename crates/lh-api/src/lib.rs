@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+use age::secrecy::SecretString;
 use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -719,6 +720,7 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::InvalidAsset => RpcError::invalid_params("invalid asset"),
         AppError::InvalidView => RpcError::invalid_params("invalid saved view"),
         AppError::NoHistory => RpcError::invalid_params("item has no previous version"),
+        AppError::EncryptionFailed => RpcError::invalid_params("bundle encryption failed"),
         AppError::StaleManifest => RpcError::new(
             -32009,
             "restore preview is stale; inspect the backup again",
@@ -980,6 +982,7 @@ where
 async fn export_asset_bundle<S>(
     State(state): State<ApiState<S>>,
     Query(query): Query<BundleQuery>,
+    headers: HeaderMap,
 ) -> Response
 where
     S: ItemStore + 'static,
@@ -1013,7 +1016,7 @@ where
     files.push(("manifest.json".to_owned(), manifest));
 
     let bytes = build_tar(&files);
-    let (content_type, filename, body) = if query.gzip == Some(1) {
+    let (mut content_type, mut filename, mut body) = if query.gzip == Some(1) {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
         if encoder.write_all(&bytes).is_err() {
             return api_error(AppError::InvalidAsset);
@@ -1026,6 +1029,26 @@ where
     } else {
         ("application/x-tar", "livehub-assets.tar", bytes)
     };
+    if query.encrypt == Some(1) {
+        let Some(passphrase) = headers
+            .get("x-livehub-passphrase")
+            .and_then(|value| value.to_str().ok())
+        else {
+            return api_error(AppError::EncryptionFailed);
+        };
+        let encryptor =
+            age::Encryptor::with_user_passphrase(SecretString::from(passphrase.to_owned()));
+        let mut encrypted = Vec::new();
+        let Ok(mut writer) = encryptor.wrap_output(&mut encrypted) else {
+            return api_error(AppError::EncryptionFailed);
+        };
+        if writer.write_all(&body).is_err() || writer.finish().is_err() {
+            return api_error(AppError::EncryptionFailed);
+        }
+        content_type = "application/age";
+        filename = "livehub-assets.tar.age";
+        body = encrypted;
+    }
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
         (
@@ -1045,19 +1068,45 @@ where
     }
 }
 
-async fn import_asset_bundle<S>(State(state): State<ApiState<S>>, body: Bytes) -> Response
+async fn import_asset_bundle<S>(
+    State(state): State<ApiState<S>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response
 where
     S: ItemStore + 'static,
 {
-    let raw = if body.starts_with(&[0x1f, 0x8b]) {
-        let mut decoder = GzDecoder::new(&body[..]);
+    let decrypted = if body.starts_with(b"age-encryption.org") {
+        let Some(passphrase) = headers
+            .get("x-livehub-passphrase")
+            .and_then(|value| value.to_str().ok())
+        else {
+            return api_error(AppError::EncryptionFailed);
+        };
+        let Ok(decryptor) = age::Decryptor::new(&body[..]) else {
+            return api_error(AppError::EncryptionFailed);
+        };
+        let identity = age::scrypt::Identity::new(SecretString::from(passphrase.to_owned()));
+        let Ok(mut reader) = decryptor.decrypt(std::iter::once(&identity as _)) else {
+            return api_error(AppError::EncryptionFailed);
+        };
+        let mut out = Vec::new();
+        if reader.read_to_end(&mut out).is_err() {
+            return api_error(AppError::EncryptionFailed);
+        }
+        out
+    } else {
+        body.to_vec()
+    };
+    let raw = if decrypted.starts_with(&[0x1f, 0x8b]) {
+        let mut decoder = GzDecoder::new(&decrypted[..]);
         let mut out = Vec::new();
         if decoder.read_to_end(&mut out).is_err() {
             return api_error(AppError::InvalidAsset);
         }
         out
     } else {
-        body.to_vec()
+        decrypted
     };
     let files = match parse_tar(&raw) {
         Ok(files) => files,
@@ -1128,6 +1177,7 @@ fn parse_tar(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
 struct BundleQuery {
     gzip: Option<u8>,
     stream: Option<u8>,
+    encrypt: Option<u8>,
 }
 
 fn build_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {
@@ -1223,6 +1273,7 @@ fn api_error(error: AppError) -> Response {
         | AppError::InvalidView
         | AppError::NoHistory
         | AppError::StaleManifest
+        | AppError::EncryptionFailed
         | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
         AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,

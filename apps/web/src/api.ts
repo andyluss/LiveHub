@@ -421,14 +421,23 @@ export function inspectBackup(name: string): Promise<RestoreManifest> {
   return rpc<RestoreManifest>("backups.inspect", { name });
 }
 
-export async function importAssetBundle(file: File): Promise<{ imported: number }> {
+export async function importAssetBundle(
+  file: File,
+  passphrase?: string,
+): Promise<{ imported: number }> {
   await ensureSession();
   const compressed = /\.(gz|tgz)$/i.test(file.name);
+  const encrypted = Boolean(passphrase);
   const response = await fetch("/api/assets/bundle", {
     method: "POST",
     headers: {
-      "content-type": compressed ? "application/gzip" : "application/x-tar",
+      "content-type": encrypted
+        ? "application/age"
+        : compressed
+          ? "application/gzip"
+          : "application/x-tar",
       "X-LiveHub-Request": "1",
+      ...(passphrase ? { "X-LiveHub-Passphrase": passphrase } : {}),
     },
     body: file,
   });
@@ -436,6 +445,17 @@ export async function importAssetBundle(file: File): Promise<{ imported: number 
     throw new Error(`bundle import failed: ${response.status} ${response.statusText}`);
   }
   return (await response.json()) as { imported: number };
+}
+
+export async function exportEncryptedBundle(passphrase: string): Promise<Blob> {
+  await ensureSession();
+  const response = await fetch("/api/assets/bundle?encrypt=1", {
+    headers: { "X-LiveHub-Passphrase": passphrase, "X-LiveHub-Request": "1" },
+  });
+  if (!response.ok) {
+    throw new Error(`encrypted bundle export failed: ${response.status}`);
+  }
+  return response.blob();
 }
 
 export function createBackup(keep = 10): Promise<Backup> {
