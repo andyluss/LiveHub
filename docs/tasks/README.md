@@ -42,6 +42,7 @@
 | P1.33 | [P1.33：资产 bundle 导出](36-P1.33-asset-bundle.md) | 已完成 |
 | P1.34 | [P1.34：合并冲突策略](37-P1.34-merge-conflicts.md) | 已完成 |
 | P1.35 | [P1.35：内容级 diff 与 plan token](38-P1.35-content-diff-plan-token.md) | 已完成 |
+| P1.36 | [P1.36：资产包导入与 gzip](39-P1.36-bundle-import-gzip.md) | 已完成 |
 
 ## 约定
 

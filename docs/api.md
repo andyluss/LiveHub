@@ -182,7 +182,8 @@ X-LiveHub-Request: 1
 | `POST` | `/api/audit/checkpoint/verify` | 校验 checkpoint |
 | `GET` | `/api/assets` | 资产列表 |
 | `POST` | `/api/assets` | 上传资产 |
-| `GET` | `/api/assets/bundle` | 下载资产 tar 包 |
+| `GET` | `/api/assets/bundle?gzip=1` | 下载资产 tar/gzip 包 |
+| `POST` | `/api/assets/bundle` | 导入资产 tar/gzip 包 |
 | `GET` | `/api/assets/{id}` | 下载资产 |
 
 ---
