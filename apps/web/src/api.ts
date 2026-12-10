@@ -396,6 +396,10 @@ export function getDiagnostics(): Promise<Diagnostics> {
   return rpc<Diagnostics>("diagnostics.get", {});
 }
 
+export function gcAssets(): Promise<{ removed: number }> {
+  return rpc<{ removed: number }>("assets.gc", {});
+}
+
 export async function uploadAsset(file: File): Promise<Asset> {
   const data = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

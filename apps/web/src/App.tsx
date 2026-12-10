@@ -20,6 +20,7 @@ import {
   deleteView,
   ensureSession,
   formatDate,
+  gcAssets,
   getDiagnostics,
   getStats,
   importSnapshot,
@@ -94,12 +95,16 @@ export default function App() {
   const [backups, setBackups] = useState<Backup[]>([]);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [gcBusy, setGcBusy] = useState(false);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
+  const [layout, setLayout] = useState<"list" | "table">(() =>
+    window.localStorage.getItem("livehub.layout") === "table" ? "table" : "list",
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [historyItem, setHistoryItem] = useState<Item | null>(null);
@@ -148,6 +153,10 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("livehub.layout", layout);
+  }, [layout]);
 
   useEffect(() => {
     void refresh(view);
@@ -570,6 +579,20 @@ export default function App() {
     }
   }
 
+  async function handleGcAssets() {
+    setGcBusy(true);
+    setError(null);
+    try {
+      const result = await gcAssets();
+      await refresh(view);
+      setStatus(`已清理 ${result.removed} 个未引用资产`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setGcBusy(false);
+    }
+  }
+
   async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -765,7 +788,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.24</span>
+            <span>local-first information hub · P1.26</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -971,6 +994,14 @@ export default function App() {
                 {diagnostics.assets} 资产 / DB {formatBytes(diagnostics.db_bytes)}
               </p>
             ) : null}
+            <button
+              type="button"
+              className="small"
+              onClick={() => void handleGcAssets()}
+              disabled={gcBusy}
+            >
+              {gcBusy ? "清理中…" : "清理未引用资产"}
+            </button>
           </div>
 
           <div className="divider" />
@@ -1091,6 +1122,24 @@ export default function App() {
                 <option value="relevance">相关度（搜索）</option>
               </select>
             </label>
+            <div className="layout-switch" role="group" aria-label="视图布局">
+              <button
+                type="button"
+                className={layout === "list" ? "active" : ""}
+                aria-pressed={layout === "list"}
+                onClick={() => setLayout("list")}
+              >
+                列表
+              </button>
+              <button
+                type="button"
+                className={layout === "table" ? "active" : ""}
+                aria-pressed={layout === "table"}
+                onClick={() => setLayout("table")}
+              >
+                表格
+              </button>
+            </div>
             <input
               value={filterTag}
               onChange={(event) => {
@@ -1119,6 +1168,72 @@ export default function App() {
           </div>
 
           <div className="list" aria-live="polite">
+            {layout === "table" ? (
+              <div className="table-wrap item-table">
+                {displayItems.length === 0 ? (
+                  <p className="table-empty">
+                    {activeQuery ? "没有匹配结果" : emptyTitle(view)}
+                  </p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>标题</th>
+                        <th>状态</th>
+                        <th>版本</th>
+                        <th>更新时间</th>
+                        <th>标签 / 集合</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayItems.map(({ item, highlights }) => (
+                        <tr key={item.id}>
+                          <td className="table-title">
+                            {renderHighlighted(item.title, highlights, "title")}
+                          </td>
+                          <td>
+                            <span className={`badge ${item.lifecycle}`}>
+                              {LIFECYCLE_LABELS[item.lifecycle]}
+                            </span>
+                          </td>
+                          <td className="mono">v{item.version}</td>
+                          <td className="mono">{formatDate(item.updated_at)}</td>
+                          <td>
+                            <span className="table-labels">
+                              {[...item.tags.map((tag) => `#${tag}`), ...item.collections].join(
+                                " · ",
+                              ) || "—"}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="table-actions">
+                              <button
+                                type="button"
+                                className="small"
+                                onClick={() => startEdit(item)}
+                                disabled={busy || item.lifecycle !== "active"}
+                              >
+                                编辑
+                              </button>
+                              <button
+                                type="button"
+                                className="small"
+                                onClick={() => void handleOpenHistory(item)}
+                                disabled={busy}
+                              >
+                                历史
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ) : (
+              <>
             {displayItems.length === 0 ? (
               <div className="empty">
                 <strong>{activeQuery ? "没有匹配结果" : emptyTitle(view)}</strong>
@@ -1277,6 +1392,8 @@ export default function App() {
                 </button>
               </div>
             ) : null}
+              </>
+            )}
           </div>
         </main>
 
@@ -1424,7 +1541,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.24 skeleton</span>
+        <span>LiveHub P1.26 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

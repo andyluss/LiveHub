@@ -1048,3 +1048,57 @@ button.small.danger {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.layout-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.layout-switch button {
+  border: 0;
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.layout-switch button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.item-table {
+  margin-top: 0.25rem;
+}
+
+.item-table table {
+  min-width: 760px;
+}
+
+.item-table .table-title {
+  color: var(--text);
+  font-weight: 650;
+  max-width: 22rem;
+}
+
+.item-table .table-labels {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.item-table .table-actions {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.table-empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--muted);
+}
