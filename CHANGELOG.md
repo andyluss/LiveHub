@@ -77,6 +77,7 @@
 - 异步索引重建状态与 UI 轮询。
 - 诊断增加 vault/index 磁盘指标。
 - 同步 peer 表（cursor/last_sync）。
+- 同步冲突 stream 列表。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

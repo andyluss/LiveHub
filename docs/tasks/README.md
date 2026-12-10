@@ -73,6 +73,7 @@
 | P1.64 | [P1.64：异步索引重建](67-P1.64-async-rebuild.md) | 已完成 |
 | P1.65 | [P1.65：诊断磁盘指标](68-P1.65-diagnostics-metrics.md) | 已完成 |
 | P1.66 | [P1.66：同步 peer 表](69-P1.66-sync-peers.md) | 已完成 |
+| P1.67 | [P1.67：同步冲突 stream 列表](70-P1.67-sync-conflict-list.md) | 已完成 |
 
 ## 约定
 

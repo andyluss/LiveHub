@@ -157,3 +157,9 @@
 
 已交付：sync_peers 表、cursor/last_sync、peer API。  
 未做：ack、双向 push、失败 last_error 写入。
+
+
+### E2 冲突列表（P1.67）
+
+已交付：SyncApplyReport.conflicts，UI 显示前 10 个冲突 stream。  
+未做：逐字段 ours/theirs、跳转。
