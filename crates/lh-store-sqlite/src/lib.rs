@@ -1234,11 +1234,11 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
-                "SELECT stream_id, event_id, payload_json
+                "SELECT stream_id, event_id, payload_json, recorded_at
                  FROM events ORDER BY stream_id, stream_seq",
             )
             .map_err(db_error)?;
-        let mut current: std::collections::HashMap<String, Vec<(String, String)>> =
+        let mut current: std::collections::HashMap<String, Vec<(String, String, String)>> =
             std::collections::HashMap::new();
         for row in stmt
             .query_map([], |row| {
@@ -1246,12 +1246,16 @@ impl ItemStore for SqliteStore {
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
                 ))
             })
             .map_err(db_error)?
         {
-            let (stream, event_id, payload) = row.map_err(db_error)?;
-            current.entry(stream).or_default().push((event_id, payload));
+            let (stream, event_id, payload, recorded_at) = row.map_err(db_error)?;
+            current
+                .entry(stream)
+                .or_default()
+                .push((event_id, payload, recorded_at));
         }
         let current_event_ids: std::collections::HashSet<String> = conn
             .prepare("SELECT event_id FROM events")
@@ -1296,7 +1300,7 @@ impl ItemStore for SqliteStore {
                         && existing
                             .iter()
                             .enumerate()
-                            .all(|(index, (_, payload))| events[index].payload_json == *payload)
+                            .all(|(index, (_, payload, _))| events[index].payload_json == *payload)
                 }
             };
             if !compatible {
@@ -1316,11 +1320,45 @@ impl ItemStore for SqliteStore {
                     existing
                         .iter()
                         .zip(events.iter())
-                        .take_while(|((_, payload), event)| payload == &event.payload_json)
+                        .take_while(|((_, payload, _), event)| payload == &event.payload_json)
                         .count()
                 });
                 let merged = if policy == SyncConflictPolicy::Theirs {
                     Some(item.clone())
+                } else if policy == SyncConflictPolicy::FieldLww {
+                    let ours_events: Option<Vec<ItemEvent>> = existing.and_then(|events| {
+                        events
+                            .iter()
+                            .map(|(_, payload, _)| serde_json::from_str(payload).ok())
+                            .collect()
+                    });
+                    let ours_times: Vec<String> = existing
+                        .map(|events| {
+                            events
+                                .iter()
+                                .map(|(_, _, recorded_at)| recorded_at.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let theirs_events: Option<Vec<ItemEvent>> = events
+                        .iter()
+                        .map(|event| serde_json::from_str(&event.payload_json).ok())
+                        .collect();
+                    let theirs_times: Vec<String> = events
+                        .iter()
+                        .map(|event| event.recorded_at.clone())
+                        .collect();
+                    match (ours_events, theirs_events) {
+                        (Some(ours_events), Some(theirs_events)) => merge_field_lww(
+                            &current_item,
+                            item,
+                            &ours_events,
+                            &ours_times,
+                            &theirs_events,
+                            &theirs_times,
+                        ),
+                        _ => None,
+                    }
                 } else if policy == SyncConflictPolicy::Lww {
                     if item.updated_at > current_item.updated_at {
                         Some(item.clone())
@@ -2010,6 +2048,111 @@ fn merge_item_three_way(base: &Item, ours: &Item, theirs: &Item) -> Option<Item>
     merged.collections = collections;
     merged.relations = merge_field(&base.relations, &ours.relations, &theirs.relations)?;
     merged.blocks = merge_field(&base.blocks, &ours.blocks, &theirs.blocks)?;
+    Some(merged)
+}
+
+#[derive(Default)]
+struct FieldTimes {
+    title: Option<String>,
+    body: Option<String>,
+    tags: Option<String>,
+    collections: Option<String>,
+    relations: Option<String>,
+    blocks: Option<String>,
+}
+
+fn field_times(events: &[ItemEvent], times: &[String]) -> FieldTimes {
+    let mut result = FieldTimes::default();
+    let mut state: Option<Item> = None;
+    for (event, at) in events.iter().zip(times.iter()) {
+        let next = evolve(state.as_ref(), event);
+        if let (Some(previous), Some(current)) = (state.as_ref(), next.as_ref()) {
+            if previous.title != current.title {
+                result.title = Some(at.clone());
+            }
+            if previous.body != current.body {
+                result.body = Some(at.clone());
+            }
+            if previous.tags != current.tags {
+                result.tags = Some(at.clone());
+            }
+            if previous.collections != current.collections {
+                result.collections = Some(at.clone());
+            }
+            if previous.relations != current.relations {
+                result.relations = Some(at.clone());
+            }
+            if previous.blocks != current.blocks {
+                result.blocks = Some(at.clone());
+            }
+        }
+        state = next;
+    }
+    result
+}
+
+fn choose_lww<T: PartialEq + Clone>(
+    ours: &T,
+    theirs: &T,
+    ours_at: &Option<String>,
+    theirs_at: &Option<String>,
+) -> Option<T> {
+    if ours == theirs {
+        return Some(ours.clone());
+    }
+    match (ours_at, theirs_at) {
+        (Some(ours_at), Some(theirs_at)) => {
+            if ours_at > theirs_at {
+                Some(ours.clone())
+            } else if theirs_at > ours_at {
+                Some(theirs.clone())
+            } else {
+                None
+            }
+        }
+        (Some(_), None) => Some(ours.clone()),
+        (None, Some(_)) => Some(theirs.clone()),
+        (None, None) => None,
+    }
+}
+
+fn merge_field_lww(
+    ours: &Item,
+    theirs: &Item,
+    ours_events: &[ItemEvent],
+    ours_times: &[String],
+    theirs_events: &[ItemEvent],
+    theirs_times: &[String],
+) -> Option<Item> {
+    let ours_meta = field_times(ours_events, ours_times);
+    let theirs_meta = field_times(theirs_events, theirs_times);
+    let mut merged = ours.clone();
+    merged.title = choose_lww(
+        &ours.title,
+        &theirs.title,
+        &ours_meta.title,
+        &theirs_meta.title,
+    )?;
+    merged.body = choose_lww(&ours.body, &theirs.body, &ours_meta.body, &theirs_meta.body)?;
+    merged.tags = choose_lww(&ours.tags, &theirs.tags, &ours_meta.tags, &theirs_meta.tags)?;
+    merged.collections = choose_lww(
+        &ours.collections,
+        &theirs.collections,
+        &ours_meta.collections,
+        &theirs_meta.collections,
+    )?;
+    merged.relations = choose_lww(
+        &ours.relations,
+        &theirs.relations,
+        &ours_meta.relations,
+        &theirs_meta.relations,
+    )?;
+    merged.blocks = choose_lww(
+        &ours.blocks,
+        &theirs.blocks,
+        &ours_meta.blocks,
+        &theirs_meta.blocks,
+    )?;
     Some(merged)
 }
 
@@ -2816,6 +2959,95 @@ mod tests {
         assert_eq!(merged.title, "A2");
         assert_eq!(merged.body, "ours body");
         assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn field_lww_merges_newer_fields_and_conflicts_on_ties() {
+        let (base, created) = make_item("A", "01JTESTITEM000000000000100");
+        let ours_event = ItemEvent::Updated {
+            id: base.id.clone(),
+            title: "ours".to_owned(),
+            body: base.body.clone(),
+            at: "2026-12-09T09:00:00Z".to_owned(),
+            version: 2,
+            tags: None,
+            collections: None,
+            relations: None,
+            blocks: None,
+        };
+        let theirs_event = ItemEvent::Updated {
+            id: base.id.clone(),
+            title: base.title.clone(),
+            body: "theirs".to_owned(),
+            at: "2026-12-09T09:00:00Z".to_owned(),
+            version: 2,
+            tags: None,
+            collections: None,
+            relations: None,
+            blocks: None,
+        };
+        let ours = evolve(Some(&base), &ours_event).expect("ours");
+        let theirs = evolve(Some(&base), &theirs_event).expect("theirs");
+        let merged = merge_field_lww(
+            &ours,
+            &theirs,
+            &[created.clone(), ours_event],
+            &[
+                "2026-12-09T07:00:00Z".to_owned(),
+                "2026-12-09T09:00:00Z".to_owned(),
+            ],
+            &[created.clone(), theirs_event],
+            &[
+                "2026-12-09T07:00:00Z".to_owned(),
+                "2026-12-09T09:00:00Z".to_owned(),
+            ],
+        )
+        .expect("merged");
+        assert_eq!(merged.title, "ours");
+        assert_eq!(merged.body, "theirs");
+
+        let tie_theirs = ItemEvent::Updated {
+            id: base.id.clone(),
+            title: "theirs tie".to_owned(),
+            body: base.body.clone(),
+            at: "2026-12-09T10:00:00Z".to_owned(),
+            version: 2,
+            tags: None,
+            collections: None,
+            relations: None,
+            blocks: None,
+        };
+        let tie = evolve(Some(&base), &tie_theirs).expect("tie");
+        assert!(
+            merge_field_lww(
+                &ours,
+                &tie,
+                &[
+                    created.clone(),
+                    ItemEvent::Updated {
+                        id: base.id.clone(),
+                        title: "ours tie".to_owned(),
+                        body: base.body.clone(),
+                        at: "2026-12-09T10:00:00Z".to_owned(),
+                        version: 2,
+                        tags: None,
+                        collections: None,
+                        relations: None,
+                        blocks: None,
+                    }
+                ],
+                &[
+                    "2026-12-09T07:00:00Z".to_owned(),
+                    "2026-12-09T10:00:00Z".to_owned(),
+                ],
+                &[created, tie_theirs],
+                &[
+                    "2026-12-09T07:00:00Z".to_owned(),
+                    "2026-12-09T10:00:00Z".to_owned(),
+                ],
+            )
+            .is_none()
+        );
     }
 
     #[test]

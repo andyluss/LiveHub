@@ -928,6 +928,7 @@ fn parse_sync_policy(policy: Option<&str>) -> lh_ports::SyncConflictPolicy {
         Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
         Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
         Some("lww") => lh_ports::SyncConflictPolicy::Lww,
+        Some("field_lww") => lh_ports::SyncConflictPolicy::FieldLww,
         _ => lh_ports::SyncConflictPolicy::Skip,
     }
 }

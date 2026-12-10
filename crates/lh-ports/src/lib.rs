@@ -172,6 +172,7 @@ pub enum SyncConflictPolicy {
     Theirs,
     Fields,
     Lww,
+    FieldLww,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
