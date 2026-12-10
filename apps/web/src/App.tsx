@@ -24,6 +24,7 @@ import {
   getDiagnostics,
   getStats,
   importSnapshot,
+  inspectBackup,
   itemHistory,
   listBacklinks,
   listBackups,
@@ -49,6 +50,7 @@ import {
   type Collection,
   type Diagnostics,
   type Item,
+  type RestoreManifest,
   type ItemRelation,
   type Lifecycle,
   type ItemVersion,
@@ -97,6 +99,8 @@ export default function App() {
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [gcBusy, setGcBusy] = useState(false);
+  const [manifest, setManifest] = useState<RestoreManifest | null>(null);
+  const [manifestBusy, setManifestBusy] = useState(false);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
@@ -553,6 +557,18 @@ export default function App() {
     }
   }
 
+  async function handleInspectBackup(name: string) {
+    setManifestBusy(true);
+    setError(null);
+    try {
+      setManifest(await inspectBackup(name));
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setManifestBusy(false);
+    }
+  }
+
   async function handleRestoreBackup(
     name: string,
     replace = false,
@@ -825,7 +841,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.29</span>
+            <span>local-first information hub · P1.31</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1013,32 +1029,14 @@ export default function App() {
                     <span title={backup.name}>
                       {backup.created_at} · {formatBytes(backup.size)}
                     </span>
-                    <div className="backup-actions">
-                      <button
-                        type="button"
-                        className="small"
-                        onClick={() => void handleRestoreBackup(backup.name)}
-                        disabled={backupBusy}
-                      >
-                        恢复
-                      </button>
-                      <button
-                        type="button"
-                        className="small"
-                        onClick={() => void handleRestoreBackup(backup.name, false, true)}
-                        disabled={backupBusy}
-                      >
-                        合并
-                      </button>
-                      <button
-                        type="button"
-                        className="small danger"
-                        onClick={() => void handleRestoreBackup(backup.name, true)}
-                        disabled={backupBusy}
-                      >
-                        覆盖
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void handleInspectBackup(backup.name)}
+                      disabled={manifestBusy || backupBusy}
+                    >
+                      检查
+                    </button>
                   </div>
                 ))}
               </div>
@@ -1554,6 +1552,76 @@ export default function App() {
         </div>
       ) : null}
 
+      {manifest ? (
+        <div className="modal-backdrop" onClick={() => setManifest(null)}>
+          <div className="modal manifest" onClick={(event) => event.stopPropagation()}>
+            <p className="eyebrow">Restore manifest</p>
+            <h3>备份预览</h3>
+            <p className="mono manifest-name">{manifest.name}</p>
+            <div className="manifest-grid">
+              <div><span>创建</span><strong>{manifest.created_at}</strong></div>
+              <div><span>快照</span><strong>v{manifest.schema_version}</strong></div>
+              <div><span>条目</span><strong>{manifest.items}</strong></div>
+              <div><span>事件</span><strong>{manifest.events}</strong></div>
+              <div><span>资产</span><strong>{manifest.assets}</strong></div>
+              <div><span>资产大小</span><strong>{formatBytes(manifest.asset_bytes)}</strong></div>
+              <div><span>新增</span><strong>{manifest.new_items}</strong></div>
+              <div><span>已存在</span><strong>{manifest.existing_items}</strong></div>
+            </div>
+            {manifest.new_titles.length > 0 ? (
+              <div className="manifest-list">
+                <strong>将新增</strong>
+                <span>{manifest.new_titles.join("、")}{manifest.new_items > manifest.new_titles.length ? " …" : ""}</span>
+              </div>
+            ) : null}
+            {manifest.existing_titles.length > 0 ? (
+              <div className="manifest-list">
+                <strong>已存在（合并时跳过）</strong>
+                <span>{manifest.existing_titles.join("、")}{manifest.existing_items > manifest.existing_titles.length ? " …" : ""}</span>
+              </div>
+            ) : null}
+            <div className="modal-actions">
+              <button type="button" className="small" onClick={() => setManifest(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="small"
+                onClick={() => {
+                  if (manifest) void handleRestoreBackup(manifest.name);
+                  setManifest(null);
+                }}
+                disabled={backupBusy}
+              >
+                恢复
+              </button>
+              <button
+                type="button"
+                className="small"
+                onClick={() => {
+                  if (manifest) void handleRestoreBackup(manifest.name, false, true);
+                  setManifest(null);
+                }}
+                disabled={backupBusy}
+              >
+                合并
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  if (manifest) void handleRestoreBackup(manifest.name, true);
+                  setManifest(null);
+                }}
+                disabled={backupBusy}
+              >
+                覆盖恢复
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {historyItem ? (
         <div className="modal-backdrop" onClick={() => setHistoryItem(null)}>
           <div className="modal history" onClick={(event) => event.stopPropagation()}>
@@ -1608,7 +1676,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.29 skeleton</span>
+        <span>LiveHub P1.31 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

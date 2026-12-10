@@ -384,6 +384,24 @@ export function listBacklinks(itemId: string): Promise<Backlink[]> {
   return rpc<Backlink[]>("relations.backlinks", { item_id: itemId });
 }
 
+export type RestoreManifest = {
+  name: string;
+  created_at: string;
+  schema_version: number;
+  items: number;
+  events: number;
+  assets: number;
+  asset_bytes: number;
+  new_items: number;
+  existing_items: number;
+  new_titles: string[];
+  existing_titles: string[];
+};
+
+export function inspectBackup(name: string): Promise<RestoreManifest> {
+  return rpc<RestoreManifest>("backups.inspect", { name });
+}
+
 export function createBackup(keep = 10): Promise<Backup> {
   return rpc<Backup>("backups.create", { keep });
 }
