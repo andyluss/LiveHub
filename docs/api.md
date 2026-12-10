@@ -142,6 +142,7 @@ X-LiveHub-Request: 1
 |---|---|---|
 | `backups.create` | `{keep?}` | `Backup` |
 | `backups.list` | `{}` | `Backup[]` |
+| `backups.inspect` | `{name}` | `RestoreManifest` |
 | `backups.restore` | `{name, replace?, merge?}` | `{items, events, added, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 

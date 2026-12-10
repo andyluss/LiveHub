@@ -20,7 +20,7 @@
 
 1. 真实 macOS 签名/公证、Windows 签名、安装包首次启动验证。
 2. Tauri updater keypair/manifest/升级回滚。
-3. 非空 vault 恢复向导（合并/覆盖）与资产随快照。
+3. 非空 vault 恢复向导（manifest/合并/覆盖/资产）已完成；内容 diff/plan token 未做。
 4. 富块 UI 与结构化编辑器（嵌套/marks 不再扁平化）。
 5. 条目直接引用集合 ID；资产缩略图（GC 已做）。
 6. 7 天连续自用记录；Windows/Linux 基准与 CI。
