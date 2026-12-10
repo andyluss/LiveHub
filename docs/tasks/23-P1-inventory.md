@@ -65,9 +65,9 @@
 7. **F 发布与跨平台**
 8. **G 验收**：贯穿全程，每个批次补测试；7 天记录独立推进
 
-## 5. 当前批次：B 编辑与块
+## 5. 当前批次：B 编辑与块（已完成 P1.58）
 
-本轮目标：
+已交付：
 
 - BlockEditor 直接编辑 `StructuredBlock[]`，不再经过 Markdown 扁平化；
 - 支持 table/image/attachment/callout；
