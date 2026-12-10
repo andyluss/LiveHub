@@ -575,11 +575,14 @@ export default function App() {
     name: string,
     replace = false,
     merge = false,
+    overwriteConflicts = false,
   ) {
     const message = replace
       ? `用备份 ${name} 覆盖当前 vault？\n\n会先自动创建 pre_restore 备份，但当前数据会从主库移除。`
       : merge
-        ? `从备份 ${name} 合并缺失条目？\n\n不会覆盖现有条目；会先创建 pre_restore 备份。`
+        ? overwriteConflicts
+          ? `从备份 ${name} 合并并覆盖同 ID 条目？\n\n会以快照内容生成新版本；会先创建 pre_restore 备份。`
+          : `从备份 ${name} 合并缺失条目？\n\n不会覆盖现有条目；会先创建 pre_restore 备份。`
         : `从备份 ${name} 恢复？仅空 vault 可用。`;
     if (!window.confirm(message)) {
       return;
@@ -587,12 +590,12 @@ export default function App() {
     setBackupBusy(true);
     setError(null);
     try {
-      const report = await restoreBackup(name, replace, merge);
+      const report = await restoreBackup(name, replace, merge, overwriteConflicts);
       await refresh(view);
       const pre = report.pre_backup ? `；pre_restore=${report.pre_backup}` : "";
       setStatus(
         report.merged
-          ? `已合并：新增 ${report.added} / 跳过 ${report.skipped}${pre}`
+          ? `已合并：新增 ${report.added} / 更新 ${report.updated} / 跳过 ${report.skipped}${pre}`
           : `已恢复 ${report.items} 条目 / ${report.events} 事件${pre}`,
       );
     } catch (err) {
@@ -698,6 +701,19 @@ export default function App() {
       setError(asMessage(err));
     } finally {
       input.value = "";
+      setBusy(false);
+    }
+  }
+
+  async function handleExportAssetBundle() {
+    setBusy(true);
+    setError(null);
+    try {
+      await ensureSession();
+      window.location.assign("/api/assets/bundle");
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
       setBusy(false);
     }
   }
@@ -843,7 +859,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.32</span>
+            <span>local-first information hub · P1.34</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -983,6 +999,13 @@ export default function App() {
           <div className="stack">
             <button type="button" onClick={() => void handleExport()} disabled={busy}>
               导出快照
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportAssetBundle()}
+              disabled={busy}
+            >
+              导出资产包
             </button>
             <button
               type="button"
@@ -1628,6 +1651,17 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className="small"
+                onClick={() => {
+                  if (manifest) void handleRestoreBackup(manifest.name, false, true, true);
+                  setManifest(null);
+                }}
+                disabled={backupBusy || manifest.existing_items === 0}
+              >
+                合并覆盖
+              </button>
+              <button
+                type="button"
                 className="primary"
                 onClick={() => {
                   if (manifest) void handleRestoreBackup(manifest.name, true);
@@ -1696,7 +1730,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.32 skeleton</span>
+        <span>LiveHub P1.34 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

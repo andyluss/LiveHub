@@ -94,6 +94,7 @@ where
                 .post(upload_asset::<S>)
                 .layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
+        .route("/api/assets/bundle", get(export_asset_bundle::<S>))
         .route("/api/assets/{id}", get(get_asset::<S>))
         .route("/api/audit/checkpoint", post(create_checkpoint::<S>))
         .route("/api/audit/checkpoints", get(list_checkpoints::<S>))
@@ -529,7 +530,12 @@ fn dispatch<S: ItemStore>(
             let params: BackupRestoreParams = parse_params(params)?;
             let report = state
                 .service
-                .restore_backup(&params.name, params.replace, params.merge)
+                .restore_backup(
+                    &params.name,
+                    params.replace,
+                    params.merge,
+                    params.overwrite_conflicts,
+                )
                 .map_err(map_app_error)?;
             to_value(report)
         }
@@ -784,6 +790,8 @@ struct BackupRestoreParams {
     replace: bool,
     #[serde(default)]
     merge: bool,
+    #[serde(default)]
+    overwrite_conflicts: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -934,6 +942,84 @@ where
         .into_response(),
         Err(err) => api_error(err),
     }
+}
+
+async fn export_asset_bundle<S>(State(state): State<ApiState<S>>) -> Response
+where
+    S: ItemStore + 'static,
+{
+    let assets = match state.service.list_assets(Some(100_000)) {
+        Ok(assets) => assets,
+        Err(err) => return api_error(err),
+    };
+    let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(assets.len() + 1);
+    let mut manifest = Vec::new();
+    for asset in &assets {
+        match state.service.get_asset(&asset.id) {
+            Ok((_, bytes)) => {
+                manifest.push(json!({
+                    "id": asset.id,
+                    "name": asset.name,
+                    "mime": asset.mime,
+                    "size": asset.size,
+                    "created_at": asset.created_at,
+                }));
+                files.push((format!("assets/{}", asset.id), bytes));
+            }
+            Err(err) => return api_error(err),
+        }
+    }
+    let manifest = serde_json::to_vec_pretty(&json!({
+        "schema_version": 1,
+        "assets": manifest,
+    }))
+    .unwrap_or_default();
+    files.push(("manifest.json".to_owned(), manifest));
+
+    let bytes = build_tar(&files);
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-tar"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=\"livehub-assets.tar\""),
+            ),
+        ],
+        Bytes::from(bytes),
+    )
+        .into_response()
+}
+
+fn build_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (name, data) in files {
+        let mut header = [0u8; 512];
+        let name_bytes = name.as_bytes();
+        let copy = name_bytes.len().min(100);
+        header[..copy].copy_from_slice(&name_bytes[..copy]);
+        header[100..108].copy_from_slice(b"0000644\0");
+        header[108..116].copy_from_slice(b"0000000\0");
+        header[116..124].copy_from_slice(b"0000000\0");
+        header[124..136].copy_from_slice(format!("{:011o}\0", data.len()).as_bytes());
+        header[136..148].copy_from_slice(b"00000000000\0");
+        header[148..156].copy_from_slice(b"        ");
+        header[156] = b'0';
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        header[265..269].copy_from_slice(b"user");
+        header[297..302].copy_from_slice(b"group");
+        let checksum: u32 = header.iter().map(|byte| *byte as u32).sum();
+        header[148..156].copy_from_slice(format!("{checksum:06o}\0 ").as_bytes());
+        out.extend_from_slice(&header);
+        out.extend_from_slice(data);
+        let padding = (512 - (data.len() % 512)) % 512;
+        out.extend(std::iter::repeat_n(0u8, padding));
+    }
+    out.extend(std::iter::repeat_n(0u8, 1024));
+    out
 }
 
 async fn get_asset<S>(State(state): State<ApiState<S>>, Path(id): Path<String>) -> Response

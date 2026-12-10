@@ -9,9 +9,9 @@ use base64::Engine;
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeReport,
-    RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats,
-    StoreError, StoredEvent,
+    Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeConflict,
+    MergeReport, RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset,
+    Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -801,7 +801,7 @@ impl ItemStore for SqliteStore {
         Ok(removed)
     }
 
-    fn merge_backup(&self, name: &str) -> Result<MergeReport, StoreError> {
+    fn merge_backup(&self, name: &str, conflict: MergeConflict) -> Result<MergeReport, StoreError> {
         if name.contains('/') || name.contains('\\') || name.contains("..") {
             return Err(StoreError::InvalidSnapshot(
                 "invalid backup name".to_owned(),
@@ -812,10 +812,38 @@ impl ItemStore for SqliteStore {
         let snapshot: Snapshot =
             serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
         let mut added = 0usize;
+        let mut updated = 0usize;
         let mut skipped = 0usize;
         for item in snapshot.items {
-            if self.get_item(&item.id)?.is_some() {
-                skipped += 1;
+            if let Some(current) = self.get_item(&item.id)? {
+                if conflict == MergeConflict::Skip {
+                    skipped += 1;
+                    continue;
+                }
+                let at = now_rfc3339();
+                let version = current.version + 1;
+                let event = ItemEvent::Updated {
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                    body: item.body.clone(),
+                    at: at.clone(),
+                    version,
+                    tags: Some(item.tags.clone()),
+                    collections: Some(item.collections.clone()),
+                    relations: Some(item.relations.clone()),
+                    blocks: Some(item.blocks.clone()),
+                };
+                let mut next = current;
+                next.title = item.title;
+                next.body = item.body;
+                next.updated_at = at;
+                next.version = version;
+                next.tags = item.tags;
+                next.collections = item.collections;
+                next.relations = item.relations;
+                next.blocks = item.blocks;
+                self.append_event(&event, &next)?;
+                updated += 1;
                 continue;
             }
             self.append_event(&ItemEvent::Created { item: item.clone() }, &item)?;
@@ -851,7 +879,11 @@ impl ItemStore for SqliteStore {
         }
         self.rebuild_relation_index()?;
         self.ensure_collections_from_items()?;
-        Ok(MergeReport { added, skipped })
+        Ok(MergeReport {
+            added,
+            updated,
+            skipped,
+        })
     }
 
     fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError> {
@@ -1933,16 +1965,74 @@ mod tests {
         assert_eq!(manifest.existing_items, 0);
         assert_eq!(manifest.asset_bytes, 0);
 
-        let report = target.merge_backup(&backup.name).expect("merge");
+        let report = target
+            .merge_backup(&backup.name, MergeConflict::Skip)
+            .expect("merge");
         assert_eq!(report.added, 2);
+        assert_eq!(report.updated, 0);
         assert_eq!(report.skipped, 0);
         assert_eq!(target.stats().expect("stats").items, 3);
         let after = target.inspect_backup(&backup.name).expect("manifest after");
         assert_eq!(after.new_items, 0);
         assert_eq!(after.existing_items, 2);
-        let again = target.merge_backup(&backup.name).expect("merge again");
+        let again = target
+            .merge_backup(&backup.name, MergeConflict::Skip)
+            .expect("merge again");
         assert_eq!(again.added, 0);
+        assert_eq!(again.updated, 0);
         assert_eq!(again.skipped, 2);
+    }
+
+    #[test]
+    fn merge_overwrite_updates_existing_item() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (source_item, source_event) = make_item("Source A", "01JTESTITEM000000000000030");
+        source
+            .append_event(&source_event, &source_item)
+            .expect("source");
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (target_item, target_event) = make_item("Target A", "01JTESTITEM000000000000030");
+        target
+            .append_event(&target_event, &target_item)
+            .expect("target");
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let skip = target
+            .merge_backup(&backup.name, MergeConflict::Skip)
+            .expect("skip");
+        assert_eq!(skip.skipped, 1);
+        assert_eq!(
+            target
+                .get_item(&target_item.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "Target A"
+        );
+
+        let overwrite = target
+            .merge_backup(&backup.name, MergeConflict::Overwrite)
+            .expect("overwrite");
+        assert_eq!(overwrite.updated, 1);
+        assert_eq!(
+            target
+                .get_item(&target_item.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "Source A"
+        );
     }
 
     #[test]

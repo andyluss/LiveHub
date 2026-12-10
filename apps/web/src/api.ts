@@ -414,16 +414,18 @@ export function restoreBackup(
   name: string,
   replace = false,
   merge = false,
+  overwriteConflicts = false,
 ): Promise<{
   items: number;
   events: number;
   added: number;
+  updated: number;
   skipped: number;
   pre_backup: string | null;
   replaced: boolean;
   merged: boolean;
 }> {
-  return rpc("backups.restore", { name, replace, merge });
+  return rpc("backups.restore", { name, replace, merge, overwrite_conflicts: overwriteConflicts });
 }
 
 export function getDiagnostics(): Promise<Diagnostics> {

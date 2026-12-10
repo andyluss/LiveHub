@@ -13,8 +13,8 @@ use lh_domain::{
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, Backup,
     CheckpointVerification, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion,
-    RestoreManifest, SavedView, SearchCursor, SearchError, SearchHighlight, SearchIndex,
-    SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    MergeConflict, RestoreManifest, SavedView, SearchCursor, SearchError, SearchHighlight,
+    SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -64,6 +64,7 @@ pub struct RestoreBackupReport {
     pub items: usize,
     pub events: usize,
     pub added: usize,
+    pub updated: usize,
     pub skipped: usize,
     pub pre_backup: Option<String>,
     pub replaced: bool,
@@ -694,6 +695,7 @@ impl<S: ItemStore> ItemService<S> {
         name: &str,
         replace: bool,
         merge: bool,
+        overwrite_conflicts: bool,
     ) -> Result<RestoreBackupReport, AppError> {
         let stats = self.store.stats()?;
         let non_empty = stats.items > 0 || stats.events > 0;
@@ -704,12 +706,20 @@ impl<S: ItemStore> ItemService<S> {
         };
 
         if merge && non_empty {
-            let report = self.store.merge_backup(name)?;
+            let report = self.store.merge_backup(
+                name,
+                if overwrite_conflicts {
+                    MergeConflict::Overwrite
+                } else {
+                    MergeConflict::Skip
+                },
+            )?;
             self.rebuild_search()?;
             return Ok(RestoreBackupReport {
                 items: 0,
                 events: 0,
                 added: report.added,
+                updated: report.updated,
                 skipped: report.skipped,
                 pre_backup,
                 replaced: false,
@@ -726,6 +736,7 @@ impl<S: ItemStore> ItemService<S> {
             items: report.items,
             events: report.events,
             added: 0,
+            updated: 0,
             skipped: 0,
             pre_backup,
             replaced: replace,

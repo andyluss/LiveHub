@@ -94,7 +94,15 @@ pub struct RestoreManifest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergeReport {
     pub added: usize,
+    pub updated: usize,
     pub skipped: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeConflict {
+    Skip,
+    Overwrite,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -348,7 +356,7 @@ pub trait ItemStore: Send + Sync {
     fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError>;
     fn list_backups(&self) -> Result<Vec<Backup>, StoreError>;
     fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError>;
-    fn merge_backup(&self, name: &str) -> Result<MergeReport, StoreError>;
+    fn merge_backup(&self, name: &str, conflict: MergeConflict) -> Result<MergeReport, StoreError>;
     fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, StoreError>;
     fn clear_data(&self) -> Result<(), StoreError>;
     fn diagnostics(&self) -> Result<Diagnostics, StoreError>;
