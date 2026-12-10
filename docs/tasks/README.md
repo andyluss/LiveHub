@@ -39,6 +39,8 @@
 | P1.30 | [P1.30：资产随快照导出/恢复](33-P1.30-assets-in-snapshot.md) | 已完成 |
 | P1.31 | [P1.31：恢复 manifest/预览](34-P1.31-restore-manifest.md) | 已完成 |
 | P1.32 | [P1.32：看板视图与 React 组件测试](35-P1.32-board-view-component-tests.md) | 已完成 |
+| P1.33 | [P1.33：资产 bundle 导出](36-P1.33-asset-bundle.md) | 已完成 |
+| P1.34 | [P1.34：合并冲突策略](37-P1.34-merge-conflicts.md) | 已完成 |
 
 ## 约定
 
