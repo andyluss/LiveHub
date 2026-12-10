@@ -115,7 +115,7 @@ P1 的**纵向骨架已经打通**：
 ### 3.4 数据安全与运维
 
 - [x] 备份轮转（手动 + `LIVEHUB_BACKUP_INTERVAL_SECS` 定时）。
-- [x] 恢复入口（空 vault + 非空覆盖；merge 未做）。
+- [x] 恢复入口（空 vault + 非空覆盖 + merge）。
 - [x] 诊断摘要（items/events/assets/db/backups；索引/版本/磁盘余量未做）。
 - [ ] 资产随快照导出/恢复。
 - [ ] 集合 ID 被条目直接引用（去掉名称过渡）。

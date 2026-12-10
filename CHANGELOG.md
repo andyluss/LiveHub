@@ -47,6 +47,7 @@
 - 表格视图/资产 GC/定时备份：列表/表格切换、assets.gc、LIVEHUB_BACKUP_INTERVAL_SECS。
 - 任意版本恢复/前端测试：items.restore_version、历史恢复按钮、Vitest + CI。
 - 非空 vault 覆盖恢复：pre-restore 备份、clear_data、搜索重建、UI 覆盖确认。
+- 备份合并恢复：merge 只添加缺失条目，跳过已存在 ID，自动 pre-restore。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

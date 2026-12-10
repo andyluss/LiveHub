@@ -142,10 +142,11 @@ X-LiveHub-Request: 1
 |---|---|---|
 | `backups.create` | `{keep?}` | `Backup` |
 | `backups.list` | `{}` | `Backup[]` |
-| `backups.restore` | `{name, replace?}` | `{items, events, replaced, pre_backup}` |
+| `backups.restore` | `{name, replace?, merge?}` | `{items, events, added, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 
 - `replace=false`（默认）仅接受空 vault；`replace=true` 会先创建 pre-restore 备份再覆盖当前数据。
+- `merge=true` 在非空 vault 中只添加缺失条目，跳过已存在 ID；不会合并快照事件历史。
 - `diagnostics` 返回 items/events/assets/asset_bytes/backups/db_bytes。
 
 ### 3.8 导入导出

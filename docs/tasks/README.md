@@ -35,6 +35,7 @@
 | P1.26 | [P1.26：表格视图、资产 GC、定时备份](29-P1.26-easy-closeout.md) | 已完成 |
 | P1.27 | [P1.27：任意版本恢复与前端测试](30-P1.27-restore-version-frontend-tests.md) | 已完成 |
 | P1.28 | [P1.28：非空 vault 覆盖恢复](31-P1.28-nonempty-restore.md) | 已完成 |
+| P1.29 | [P1.29：备份合并恢复](32-P1.29-merge-restore.md) | 已完成 |
 
 ## 约定
 
