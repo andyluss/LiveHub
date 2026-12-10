@@ -66,6 +66,7 @@
 | P1.57 | [P1.57：loopback sync.pull](60-P1.57-sync-pull.md) | 已完成（自动同步基础） |
 | P1.58 | [P1.58：结构化富块编辑器](61-P1.58-rich-block-editor.md) | 已完成 |
 | P1.59 | [P1.59：搜索 facet 与视图布局](62-P1.59-search-facets-views.md) | 已完成 |
+| P1.60 | [P1.60：集合 ID/缩略图/附件块/索引重建](63-P1.60-data-model-assets.md) | 已完成 |
 
 ## 约定
 

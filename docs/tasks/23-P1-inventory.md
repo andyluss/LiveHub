@@ -95,3 +95,9 @@
 
 已交付：facets、搜索排序、保存视图 layout/columns。  
 未做：时间范围筛选、查询相关 facets、非 relevance 深度分页。
+
+
+### C 数据模型与资产（P1.60）
+
+已交付：集合 ID 关系表、重命名同步、缩略图、上传转 attachment/image block、search.rebuild 报告。  
+未做：纯 ID 投影、缩略图不放大、后台重建进度/失败恢复、资产选择器。

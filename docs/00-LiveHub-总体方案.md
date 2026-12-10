@@ -1,11 +1,11 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.56（P1.59 搜索 facet/视图布局）
+> **文档版本**：v0.57（P1.60 数据模型/资产）
 >
 > **日期**：2026-12-09
 >
-> **状态**：P0–P1.59 已完成：本地认证/生命周期、审计/checkpoint、Tantivy 检索、查询语法、标签/集合/关系、集合/反链/CRUD、tag/collection 搜索、Tauri 桌面壳、富块编辑器、结构化 block 持久化、附件资产、协同 spike、发布脚手架、保存视图、命令面板/撤销、备份/诊断、100k 基准/10k 导入、安装包 sidecar/签名脚手架、表格/资产 GC/定时备份、任意版本恢复/前端测试、非空覆盖/合并恢复、资产随快照、恢复 manifest、看板/组件测试、资产 bundle、合并冲突、内容 diff/plan token、资产包导入/gzip、看板拖拽/group_by、事件同步检查、行级 diff/删除预览、看板列/拖拽测试、流式 bundle、新 stream 事件同步、已有 stream 前缀合并、Block diff/删除详情、age 加密资产包、磁盘级 bundle、Playwright 拖拽 E2E、发散 stream 字段合并、会话密钥轮换、真实 daemon E2E、多端同步现状、设备 ID/远程同步、LWW、同步游标/G-Set、字段级 LWW、同步 UI、sync.pull、富块编辑器、搜索 facet/视图布局；见 `docs/tasks/` 索引。
+> **状态**：P0–P1.60 已完成：本地认证/生命周期、审计/checkpoint、Tantivy 检索、查询语法、标签/集合/关系、集合/反链/CRUD、tag/collection 搜索、Tauri 桌面壳、富块编辑器、结构化 block 持久化、附件资产、协同 spike、发布脚手架、保存视图、命令面板/撤销、备份/诊断、100k 基准/10k 导入、安装包 sidecar/签名脚手架、表格/资产 GC/定时备份、任意版本恢复/前端测试、非空覆盖/合并恢复、资产随快照、恢复 manifest、看板/组件测试、资产 bundle、合并冲突、内容 diff/plan token、资产包导入/gzip、看板拖拽/group_by、事件同步检查、行级 diff/删除预览、看板列/拖拽测试、流式 bundle、新 stream 事件同步、已有 stream 前缀合并、Block diff/删除详情、age 加密资产包、磁盘级 bundle、Playwright 拖拽 E2E、发散 stream 字段合并、会话密钥轮换、真实 daemon E2E、多端同步现状、设备 ID/远程同步、LWW、同步游标/G-Set、字段级 LWW、同步 UI、sync.pull、富块编辑器、搜索 facet/视图布局、集合 ID/缩略图/附件块/索引重建；见 `docs/tasks/` 索引。
 >
 > **目标读者**：项目发起人、架构师、全栈 / Rust 工程师、扩展开发者  
 > **一句话**：LiveHub 是一个 local-first、可审计、可组合、以函数式内核驱动的个人与小团队“信息操作系统”。
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.56 已记录七项决策；P1.58/P1.59 完成。剩余按 P1 盘点批次推进。*
+*v0.57 已记录七项决策；P1.60 完成。剩余按 P1 盘点批次推进。*

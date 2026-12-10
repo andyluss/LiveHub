@@ -193,6 +193,7 @@ X-LiveHub-Request: 1
 | `GET` | `/api/assets/bundle?gzip=1&stream=1&encrypt=1&disk=1` | 下载资产 tar/gzip/age/disk 包 |
 | `POST` | `/api/assets/bundle` | 导入资产 tar/gzip/age 包 |
 | `GET` | `/api/assets/{id}` | 下载资产 |
+| `GET` | `/api/assets/{id}/thumbnail` | 资产 JPEG 缩略图 |
 
 ---
 
