@@ -45,6 +45,7 @@
 | P1.36 | [P1.36：资产包导入与 gzip](39-P1.36-bundle-import-gzip.md) | 已完成 |
 | P1.37 | [P1.37：看板拖拽与 group_by](40-P1.37-board-drag-groupby.md) | 已完成 |
 | P1.38 | [P1.38：事件级同步/冲突检查](41-P1.38-event-sync-plan.md) | spike 完成 |
+| P1.39 | [P1.39：行级 diff 与删除预览](42-P1.39-line-diff-removed-preview.md) | 已完成 |
 
 ## 约定
 

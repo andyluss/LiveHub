@@ -57,6 +57,7 @@
 - 资产包导入/gzip：POST tar 导入，GET ?gzip=1，UI 导入/导出。
 - 看板拖拽/group_by：状态/标签/集合分组，拖拽 lifecycle。
 - 事件同步检查：sync.plan 缺失/重复/冲突事件与条目。
+- 行级 diff/删除预览：manifest 增加 removed 列表与正文 LCS diff。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
