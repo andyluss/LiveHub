@@ -683,6 +683,53 @@ fn dispatch<S: ItemStore + 'static>(
                 .map_err(map_app_error)?;
             Ok(json!({ "deleted": true }))
         }
+        "sync.push_peer" => {
+            let params: SyncPushParams = parse_params(params)?;
+            let peer = state
+                .service
+                .get_sync_peer(&params.id)
+                .map_err(map_app_error)?
+                .ok_or_else(|| RpcError::invalid_params("peer not found"))?;
+            let url = peer.url.trim_end_matches('/');
+            if !(url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:")) {
+                return Err(RpcError::invalid_params(
+                    "peer url must be loopback http://127.0.0.1 or http://localhost",
+                ));
+            }
+            let pack = state.service.sync_pack(0).map_err(map_app_error)?;
+            let response = ureq::post(&format!("{url}/rpc"))
+                .header("Authorization", &format!("Bearer {}", peer.token))
+                .header("X-LiveHub-Request", "1")
+                .send_json(json!({
+                    "jsonrpc": "2.0",
+                    "id": "sync-push",
+                    "method": "sync.apply_pack",
+                    "params": { "pack": pack, "conflict_policy": "fields" }
+                }))
+                .map_err(|err| {
+                    RpcError::new(
+                        -32013,
+                        "sync push failed",
+                        Some(json!({ "detail": err.to_string() })),
+                    )
+                })?;
+            let body: Value = response.into_body().read_json().map_err(|err| {
+                RpcError::new(
+                    -32013,
+                    "sync push response invalid",
+                    Some(json!({ "detail": err.to_string() })),
+                )
+            })?;
+            let _ = state.service.update_sync_peer_progress(
+                &peer.id,
+                peer.since_seq,
+                &now_rfc3339(),
+                None,
+            );
+            body.get("result")
+                .cloned()
+                .ok_or_else(|| RpcError::new(-32013, "sync push peer returned no result", None))
+        }
         "sync.pull" => {
             let params: SyncPullParams = parse_params(params)?;
             let peer = params.peer_url.trim_end_matches('/');
@@ -1128,6 +1175,11 @@ struct SyncPeerParams {
     enabled: Option<bool>,
     last_synced_at: Option<String>,
     last_error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncPushParams {
+    id: String,
 }
 
 #[derive(Debug, Deserialize)]

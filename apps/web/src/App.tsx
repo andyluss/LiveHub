@@ -33,6 +33,7 @@ import {
   exportSyncPack,
   fetchRss,
   listSyncPeers,
+  pushSyncPeer,
   saveSyncPeer,
   deleteSyncPeer,
   getSyncStatus,
@@ -1010,6 +1011,20 @@ export default function App() {
     }
   }
 
+  async function handlePushPeer(id: string) {
+    setSyncBusy(true);
+    setError(null);
+    try {
+      const report = await pushSyncPeer(id);
+      setSyncReport(report);
+      setStatus(`已推送到 peer：${report.applied_streams} stream`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   async function handlePullSync() {
     if (!peerUrl || !peerToken) {
       setError("需要 peer URL 与 token");
@@ -1591,6 +1606,14 @@ export default function App() {
                 {syncPeers.map((peer) => (
                   <span className="sync-meta" key={peer.id}>
                     {peer.name} · cursor {peer.since_seq}
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void handlePushPeer(peer.id)}
+                      disabled={syncBusy}
+                    >
+                      推送
+                    </button>
                     <button
                       type="button"
                       className="small danger"

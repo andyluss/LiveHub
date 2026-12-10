@@ -851,6 +851,10 @@ impl<S: ItemStore + 'static> ItemService<S> {
         Ok(self.store.list_sync_peers()?)
     }
 
+    pub fn get_sync_peer(&self, id: &str) -> Result<Option<SyncPeer>, AppError> {
+        Ok(self.store.get_sync_peer(id)?)
+    }
+
     pub fn save_sync_peer(&self, peer: &SyncPeer) -> Result<(), AppError> {
         self.store.save_sync_peer(peer)?;
         Ok(())

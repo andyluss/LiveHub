@@ -1269,6 +1269,13 @@ impl ItemStore for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
+    fn get_sync_peer(&self, id: &str) -> Result<Option<SyncPeer>, StoreError> {
+        Ok(self
+            .list_sync_peers()?
+            .into_iter()
+            .find(|peer| peer.id == id))
+    }
+
     fn save_sync_peer(&self, peer: &SyncPeer) -> Result<(), StoreError> {
         let conn = self.connect()?;
         conn.execute(

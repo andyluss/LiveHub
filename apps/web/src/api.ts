@@ -579,6 +579,10 @@ export function deleteSyncPeer(id: string): Promise<{ deleted: boolean }> {
   return rpc<{ deleted: boolean }>("sync.peers.delete", { id });
 }
 
+export function pushSyncPeer(id: string): Promise<SyncApplyReport> {
+  return rpc<SyncApplyReport>("sync.push_peer", { id });
+}
+
 export function pullSync(
   peerUrl: string,
   token: string,
