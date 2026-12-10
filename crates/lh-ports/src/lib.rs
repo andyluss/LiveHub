@@ -6,7 +6,7 @@ use lh_domain::{Item, ItemEvent, Lifecycle};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 4;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 5;
 
 /// A raw event as stored in the append-only journal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +41,18 @@ pub struct Snapshot {
     pub exported_at: String,
     pub items: Vec<Item>,
     pub events: Vec<StoredEvent>,
+    #[serde(default)]
+    pub assets: Vec<SnapshotAsset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotAsset {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: usize,
+    pub created_at: String,
+    pub data_base64: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

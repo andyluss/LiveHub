@@ -5,11 +5,12 @@
 
 #![forbid(unsafe_code)]
 
+use base64::Engine;
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
     Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeReport,
-    SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, Stats, StoreError, StoredEvent,
+    SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -270,6 +271,39 @@ impl SqliteStore {
             .map_err(db_error)?;
         let rows = stmt.query_map([], row_to_item).map_err(db_error)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn all_snapshot_assets(&self) -> Result<Vec<SnapshotAsset>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT id, name, mime, size, created_at FROM assets ORDER BY created_at, id")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)? as usize,
+                    row.get::<_, String>(4)?,
+                ))
+            })
+            .map_err(db_error)?;
+        let mut assets = Vec::new();
+        for row in rows {
+            let (id, name, mime, size, created_at) = row.map_err(db_error)?;
+            let bytes = std::fs::read(self.assets_dir().join(&id))
+                .map_err(|e| StoreError::Backend(e.to_string()))?;
+            assets.push(SnapshotAsset {
+                id,
+                name,
+                mime,
+                size,
+                created_at,
+                data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+            });
+        }
+        Ok(assets)
     }
 
     fn all_events(&self) -> Result<Vec<StoredEvent>, StoreError> {
@@ -786,6 +820,34 @@ impl ItemStore for SqliteStore {
             self.append_event(&ItemEvent::Created { item: item.clone() }, &item)?;
             added += 1;
         }
+        for asset in &snapshot.assets {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&asset.data_base64)
+                .map_err(|e| StoreError::InvalidSnapshot(e.to_string()))?;
+            if bytes.len() != asset.size || blake3::hash(&bytes).to_hex().to_string() != asset.id {
+                return Err(StoreError::InvalidSnapshot(format!(
+                    "asset {} content does not match metadata",
+                    asset.id
+                )));
+            }
+            let dir = self.assets_dir();
+            std::fs::create_dir_all(&dir).map_err(|e| StoreError::Backend(e.to_string()))?;
+            std::fs::write(dir.join(&asset.id), &bytes)
+                .map_err(|e| StoreError::Backend(e.to_string()))?;
+            let conn = self.connect()?;
+            conn.execute(
+                "INSERT OR REPLACE INTO assets (id, name, mime, size, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    asset.id,
+                    asset.name,
+                    asset.mime,
+                    asset.size as i64,
+                    asset.created_at
+                ],
+            )
+            .map_err(db_error)?;
+        }
         self.rebuild_relation_index()?;
         self.ensure_collections_from_items()?;
         Ok(MergeReport { added, skipped })
@@ -1179,6 +1241,7 @@ impl ItemStore for SqliteStore {
             exported_at: exported_at.to_owned(),
             items: self.all_items()?,
             events: self.all_events()?,
+            assets: self.all_snapshot_assets()?,
         })
     }
 
@@ -1245,6 +1308,34 @@ impl ItemStore for SqliteStore {
                 ],
             )
             .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
+        }
+
+        for asset in &snapshot.assets {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&asset.data_base64)
+                .map_err(|e| StoreError::InvalidSnapshot(e.to_string()))?;
+            if bytes.len() != asset.size || blake3::hash(&bytes).to_hex().to_string() != asset.id {
+                return Err(StoreError::InvalidSnapshot(format!(
+                    "asset {} content does not match metadata",
+                    asset.id
+                )));
+            }
+            let dir = self.assets_dir();
+            std::fs::create_dir_all(&dir).map_err(|e| StoreError::Backend(e.to_string()))?;
+            std::fs::write(dir.join(&asset.id), &bytes)
+                .map_err(|e| StoreError::Backend(e.to_string()))?;
+            tx.execute(
+                "INSERT OR REPLACE INTO assets (id, name, mime, size, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    asset.id,
+                    asset.name,
+                    asset.mime,
+                    asset.size as i64,
+                    asset.created_at
+                ],
+            )
+            .map_err(db_error)?;
         }
 
         tx.commit().map_err(db_error)?;
@@ -1729,6 +1820,33 @@ mod tests {
             .expect("exists");
         assert_eq!(first.title, "History");
         assert_eq!(first.body, "hello world");
+    }
+
+    #[test]
+    fn snapshot_round_trips_assets() {
+        let dir = tempdir().expect("temp dir");
+        let source = SqliteStore::open(dir.path().join("source.sqlite")).expect("source");
+        let asset = source
+            .put_asset(
+                "hello.txt",
+                "text/plain",
+                b"snapshot asset",
+                "2026-12-09T07:00:00Z",
+            )
+            .expect("asset");
+        let snapshot = source
+            .export_snapshot("2026-12-09T08:00:00Z")
+            .expect("export");
+        assert_eq!(snapshot.schema_version, SNAPSHOT_SCHEMA_VERSION);
+        assert_eq!(snapshot.assets.len(), 1);
+        assert_eq!(snapshot.assets[0].id, asset.id);
+
+        let target_dir = tempdir().expect("temp dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        target.import_snapshot(&snapshot).expect("import");
+        let (restored, bytes) = target.get_asset(&asset.id).expect("get").expect("exists");
+        assert_eq!(restored.name, "hello.txt");
+        assert_eq!(bytes, b"snapshot asset");
     }
 
     #[test]
@@ -2241,6 +2359,7 @@ mod tests {
             exported_at: "2026-12-09T08:00:00Z".to_owned(),
             items: vec![],
             events: vec![],
+            assets: vec![],
         };
         snapshot.schema_version = 99;
         let result = store.import_snapshot(&snapshot);
