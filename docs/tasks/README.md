@@ -60,6 +60,7 @@
 | P1.51 | [P1.51：多端同步现状](54-P1.51-multi-device-sync-status.md) | 非 CRDT |
 | P1.52 | [P1.52：设备 ID 与 sync.status](55-P1.52-device-id-sync-status.md) | 已完成 |
 | P1.53 | [P1.53：远程 sync snapshot 与 LWW](56-P1.53-remote-sync-lww.md) | 已完成 |
+| P1.54 | [P1.54：同步游标 pack 与 G-Set](57-P1.54-sync-pack-gset.md) | 已完成（G-Set） |
 
 ## 约定
 

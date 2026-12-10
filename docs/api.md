@@ -147,6 +147,8 @@ X-LiveHub-Request: 1
 | `sync.apply` | `{name, conflict_policy?: skip\|theirs\|fields\|lww}` |
 | `auth.rotate` | `{}` | `{rotated:true}` |
 | `sync.status` | `{}` | `{device_id,items,events,head_seq,head_hash}` |
+| `sync.pack` | `{since?}` | `{device_id,from_seq,to_seq,items,events}` |
+| `sync.apply_pack` | `{pack, conflict_policy?}` | `SyncApplyReport` |
 | `sync.apply_snapshot` | `{snapshot, conflict_policy?}` | `SyncApplyReport` | `{applied_streams, applied_events, skipped_streams, conflicted_streams, resolved_conflicts, skipped_events}` |
 | `backups.restore` | `{name, replace?, merge?, overwrite_conflicts?, plan_token?}` | `{items, events, added, updated, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
