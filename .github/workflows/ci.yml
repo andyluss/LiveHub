@@ -33,6 +33,9 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p lh-server --bin livehubd
       - run: pnpm --dir apps/web install --frozen-lockfile
       - run: pnpm --dir apps/web test
       - run: pnpm --dir apps/web exec playwright install --with-deps chromium
