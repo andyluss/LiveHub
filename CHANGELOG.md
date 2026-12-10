@@ -69,6 +69,7 @@
 - 同步 UI：设备/head、同步包导入导出、同步报告。
 - loopback sync.pull（自动同步基础）。
 - 结构化富块编辑器：table/image/attachment/callout、marks、nested bullet、undo/redo。
+- 检索/视图：facets、搜索排序、保存视图 layout/columns。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
