@@ -163,3 +163,9 @@
 
 已交付：SyncApplyReport.conflicts（stream/title/fields），UI 显示前 10 个冲突。  
 未做：逐字段 ours/theirs、跳转。
+
+
+### E2 peer 推送（P1.68）
+
+已交付：sync.push_peer、UI 推送按钮。  
+未做：ack、后台调度、重试/退避。
