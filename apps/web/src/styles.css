@@ -1314,3 +1314,78 @@ button.small.danger {
   font-size: 0.68rem;
   align-self: center;
 }
+
+.block-history {
+  display: flex;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.block-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.block-node.depth-1,
+.block-node.depth-2,
+.block-node.depth-3 {
+  margin-left: 1.2rem;
+  padding-left: 0.55rem;
+  border-left: 2px solid var(--border);
+}
+
+.block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.mark-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.mark-toolbar button {
+  min-width: 1.8rem;
+}
+
+.rich-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.rich-fields input,
+.rich-fields textarea,
+.rich-fields select {
+  width: 100%;
+}
+
+.table-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  overflow-x: auto;
+}
+
+.table-row {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.table-row input {
+  min-width: 7rem;
+  flex: 1;
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.block-add-child {
+  align-self: flex-start;
+}

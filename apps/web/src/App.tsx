@@ -8,7 +8,7 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
-import { toBlockDocument } from "./blocks";
+import { blocksToMarkdown, normalizeBlocks, toBlockDocument } from "./blocks";
 import { lineDiff } from "./diff";
 import {
   archiveItem,
@@ -159,7 +159,7 @@ export default function App() {
   const [searchCursor, setSearchCursor] = useState<string | null>(null);
   const [activeQuery, setActiveQuery] = useState("");
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [, setBody] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [collectionsText, setCollectionsText] = useState("");
   const [editingRelations, setEditingRelations] = useState<ItemRelation[]>([]);
@@ -282,12 +282,14 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      const blocks = toBlockDocument(body, editingBlocks);
+      const nextBlocks = normalizeBlocks(editingBlocks);
+      const blocks = { schema_version: 1, blocks: nextBlocks };
+      const nextBody = blocksToMarkdown(nextBlocks);
       if (editing) {
         await updateItem(
           editing.id,
           title,
-          body,
+          nextBody,
           splitLabels(tagsText),
           splitLabels(collectionsText),
           editingRelations,
@@ -296,7 +298,7 @@ export default function App() {
         );
         setStatus("已更新条目");
       } else {
-        await createItem(title, body, blocks);
+        await createItem(title, nextBody, blocks);
         setStatus("已创建条目");
       }
       setTitle("");
@@ -910,7 +912,11 @@ export default function App() {
     setTagsText(item.tags.join(", "));
     setCollectionsText(item.collections.join(", "));
     setEditingRelations(item.relations);
-    setEditingBlocks(item.blocks?.blocks ?? []);
+    setEditingBlocks(
+      item.blocks?.blocks?.length
+        ? item.blocks.blocks
+        : toBlockDocument(item.body).blocks,
+    );
     setRelationTarget("");
     setRelationPredicate("related_to");
     setError(null);
@@ -1076,7 +1082,14 @@ export default function App() {
               autoFocus
             />
             <label>内容（块编辑）</label>
-            <BlockEditor value={body} onChange={setBody} />
+            <BlockEditor
+              key={editing?.id ?? "new"}
+              blocks={editingBlocks}
+              onChange={(nextBlocks, markdown) => {
+                setEditingBlocks(nextBlocks);
+                setBody(markdown || blocksToMarkdown(nextBlocks));
+              }}
+            />
             <label htmlFor="asset">附件</label>
             <input
               id="asset"

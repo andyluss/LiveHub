@@ -6,7 +6,11 @@ export type BlockKind =
   | "heading2"
   | "quote"
   | "bullet"
-  | "code";
+  | "code"
+  | "table"
+  | "image"
+  | "attachment"
+  | "callout";
 
 export type Block = {
   kind: BlockKind;
@@ -92,6 +96,10 @@ export function serializeBlocks(blocks: Block[]): string {
         lines.push("```\n" + block.text + "\n```");
         break;
       case "paragraph":
+      case "table":
+      case "image":
+      case "attachment":
+      case "callout":
         lines.push(block.text);
         break;
     }
@@ -128,4 +136,99 @@ export function toBlockDocument(
       };
     }),
   };
+}
+
+export type RichBlock = StructuredBlock;
+
+export function emptyBlock(kind: BlockKind = "paragraph"): RichBlock {
+  const base: RichBlock = {
+    id: crypto.randomUUID(),
+    kind,
+    text: "",
+    marks: [],
+    data: { type: "none" },
+    children: [],
+  };
+  switch (kind) {
+    case "table":
+      base.data = { type: "table", headers: ["列 1", "列 2"], rows: [["", ""]] };
+      break;
+    case "image":
+      base.data = { type: "image", src: "", alt: "", caption: "" };
+      break;
+    case "attachment":
+      base.data = { type: "attachment", name: "", path: "", mime: "" };
+      break;
+    case "callout":
+      base.data = { type: "callout", tone: "note" };
+      break;
+  }
+  return base;
+}
+
+export function normalizeBlocks(blocks: RichBlock[]): RichBlock[] {
+  return blocks.length > 0 ? blocks : [emptyBlock()];
+}
+
+export function blocksToMarkdown(blocks: RichBlock[], depth = 0): string {
+  return renderRichLines(blocks, depth).join("\n").trimEnd();
+}
+
+function renderRichLines(blocks: RichBlock[], depth: number): string[] {
+  const lines: string[] = [];
+  const prefix = "  ".repeat(depth);
+  for (const block of blocks) {
+    switch (block.kind) {
+      case "heading1":
+        lines.push(`${prefix}# ${block.text}`);
+        break;
+      case "heading2":
+        lines.push(`${prefix}## ${block.text}`);
+        break;
+      case "quote":
+        lines.push(`${prefix}> ${block.text}`);
+        break;
+      case "bullet":
+        lines.push(`${prefix}- ${block.text}`);
+        if (block.children.length > 0) {
+          lines.push(...renderRichLines(block.children, depth + 1));
+        }
+        break;
+      case "code":
+        lines.push(`${prefix}${"```"}`);
+        lines.push(...block.text.split("\n").map((line) => `${prefix}${line}`));
+        lines.push(`${prefix}${"```"}`);
+        break;
+      case "table": {
+        const data = block.data as { headers?: string[]; rows?: string[][] };
+        const headers = data.headers ?? [];
+        const rows = data.rows ?? [];
+        lines.push(`${prefix}| ${headers.join(" | ")} |`);
+        lines.push(`${prefix}| ${headers.map(() => "---").join(" | ")} |`);
+        for (const row of rows) {
+          lines.push(`${prefix}| ${row.join(" | ")} |`);
+        }
+        break;
+      }
+      case "image": {
+        const data = block.data as { src?: string; alt?: string; caption?: string };
+        lines.push(`${prefix}![${data.alt ?? ""}](${data.src ?? ""})`);
+        if (data.caption) lines.push(`${prefix}${data.caption}`);
+        break;
+      }
+      case "attachment": {
+        const data = block.data as { name?: string; path?: string };
+        lines.push(`${prefix}[attachment:${data.name ?? ""}](${data.path ?? ""})`);
+        break;
+      }
+      case "callout": {
+        const data = block.data as { tone?: string };
+        lines.push(`${prefix}> [!${data.tone ?? "note"}] ${block.text}`);
+        break;
+      }
+      default:
+        lines.push(`${prefix}${block.text}`);
+    }
+  }
+  return lines;
 }

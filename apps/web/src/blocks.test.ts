@@ -54,3 +54,48 @@ describe("blocks", () => {
     expect(changed.blocks[0]?.text).toBe("after");
   });
 });
+
+
+describe("blocksToMarkdown", () => {
+  it("keeps rich block data and nested bullets", async () => {
+    const { blocksToMarkdown } = await import("./blocks");
+    const markdown = blocksToMarkdown([
+      {
+        id: "p",
+        kind: "paragraph",
+        text: "intro",
+        marks: [],
+        data: { type: "none" },
+        children: [],
+      },
+      {
+        id: "t",
+        kind: "table",
+        text: "",
+        marks: [],
+        data: { type: "table", headers: ["A"], rows: [["1"]] },
+        children: [],
+      },
+      {
+        id: "b",
+        kind: "bullet",
+        text: "parent",
+        marks: [],
+        data: { type: "none" },
+        children: [
+          {
+            id: "c",
+            kind: "paragraph",
+            text: "child",
+            marks: [],
+            data: { type: "none" },
+            children: [],
+          },
+        ],
+      },
+    ]);
+    expect(markdown).toContain("| A |");
+    expect(markdown).toContain("- parent");
+    expect(markdown).toContain("  child");
+  });
+});
