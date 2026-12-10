@@ -1046,17 +1046,36 @@ export default function App() {
 
   useEffect(() => {
     if (!autoSync || !peerUrl || !peerToken) return;
-    const timer = window.setInterval(() => {
-      void pullSync(peerUrl, peerToken)
-        .then(async (report) => {
-          if (report.applied_streams > 0) {
-            await refresh(view);
-            setStatus(`自动同步：应用 ${report.applied_streams} stream`);
-          }
-        })
-        .catch((err) => setError(asMessage(err)));
-    }, 60_000);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let failures = 0;
+    let timer = 0;
+    const schedule = () => {
+      const delay = Math.min(300_000, 60_000 * 2 ** failures);
+      timer = window.setTimeout(run, delay);
+    };
+    const run = async () => {
+      try {
+        const report = await pullSync(peerUrl, peerToken);
+        if (cancelled) return;
+        failures = 0;
+        if (report.applied_streams > 0) {
+          await refresh(view);
+          setStatus(`自动同步：应用 ${report.applied_streams} stream`);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        failures += 1;
+        const delay = Math.min(300_000, 60_000 * 2 ** failures);
+        setError(`自动同步失败：${asMessage(err)}；${Math.round(delay / 1000)}s 后重试`);
+      } finally {
+        if (!cancelled) schedule();
+      }
+    };
+    timer = window.setTimeout(run, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [autoSync, peerUrl, peerToken, view]);
 
   async function handleExportSyncPack() {

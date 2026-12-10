@@ -175,3 +175,9 @@
 
 已交付：CI desktop job，Linux WebKitGTK 下 cargo check 桌面 crate。  
 未做：真实 bundle/签名/updater。
+
+
+### E2 自动同步退避（P1.70）
+
+已交付：前端自动 pull 失败指数退避 60→300s。  
+未做：jitter、后台调度、push 自动重试。

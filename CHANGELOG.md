@@ -80,6 +80,7 @@
 - 同步冲突 stream 列表。
 - peer 推送（sync.push_peer）。
 - 桌面 CI 编译门。
+- 自动同步失败指数退避。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
