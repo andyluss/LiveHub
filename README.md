@@ -2,7 +2,7 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.79**（P1 功能面覆盖较广，但尚未达到 MVP 退出标准）：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产、协同选型 spike 与发布流水线脚手架。
+当前仓库是 **P1.80**（P1 功能面覆盖较广，但尚未达到 MVP 退出标准）：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产、协同选型 spike 与发布流水线脚手架。
 
 ![LiveHub P1.9 反链与集合](docs/assets/livehub-p1.9.png)
 
@@ -10,7 +10,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - 任务文档索引：[docs/tasks/README.md](docs/tasks/README.md)
 - API 参考：[docs/api.md](docs/api.md)
 - 演示文档：[使用指南](brief/GUIDE.html) · [项目概览](brief/PROJECT.html)
-- 发布文档：[docs/release.md](docs/release.md)
+- 发布文档：[docs/release.md](docs/release.md) · [更新/签名脚手架](docs/release-updater.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
 ## 当前可用

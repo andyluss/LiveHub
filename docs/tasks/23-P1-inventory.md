@@ -235,3 +235,9 @@
 
 已交付：集合下拉按 ID 过滤/搜索，名称入口保留。  
 未做：多集合 ID、投影 ID 化。
+
+
+### F 更新/签名脚手架（P1.80）
+
+已交付：release-updater 文档、updater.example.json、CI secret 透传说明。  
+未做：真实证书/公证、updater 端点、7 天自用。

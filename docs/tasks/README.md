@@ -86,6 +86,7 @@
 | P1.77 | [P1.77：items.list 返回 collection_ids](80-P1.77-collection-ids-response.md) | 已完成 |
 | P1.78 | [P1.78：向量时钟观测](81-P1.78-vector-clock.md) | 已完成 |
 | P1.79 | [P1.79：集合 ID 筛选 UI](82-P1.79-collection-id-ui.md) | 已完成 |
+| P1.80 | [P1.80：更新签名脚手架](83-P1.80-updater-scaffold.md) | 文档脚手架 |
 
 ## 约定
 
