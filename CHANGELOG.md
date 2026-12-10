@@ -50,6 +50,7 @@
 - 备份合并恢复：merge 只添加缺失条目，跳过已存在 ID，自动 pre-restore。
 - 资产随快照：快照 v5 内嵌 base64 资产，导入校验哈希/大小。
 - 恢复 manifest：backups.inspect 预览新增/已存在条目与资产，UI 检查弹窗。
+- 看板视图/组件测试：lifecycle 三列看板，Testing Library + jsdom。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
