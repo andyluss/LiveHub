@@ -66,6 +66,7 @@
 - 设备 ID/sync.status、远程 sync.apply_snapshot、LWW 策略。
 - sync.pack 游标、sync.apply_pack、tag/collection G-Set。
 - 字段级 LWW（field_lww）。
+- 同步 UI：设备/head、同步包导入导出、同步报告。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
