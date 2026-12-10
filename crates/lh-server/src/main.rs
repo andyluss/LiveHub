@@ -44,6 +44,7 @@ async fn main() -> Result<()> {
     let search = TantivyIndex::open(&search_path)
         .with_context(|| format!("failed to open search index at {}", search_path.display()))?;
     let token = load_or_create_token(&vault)?;
+    let scheduler_token = token.clone();
     let service = ItemService::with_search(store, Arc::new(search));
     if let Some(interval) = backup_interval_secs() {
         let backup_service = service.clone();
@@ -92,12 +93,97 @@ async fn main() -> Result<()> {
         "LiveHub daemon started; use the session token for CLI/API clients"
     );
 
+    if let Some(interval) = sync_interval_secs() {
+        spawn_sync_scheduler(addr, scheduler_token, interval);
+        tracing::info!(interval, "peer sync scheduler enabled");
+    }
+
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")?;
 
     Ok(())
+}
+
+fn sync_interval_secs() -> Option<u64> {
+    let value = std::env::var("LIVEHUB_SYNC_INTERVAL_SECS").ok()?;
+    let seconds = value.parse::<u64>().ok()?;
+    (seconds > 0).then_some(seconds)
+}
+
+fn spawn_sync_scheduler(addr: SocketAddr, token: String, interval: u64) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(interval));
+            let peers = match rpc_call(addr, &token, "sync.peers.list", serde_json::json!({})) {
+                Ok(peers) => peers,
+                Err(error) => {
+                    tracing::warn!(%error, "scheduler could not list peers");
+                    continue;
+                }
+            };
+            let Some(peers) = peers.as_array() else {
+                continue;
+            };
+            for peer in peers {
+                if peer.get("enabled").and_then(|value| value.as_bool()) != Some(true) {
+                    continue;
+                }
+                let (Some(id), Some(url), Some(peer_token)) = (
+                    peer.get("id").and_then(|value| value.as_str()),
+                    peer.get("url").and_then(|value| value.as_str()),
+                    peer.get("token").and_then(|value| value.as_str()),
+                ) else {
+                    continue;
+                };
+                let since = peer
+                    .get("since_seq")
+                    .and_then(|value| value.as_i64())
+                    .unwrap_or(0);
+                match rpc_call(
+                    addr,
+                    &token,
+                    "sync.pull",
+                    serde_json::json!({
+                        "peer_url": url,
+                        "token": peer_token,
+                        "since": since,
+                        "conflict_policy": "fields",
+                        "peer_id": id
+                    }),
+                ) {
+                    Ok(report) => tracing::info!(peer = %id, %report, "peer pull"),
+                    Err(error) => tracing::warn!(peer = %id, %error, "peer pull failed"),
+                }
+            }
+        }
+    });
+}
+
+fn rpc_call(
+    addr: SocketAddr,
+    token: &str,
+    method: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let response = ureq::post(&format!("http://{addr}/rpc"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("X-LiveHub-Request", "1")
+        .send_json(serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": method,
+            "method": method,
+            "params": params
+        }))
+        .map_err(|error| error.to_string())?;
+    let body: serde_json::Value = response
+        .into_body()
+        .read_json()
+        .map_err(|error| error.to_string())?;
+    body.get("result")
+        .cloned()
+        .ok_or_else(|| "no result".to_owned())
 }
 
 fn backup_interval_secs() -> Option<u64> {

@@ -13,6 +13,8 @@ path = "src/main.rs"
 anyhow.workspace = true
 axum.workspace = true
 lh-api = { path = "../lh-api" }
+ureq = { version = "3", features = ["json"] }
+serde_json.workspace = true
 lh-app = { path = "../lh-app" }
 lh-index-tantivy = { path = "../lh-index-tantivy" }
 lh-store-sqlite = { path = "../lh-store-sqlite" }

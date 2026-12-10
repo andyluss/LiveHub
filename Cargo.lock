@@ -1518,9 +1518,11 @@ dependencies = [
  "lh-index-tantivy",
  "lh-store-sqlite",
  "rand 0.9.5",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "ureq",
 ]
 
 [[package]]

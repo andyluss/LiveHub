@@ -80,6 +80,7 @@
 | P1.71 | [P1.71：自动推送](74-P1.71-auto-push.md) | 已完成 |
 | P1.72 | [P1.72：SSE 实时刷新](75-P1.72-sse-refresh.md) | 已完成 |
 | P1.73 | [P1.73：逐字段 ours/theirs](76-P1.73-manual-field-merge.md) | 已完成 |
+| P1.74 | [P1.74：后台同步调度](77-P1.74-sync-scheduler.md) | 已完成 |
 
 ## 约定
 

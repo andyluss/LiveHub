@@ -199,3 +199,9 @@
 
 已交付：field_choices、冲突面板逐字段选择、应用选择。  
 未做：pull 冲突手工解决、base 值展示、全部选择快捷键。
+
+
+### E2 后台调度（P1.74）
+
+已交付：LIVEHUB_SYNC_INTERVAL_SECS 定时 pull peer。  
+未做：自动 push、jitter、并发保护、后台任务状态。
