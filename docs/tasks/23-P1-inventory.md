@@ -221,5 +221,5 @@
 
 ### collection_ids 响应（P1.77）
 
-已交付：items.list 返回 collection_ids，名称兼容。  
+已交付：items.list/get/search_page 返回 collection_ids，名称兼容。  
 未做：get/search 全量、纯 ID 投影。

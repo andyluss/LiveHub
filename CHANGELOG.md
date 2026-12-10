@@ -87,7 +87,7 @@
 - 服务端后台同步调度（LIVEHUB_SYNC_INTERVAL_SECS，pull+push）。
 - items.list 支持 collection_id。
 - 搜索支持 collection_id:。
-- items.list 返回 collection_ids。
+- items.list/get/search_page 返回 collection_ids。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

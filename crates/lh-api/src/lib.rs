@@ -504,19 +504,8 @@ fn dispatch<S: ItemStore + 'static>(
                 )
                 .map_err(map_app_error)?;
             let values: Result<Vec<Value>, RpcError> = items
-                .into_iter()
-                .map(|item| {
-                    let mut value = serde_json::to_value(&item)
-                        .map_err(|err| RpcError::invalid_params(err.to_string()))?;
-                    let ids = state
-                        .service
-                        .collection_ids(&item.id)
-                        .map_err(map_app_error)?;
-                    if let Some(object) = value.as_object_mut() {
-                        object.insert("collection_ids".to_owned(), json!(ids));
-                    }
-                    Ok(value)
-                })
+                .iter()
+                .map(|item| item_json(&state.service, item))
                 .collect();
             to_value(values?)
         }
@@ -555,12 +544,29 @@ fn dispatch<S: ItemStore + 'static>(
                     )
                     .map_err(map_app_error)?
             };
-            to_value(page)
+            let mut value = serde_json::to_value(&page)
+                .map_err(|err| RpcError::invalid_params(err.to_string()))?;
+            if let Some(items) = value.get_mut("items").and_then(Value::as_array_mut) {
+                for entry in items {
+                    let Some(id) = entry
+                        .get("item")
+                        .and_then(|item| item.get("id"))
+                        .and_then(Value::as_str)
+                    else {
+                        continue;
+                    };
+                    let ids = state.service.collection_ids(id).map_err(map_app_error)?;
+                    if let Some(item) = entry.get_mut("item").and_then(Value::as_object_mut) {
+                        item.insert("collection_ids".to_owned(), json!(ids));
+                    }
+                }
+            }
+            Ok(value)
         }
         "items.get" => {
             let params: GetParams = parse_params(params)?;
             let item = state.service.get(&params.id).map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "events.list" => {
             let params: LimitParams = parse_params(params)?;
@@ -1384,6 +1390,19 @@ where
         Ok(report) => Json(report).into_response(),
         Err(err) => api_error(err),
     }
+}
+
+fn item_json<S: ItemStore + 'static>(
+    service: &lh_app::ItemService<S>,
+    item: &lh_domain::Item,
+) -> Result<Value, RpcError> {
+    let mut value =
+        serde_json::to_value(item).map_err(|err| RpcError::invalid_params(err.to_string()))?;
+    let ids = service.collection_ids(&item.id).map_err(map_app_error)?;
+    if let Some(object) = value.as_object_mut() {
+        object.insert("collection_ids".to_owned(), json!(ids));
+    }
+    Ok(value)
 }
 
 fn asset_json(asset: &Asset) -> Value {
