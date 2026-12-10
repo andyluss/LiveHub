@@ -406,17 +406,29 @@ impl SearchIndex for TantivyIndex {
     }
 
     fn rebuild(&self, items: &[Item]) -> Result<(), SearchError> {
+        self.rebuild_with_progress(items, &mut |_, _| {})
+    }
+
+    fn rebuild_with_progress(
+        &self,
+        items: &[Item],
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(), SearchError> {
         let mut writer = self.lock_writer()?;
         writer.delete_all_documents().map_err(tantivy_error)?;
-        for item in items {
+        for (index, item) in items.iter().enumerate() {
             writer
                 .add_document(self.document(item))
                 .map_err(tantivy_error)?;
+            if index % 256 == 0 {
+                progress(index + 1, items.len());
+            }
         }
         writer.commit().map_err(tantivy_error)?;
         drop(writer);
         self.reader.reload().map_err(tantivy_error)?;
         self.generation.fetch_add(1, Ordering::SeqCst);
+        progress(items.len(), items.len());
         Ok(())
     }
 
@@ -1270,6 +1282,22 @@ mod tests {
             .index_item(&item("a", "two", "body", Lifecycle::Active))
             .expect("index");
         assert_eq!(index.generation(), 2);
+    }
+
+    #[test]
+    fn reports_rebuild_progress() {
+        let dir = tempdir().expect("temp dir");
+        let index = TantivyIndex::open(dir.path().join("search")).expect("open index");
+        let items = vec![
+            item("a", "one", "body", Lifecycle::Active),
+            item("b", "two", "body", Lifecycle::Active),
+            item("c", "three", "body", Lifecycle::Active),
+        ];
+        let mut seen = Vec::new();
+        index
+            .rebuild_with_progress(&items, &mut |done, total| seen.push((done, total)))
+            .expect("rebuild");
+        assert_eq!(seen.last(), Some(&(3, 3)));
     }
 
     #[test]

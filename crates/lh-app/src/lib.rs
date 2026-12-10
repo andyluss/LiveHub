@@ -1070,7 +1070,15 @@ impl<S: ItemStore + 'static> ItemService<S> {
                     .list_items(None, usize::MAX)
                     .map_err(|error| error.to_string())?;
                 if let Some(search) = &search {
-                    search.rebuild(&items).map_err(|error| error.to_string())?;
+                    let progress = Arc::clone(&shared);
+                    search
+                        .rebuild_with_progress(&items, &mut |done, total| {
+                            if let Ok(mut state) = progress.lock() {
+                                state.done = done;
+                                state.total = total;
+                            }
+                        })
+                        .map_err(|error| error.to_string())?;
                 }
                 Ok(items.len())
             })();
@@ -1105,11 +1113,10 @@ impl<S: ItemStore + 'static> ItemService<S> {
             running: state.running,
             total: state.total,
             done: state.done,
-            progress: if state.running {
-                0
-            } else {
-                (state.done * 100).checked_div(state.total).unwrap_or(100) as u8
-            },
+            progress: (state.done * 100)
+                .checked_div(state.total)
+                .unwrap_or(if state.running { 0 } else { 100 })
+                .min(100) as u8,
             error: state.error.clone(),
         }
     }

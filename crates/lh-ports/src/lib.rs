@@ -409,6 +409,14 @@ pub trait SearchIndex: Send + Sync {
     }
     fn remove_item(&self, id: &str) -> Result<(), SearchError>;
     fn rebuild(&self, items: &[Item]) -> Result<(), SearchError>;
+    fn rebuild_with_progress(
+        &self,
+        items: &[Item],
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(), SearchError> {
+        let _ = progress;
+        self.rebuild(items)
+    }
     fn search(
         &self,
         query: &str,
