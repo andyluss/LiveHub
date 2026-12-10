@@ -88,6 +88,14 @@ export type SearchPageItem = {
   highlights: SearchHighlight[];
 };
 
+export type FacetCount = { value: string; count: number };
+
+export type Facets = {
+  lifecycle: FacetCount[];
+  tags: FacetCount[];
+  collections: FacetCount[];
+};
+
 export type SearchPage = {
   items: SearchPageItem[];
   total: number;
@@ -148,6 +156,8 @@ export type SavedView = {
   tag: string | null;
   collection: string | null;
   sort: string;
+  layout: string | null;
+  columns: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -247,6 +257,10 @@ export function listItems(options: {
   });
 }
 
+export function getFacets(lifecycle?: Lifecycle): Promise<Facets> {
+  return rpc<Facets>("items.facets", { lifecycle });
+}
+
 export function searchItems(
   query: string,
   lifecycle: Lifecycle | "all" = "active",
@@ -260,12 +274,14 @@ export function searchPage(
   lifecycle: Lifecycle | "all" = "active",
   cursor: string | null = null,
   limit = 20,
+  sort = "relevance",
 ): Promise<SearchPage> {
   return rpc<SearchPage>("items.search_page", {
     query,
     lifecycle,
     cursor,
     limit,
+    sort,
   });
 }
 
@@ -360,6 +376,8 @@ export function createView(input: {
   tag?: string;
   collection?: string;
   sort: string;
+  layout?: string;
+  columns?: string;
 }): Promise<SavedView> {
   return rpc<SavedView>("views.create", input);
 }

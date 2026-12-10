@@ -84,6 +84,19 @@ pub struct SearchPageItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct FacetCount {
+    pub value: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Facets {
+    pub lifecycle: Vec<FacetCount>,
+    pub tags: Vec<FacetCount>,
+    pub collections: Vec<FacetCount>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SearchPageResult {
     pub items: Vec<SearchPageItem>,
     pub total: usize,
@@ -456,10 +469,55 @@ impl<S: ItemStore> ItemService<S> {
         self.update_with_metadata(id, previous.title, previous.body, metadata, current.version)
     }
 
+    pub fn facets(&self, lifecycle: Option<Lifecycle>) -> Result<Facets, AppError> {
+        let items = self.store.list_items(None, 1_000_000)?;
+        let filtered: Vec<&Item> = items
+            .iter()
+            .filter(|item| lifecycle.is_none_or(|expected| item.lifecycle == expected))
+            .collect();
+        let lifecycle_counts = [Lifecycle::Active, Lifecycle::Archived, Lifecycle::Trashed]
+            .into_iter()
+            .map(|value| FacetCount {
+                value: value.as_str().to_owned(),
+                count: filtered
+                    .iter()
+                    .filter(|item| item.lifecycle == value)
+                    .count(),
+            })
+            .collect();
+        let mut tags: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut collections: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+        for item in &filtered {
+            for tag in &item.tags {
+                *tags.entry(tag.clone()).or_default() += 1;
+            }
+            for collection in &item.collections {
+                *collections.entry(collection.clone()).or_default() += 1;
+            }
+        }
+        let mut tags: Vec<FacetCount> = tags
+            .into_iter()
+            .map(|(value, count)| FacetCount { value, count })
+            .collect();
+        tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.value.cmp(&b.value)));
+        let mut collections: Vec<FacetCount> = collections
+            .into_iter()
+            .map(|(value, count)| FacetCount { value, count })
+            .collect();
+        collections.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.value.cmp(&b.value)));
+        Ok(Facets {
+            lifecycle: lifecycle_counts,
+            tags,
+            collections,
+        })
+    }
+
     pub fn list_views(&self) -> Result<Vec<SavedView>, AppError> {
         Ok(self.store.list_views()?)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn create_view(
         &self,
         name: &str,
@@ -468,6 +526,8 @@ impl<S: ItemStore> ItemService<S> {
         tag: Option<String>,
         collection: Option<String>,
         sort: &str,
+        layout: Option<&str>,
+        columns: Option<&str>,
     ) -> Result<SavedView, AppError> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 80 {
@@ -485,6 +545,8 @@ impl<S: ItemStore> ItemService<S> {
             tag,
             collection,
             sort: sort.to_owned(),
+            layout: layout.map(str::to_owned),
+            columns: columns.map(str::to_owned),
             created_at: now.clone(),
             updated_at: now,
         };
@@ -544,6 +606,66 @@ impl<S: ItemStore> ItemService<S> {
             has_more: false,
             next_cursor: None,
         })
+    }
+
+    pub fn search_page_sorted(
+        &self,
+        query: &str,
+        lifecycle: Option<Lifecycle>,
+        offset: usize,
+        limit: Option<usize>,
+        sort: &str,
+    ) -> Result<SearchPageResult, AppError> {
+        if sort == "relevance" || sort.is_empty() {
+            return self.search_page(query, lifecycle, offset, limit);
+        }
+        if !matches!(sort, "updated" | "created" | "title") {
+            return Err(AppError::InvalidView);
+        }
+        let query = query.trim();
+        if query.is_empty() {
+            return Err(AppError::EmptyQuery);
+        }
+        let limit = clamp_limit(limit);
+        let fetch_limit = limit.saturating_mul(20).clamp(200, 2_000);
+        let mut page = if let Some(search) = &self.search {
+            let hits = search.search(query, lifecycle, 0, fetch_limit)?;
+            self.hydrate_page(hits)?
+        } else {
+            let items = self.store.search_items(query, lifecycle, fetch_limit)?;
+            SearchPageResult {
+                items: items
+                    .into_iter()
+                    .map(|item| SearchPageItem {
+                        item,
+                        score: 0.0,
+                        highlights: Vec::new(),
+                    })
+                    .collect(),
+                total: 0,
+                offset: 0,
+                limit: fetch_limit,
+                has_more: false,
+                next_cursor: None,
+            }
+        };
+        page.total = page.total.max(page.items.len());
+        match sort {
+            "created" => page
+                .items
+                .sort_by(|a, b| b.item.created_at.cmp(&a.item.created_at)),
+            "title" => page.items.sort_by(|a, b| a.item.title.cmp(&b.item.title)),
+            _ => page
+                .items
+                .sort_by(|a, b| b.item.updated_at.cmp(&a.item.updated_at)),
+        }
+        let total = page.total;
+        page.items = page.items.into_iter().skip(offset).take(limit).collect();
+        page.offset = offset;
+        page.limit = limit;
+        page.has_more = offset + page.items.len() < total;
+        page.next_cursor = None;
+        Ok(page)
     }
 
     pub fn search_page_cursor(

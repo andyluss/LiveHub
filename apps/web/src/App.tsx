@@ -24,6 +24,7 @@ import {
   formatDate,
   gcAssets,
   getDiagnostics,
+  getFacets,
   getStats,
   applySyncPack,
   exportEncryptedBundle,
@@ -57,6 +58,7 @@ import {
   type Backlink,
   type Collection,
   type Diagnostics,
+  type Facets,
   type Item,
   type SyncPack,
   type SyncStatus,
@@ -121,6 +123,7 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
+  const [facets, setFacets] = useState<Facets | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<("active" | "archived" | "trashed")[]>(
     () => {
       const saved = window.localStorage.getItem("livehub.board.columns");
@@ -229,6 +232,7 @@ export default function App() {
         nextBackups,
         nextDiagnostics,
         nextSyncStatus,
+        nextFacets,
       ] = await Promise.all([
           listItems({
             lifecycle: currentView === "all" ? undefined : currentView,
@@ -244,6 +248,7 @@ export default function App() {
           listBackups(),
           getDiagnostics(),
           getSyncStatus().catch(() => null),
+          getFacets(currentView === "all" ? undefined : currentView).catch(() => null),
         ]);
       setItems(nextItems);
       setEvents(nextEvents);
@@ -253,6 +258,7 @@ export default function App() {
       setBackups(nextBackups);
       setDiagnostics(nextDiagnostics);
       setSyncStatus(nextSyncStatus);
+      setFacets(nextFacets);
       setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
@@ -334,7 +340,7 @@ export default function App() {
       ? `${trimmed} AND ${filters.join(" AND ")}`
       : trimmed;
     try {
-      const page = await searchPage(effective, view, null, PAGE_SIZE);
+      const page = await searchPage(effective, view, null, PAGE_SIZE, sort);
       setSearchResults(page.items);
       setSearchTotal(page.total);
       setSearchHasMore(page.has_more);
@@ -361,7 +367,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      const page = await searchPage(activeQuery, view, searchCursor, PAGE_SIZE);
+      const page = await searchPage(activeQuery, view, searchCursor, PAGE_SIZE, sort);
       setSearchResults((previous) => [...previous, ...page.items]);
       setSearchTotal(page.total);
       setSearchHasMore(page.has_more);
@@ -486,6 +492,8 @@ export default function App() {
         tag: filterTag || undefined,
         collection: filterCollection || undefined,
         sort,
+        layout,
+        columns: JSON.stringify(visibleColumns),
       });
       setViews((previous) => [...previous, created]);
       setActiveViewId(created.id);
@@ -529,6 +537,23 @@ export default function App() {
     setQuery(selected.query);
     setView(selected.lifecycle ?? "all");
     setSort(selected.sort);
+    if (selected.layout === "list" || selected.layout === "table" || selected.layout === "board") {
+      setLayout(selected.layout);
+    }
+    if (selected.columns) {
+      try {
+        const parsed = JSON.parse(selected.columns);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setVisibleColumns(
+            parsed.filter((value) =>
+              ["active", "archived", "trashed"].includes(value),
+            ),
+          );
+        }
+      } catch {
+        // keep current columns
+      }
+    }
     setFilterTag(selected.tag ?? "");
     setFilterCollection(selected.collection ?? "");
     setStatus(`已应用视图 “${selected.name}”`);
@@ -1530,6 +1555,48 @@ export default function App() {
               list="collection-options"
               aria-label="集合筛选"
             />
+            {facets ? (
+              <div className="facet-bar" aria-label="筛选 facet">
+                {facets.lifecycle.map((facet) => (
+                  <button
+                    key={`life-${facet.value}`}
+                    type="button"
+                    className={`facet ${view === facet.value ? "active" : ""}`}
+                    onClick={() => changeView(facet.value as typeof view)}
+                  >
+                    {facet.value} <span>{facet.count}</span>
+                  </button>
+                ))}
+                {facets.tags.slice(0, 8).map((facet) => (
+                  <button
+                    key={`tag-${facet.value}`}
+                    type="button"
+                    className={`facet ${filterTag === facet.value ? "active" : ""}`}
+                    onClick={() =>
+                      setFilterTag((previous) =>
+                        previous === facet.value ? "" : facet.value,
+                      )
+                    }
+                  >
+                    #{facet.value} <span>{facet.count}</span>
+                  </button>
+                ))}
+                {facets.collections.slice(0, 5).map((facet) => (
+                  <button
+                    key={`col-${facet.value}`}
+                    type="button"
+                    className={`facet ${filterCollection === facet.value ? "active" : ""}`}
+                    onClick={() =>
+                      setFilterCollection((previous) =>
+                        previous === facet.value ? "" : facet.value,
+                      )
+                    }
+                  >
+                    {facet.value} <span>{facet.count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="list" aria-live="polite">

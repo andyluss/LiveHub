@@ -491,6 +491,12 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(items)
         }
+        "items.facets" => {
+            let params: FacetsParams = parse_params(params)?;
+            let lifecycle = parse_lifecycle(params.lifecycle)?;
+            let facets = state.service.facets(lifecycle).map_err(map_app_error)?;
+            to_value(facets)
+        }
         "items.search_page" => {
             let params: SearchPageParams = parse_params(params)?;
             let lifecycle = parse_lifecycle(params.lifecycle)?;
@@ -502,11 +508,12 @@ fn dispatch<S: ItemStore>(
             } else {
                 state
                     .service
-                    .search_page(
+                    .search_page_sorted(
                         &params.query,
                         lifecycle,
                         params.offset.unwrap_or(0),
                         params.limit,
+                        params.sort.as_deref().unwrap_or("relevance"),
                     )
                     .map_err(map_app_error)?
             };
@@ -745,6 +752,8 @@ fn dispatch<S: ItemStore>(
                     params.tag,
                     params.collection,
                     params.sort.as_deref().unwrap_or("updated"),
+                    params.layout.as_deref(),
+                    params.columns.as_deref(),
                 )
                 .map_err(map_app_error)?;
             to_value(view)
@@ -941,12 +950,18 @@ struct SearchParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct FacetsParams {
+    lifecycle: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct SearchPageParams {
     query: String,
     lifecycle: Option<String>,
     cursor: Option<String>,
     offset: Option<usize>,
     limit: Option<usize>,
+    sort: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1048,6 +1063,8 @@ struct ViewParams {
     tag: Option<String>,
     collection: Option<String>,
     sort: Option<String>,
+    layout: Option<String>,
+    columns: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

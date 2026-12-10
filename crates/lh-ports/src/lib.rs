@@ -216,6 +216,8 @@ pub struct SavedView {
     pub tag: Option<String>,
     pub collection: Option<String>,
     pub sort: String,
+    pub layout: Option<String>,
+    pub columns: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

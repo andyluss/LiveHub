@@ -123,6 +123,8 @@ impl SqliteStore {
                 tag        TEXT,
                 collection TEXT,
                 sort       TEXT NOT NULL,
+                layout     TEXT,
+                columns    TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -135,6 +137,7 @@ impl SqliteStore {
 
         ensure_item_columns(&conn)?;
         ensure_collection_columns(&conn)?;
+        ensure_saved_view_columns(&conn)?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_items_lifecycle ON items (lifecycle)",
             [],
@@ -1539,8 +1542,9 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         conn.execute(
             "INSERT INTO saved_views
-                (id, name, query, lifecycle, tag, collection, sort, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                (id, name, query, lifecycle, tag, collection, sort, layout, columns,
+                 created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 view.id,
                 view.name,
@@ -1549,6 +1553,8 @@ impl ItemStore for SqliteStore {
                 view.tag,
                 view.collection,
                 view.sort,
+                view.layout,
+                view.columns,
                 view.created_at,
                 view.updated_at
             ],
@@ -1561,7 +1567,8 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, query, lifecycle, tag, collection, sort, created_at, updated_at
+                "SELECT id, name, query, lifecycle, tag, collection, sort, layout, columns,
+                        created_at, updated_at
                  FROM saved_views ORDER BY name",
             )
             .map_err(db_error)?;
@@ -1576,8 +1583,10 @@ impl ItemStore for SqliteStore {
                     tag: row.get(4)?,
                     collection: row.get(5)?,
                     sort: row.get(6)?,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
+                    layout: row.get(7)?,
+                    columns: row.get(8)?,
+                    created_at: row.get(9)?,
+                    updated_at: row.get(10)?,
                 })
             })
             .map_err(db_error)?;
@@ -1589,7 +1598,7 @@ impl ItemStore for SqliteStore {
         let changed = conn
             .execute(
                 "UPDATE saved_views SET name=?2, query=?3, lifecycle=?4, tag=?5,
-                    collection=?6, sort=?7, updated_at=?8 WHERE id=?1",
+                    collection=?6, sort=?7, layout=?8, columns=?9, updated_at=?10 WHERE id=?1",
                 params![
                     view.id,
                     view.name,
@@ -1598,6 +1607,8 @@ impl ItemStore for SqliteStore {
                     view.tag,
                     view.collection,
                     view.sort,
+                    view.layout,
+                    view.columns,
                     view.updated_at
                 ],
             )
@@ -1917,6 +1928,26 @@ impl ItemStore for SqliteStore {
             events: snapshot.events.len(),
         })
     }
+}
+
+fn ensure_saved_view_columns(conn: &Connection) -> Result<(), StoreError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(saved_views)")
+        .map_err(db_error)?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db_error)?;
+    for (name, ddl) in [
+        ("layout", "ALTER TABLE saved_views ADD COLUMN layout TEXT"),
+        ("columns", "ALTER TABLE saved_views ADD COLUMN columns TEXT"),
+    ] {
+        if !names.iter().any(|existing| existing == name) {
+            conn.execute(ddl, []).map_err(db_error)?;
+        }
+    }
+    Ok(())
 }
 
 fn ensure_collection_columns(conn: &Connection) -> Result<(), StoreError> {
@@ -3290,6 +3321,8 @@ mod tests {
             tag: None,
             collection: None,
             sort: "updated".to_owned(),
+            layout: None,
+            columns: None,
             created_at: "2026-12-09T07:00:00Z".to_owned(),
             updated_at: "2026-12-09T07:00:00Z".to_owned(),
         };
@@ -3343,6 +3376,8 @@ mod tests {
             tag: Some("rust".to_owned()),
             collection: Some("reading".to_owned()),
             sort: "updated".to_owned(),
+            layout: Some("board".to_owned()),
+            columns: Some("active,archived".to_owned()),
             created_at: "2026-12-09T07:00:00Z".to_owned(),
             updated_at: "2026-12-09T07:00:00Z".to_owned(),
         };
@@ -3351,6 +3386,8 @@ mod tests {
         assert_eq!(views.len(), 1);
         assert_eq!(views[0].lifecycle, Some(Lifecycle::Active));
         assert_eq!(views[0].tag.as_deref(), Some("rust"));
+        assert_eq!(views[0].layout.as_deref(), Some("board"));
+        assert_eq!(views[0].columns.as_deref(), Some("active,archived"));
         assert!(store.delete_view("v1").expect("delete"));
         assert!(store.list_views().expect("list").is_empty());
     }
