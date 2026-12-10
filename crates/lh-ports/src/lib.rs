@@ -129,6 +129,20 @@ pub struct RestoreManifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncPeer {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub token: String,
+    pub since_seq: i64,
+    pub enabled: bool,
+    pub last_synced_at: Option<String>,
+    pub last_error: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncPack {
     pub device_id: String,
     pub from_seq: i64,
@@ -452,6 +466,16 @@ pub trait ItemStore: Send + Sync {
     fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, StoreError>;
     fn sync_status(&self) -> Result<SyncStatus, StoreError>;
     fn sync_pack(&self, since: i64) -> Result<SyncPack, StoreError>;
+    fn list_sync_peers(&self) -> Result<Vec<SyncPeer>, StoreError>;
+    fn save_sync_peer(&self, peer: &SyncPeer) -> Result<(), StoreError>;
+    fn delete_sync_peer(&self, id: &str) -> Result<bool, StoreError>;
+    fn update_sync_peer_progress(
+        &self,
+        id: &str,
+        since_seq: i64,
+        synced_at: &str,
+        error: Option<&str>,
+    ) -> Result<(), StoreError>;
     fn sync_apply(
         &self,
         name: &str,

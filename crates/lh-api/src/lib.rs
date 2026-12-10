@@ -653,6 +653,36 @@ fn dispatch<S: ItemStore + 'static>(
             })?;
             Ok(json!({ "rotated": true }))
         }
+        "sync.peers.list" => {
+            let peers = state.service.list_sync_peers().map_err(map_app_error)?;
+            to_value(peers)
+        }
+        "sync.peers.save" => {
+            let params: SyncPeerParams = parse_params(params)?;
+            let now = now_rfc3339();
+            let peer = lh_ports::SyncPeer {
+                id: params.id.unwrap_or_else(|| ulid::Ulid::new().to_string()),
+                name: params.name,
+                url: params.url,
+                token: params.token,
+                since_seq: params.since_seq.unwrap_or(0),
+                enabled: params.enabled.unwrap_or(true),
+                last_synced_at: params.last_synced_at,
+                last_error: params.last_error,
+                created_at: now.clone(),
+                updated_at: now,
+            };
+            state.service.save_sync_peer(&peer).map_err(map_app_error)?;
+            to_value(peer)
+        }
+        "sync.peers.delete" => {
+            let params: CollectionIdParams = parse_params(params)?;
+            state
+                .service
+                .delete_sync_peer(&params.id)
+                .map_err(map_app_error)?;
+            Ok(json!({ "deleted": true }))
+        }
         "sync.pull" => {
             let params: SyncPullParams = parse_params(params)?;
             let peer = params.peer_url.trim_end_matches('/');
@@ -709,6 +739,14 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .sync_apply_snapshot(&snapshot, policy)
                 .map_err(map_app_error)?;
+            if let Some(peer_id) = params.peer_id.as_deref() {
+                let _ = state.service.update_sync_peer_progress(
+                    peer_id,
+                    pack.to_seq,
+                    &now_rfc3339(),
+                    None,
+                );
+            }
             to_value(report)
         }
         "sync.pack" => {
@@ -1081,11 +1119,24 @@ fn xml_tag(fragment: &str, tag: &str) -> Option<String> {
 }
 
 #[derive(Debug, Deserialize)]
+struct SyncPeerParams {
+    id: Option<String>,
+    name: String,
+    url: String,
+    token: String,
+    since_seq: Option<i64>,
+    enabled: Option<bool>,
+    last_synced_at: Option<String>,
+    last_error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct SyncPullParams {
     peer_url: String,
     token: String,
     since: Option<i64>,
     conflict_policy: Option<String>,
+    peer_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1659,6 +1710,12 @@ where
         Ok(verification) => Json(verification).into_response(),
         Err(err) => api_error(err),
     }
+}
+
+fn now_rfc3339() -> String {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned())
 }
 
 fn api_error(error: AppError) -> Response {

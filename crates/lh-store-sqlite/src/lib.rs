@@ -12,7 +12,7 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncStatus,
+    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncPeer, SyncStatus,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -103,6 +103,19 @@ impl SqliteStore {
                 name       TEXT NOT NULL UNIQUE,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sync_peers (
+                id              TEXT PRIMARY KEY,
+                name            TEXT NOT NULL,
+                url             TEXT NOT NULL,
+                token           TEXT NOT NULL,
+                since_seq       INTEGER NOT NULL DEFAULT 0,
+                enabled         INTEGER NOT NULL DEFAULT 1,
+                last_synced_at  TEXT,
+                last_error      TEXT,
+                created_at      TEXT NOT NULL,
+                updated_at      TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS item_collections (
@@ -1226,6 +1239,90 @@ impl ItemStore for SqliteStore {
             removed,
             plan_token: hasher.finalize().to_hex().to_string(),
         })
+    }
+
+    fn list_sync_peers(&self) -> Result<Vec<SyncPeer>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, url, token, since_seq, enabled,
+                        last_synced_at, last_error, created_at, updated_at
+                 FROM sync_peers ORDER BY name",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(SyncPeer {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    url: row.get(2)?,
+                    token: row.get(3)?,
+                    since_seq: row.get(4)?,
+                    enabled: row.get::<_, i64>(5)? != 0,
+                    last_synced_at: row.get(6)?,
+                    last_error: row.get(7)?,
+                    created_at: row.get(8)?,
+                    updated_at: row.get(9)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn save_sync_peer(&self, peer: &SyncPeer) -> Result<(), StoreError> {
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO sync_peers
+                (id, name, url, token, since_seq, enabled,
+                 last_synced_at, last_error, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                url = excluded.url,
+                token = excluded.token,
+                enabled = excluded.enabled,
+                updated_at = excluded.updated_at",
+            params![
+                peer.id,
+                peer.name,
+                peer.url,
+                peer.token,
+                peer.since_seq,
+                if peer.enabled { 1 } else { 0 },
+                peer.last_synced_at,
+                peer.last_error,
+                peer.created_at,
+                peer.updated_at
+            ],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    fn delete_sync_peer(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.connect()?;
+        Ok(conn
+            .execute("DELETE FROM sync_peers WHERE id = ?1", params![id])
+            .map_err(db_error)?
+            > 0)
+    }
+
+    fn update_sync_peer_progress(
+        &self,
+        id: &str,
+        since_seq: i64,
+        synced_at: &str,
+        error: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let conn = self.connect()?;
+        conn.execute(
+            "UPDATE sync_peers
+             SET since_seq = ?2, last_synced_at = ?3, last_error = ?4
+             WHERE id = ?1",
+            params![id, since_seq, synced_at, error],
+        )
+        .map_err(db_error)?;
+        Ok(())
     }
 
     fn sync_pack(&self, since: i64) -> Result<SyncPack, StoreError> {
@@ -3285,6 +3382,32 @@ mod tests {
             "A"
         );
         assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn sync_peers_round_trip_and_cursor() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let peer = SyncPeer {
+            id: "peer-1".to_owned(),
+            name: "local".to_owned(),
+            url: "http://127.0.0.1:8787".to_owned(),
+            token: "secret".to_owned(),
+            since_seq: 0,
+            enabled: true,
+            last_synced_at: None,
+            last_error: None,
+            created_at: "2026-12-09T07:00:00Z".to_owned(),
+            updated_at: "2026-12-09T07:00:00Z".to_owned(),
+        };
+        store.save_sync_peer(&peer).expect("save");
+        assert_eq!(store.list_sync_peers().expect("list").len(), 1);
+        store
+            .update_sync_peer_progress("peer-1", 42, "2026-12-09T08:00:00Z", None)
+            .expect("progress");
+        assert_eq!(store.list_sync_peers().expect("list")[0].since_seq, 42);
+        assert!(store.delete_sync_peer("peer-1").expect("delete"));
+        assert!(store.list_sync_peers().expect("list").is_empty());
     }
 
     #[test]

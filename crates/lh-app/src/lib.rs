@@ -15,7 +15,7 @@ use lh_ports::{
     CheckpointVerification, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore,
     ItemVersion, MergeConflict, RestoreManifest, SavedView, SearchCursor, SearchError,
     SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
-    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncStatus,
+    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncPeer, SyncStatus,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -845,6 +845,34 @@ impl<S: ItemStore + 'static> ItemService<S> {
 
     pub fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, AppError> {
         Ok(self.store.inspect_backup(name)?)
+    }
+
+    pub fn list_sync_peers(&self) -> Result<Vec<SyncPeer>, AppError> {
+        Ok(self.store.list_sync_peers()?)
+    }
+
+    pub fn save_sync_peer(&self, peer: &SyncPeer) -> Result<(), AppError> {
+        self.store.save_sync_peer(peer)?;
+        Ok(())
+    }
+
+    pub fn delete_sync_peer(&self, id: &str) -> Result<(), AppError> {
+        if !self.store.delete_sync_peer(id)? {
+            return Err(AppError::NotFound(id.to_owned()));
+        }
+        Ok(())
+    }
+
+    pub fn update_sync_peer_progress(
+        &self,
+        id: &str,
+        since_seq: i64,
+        synced_at: &str,
+        error: Option<&str>,
+    ) -> Result<(), AppError> {
+        self.store
+            .update_sync_peer_progress(id, since_seq, synced_at, error)?;
+        Ok(())
     }
 
     pub fn sync_pack(&self, since: i64) -> Result<SyncPack, AppError> {

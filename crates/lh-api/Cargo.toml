@@ -20,5 +20,7 @@ lh-blocks = { path = "../lh-blocks" }
 lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }
 serde.workspace = true
+ulid.workspace = true
+time.workspace = true
 serde_json.workspace = true
 tower-http.workspace = true
