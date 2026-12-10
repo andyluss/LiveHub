@@ -1515,6 +1515,7 @@ impl ItemStore for SqliteStore {
         let mut conflicted_streams = 0usize;
         let mut resolved_conflicts = 0usize;
         let mut skipped_events = 0usize;
+        let mut conflicts = Vec::new();
         for (stream_id, events) in streams {
             let existing = current.get(&stream_id);
             let prefix = existing.map_or(0, Vec::len);
@@ -1533,6 +1534,7 @@ impl ItemStore for SqliteStore {
             if !compatible {
                 if policy == SyncConflictPolicy::Skip {
                     conflicted_streams += 1;
+                    conflicts.push(stream_id.clone());
                     skipped_events += events.len();
                     continue;
                 }
@@ -1540,6 +1542,7 @@ impl ItemStore for SqliteStore {
                     (self.get_item(&stream_id)?, items.get(&stream_id))
                 else {
                     conflicted_streams += 1;
+                    conflicts.push(stream_id.clone());
                     skipped_events += events.len();
                     continue;
                 };
@@ -1628,6 +1631,7 @@ impl ItemStore for SqliteStore {
                 };
                 let Some(mut merged) = merged else {
                     conflicted_streams += 1;
+                    conflicts.push(stream_id.clone());
                     skipped_events += events.len();
                     continue;
                 };
@@ -1742,6 +1746,7 @@ impl ItemStore for SqliteStore {
             conflicted_streams,
             resolved_conflicts,
             skipped_events,
+            conflicts,
         })
     }
 

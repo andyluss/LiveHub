@@ -179,6 +179,7 @@ pub struct SyncApplyReport {
     pub conflicted_streams: usize,
     pub resolved_conflicts: usize,
     pub skipped_events: usize,
+    pub conflicts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

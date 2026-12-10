@@ -2348,9 +2348,11 @@ export default function App() {
               <div><span>跳过 stream</span><strong>{syncReport.skipped_streams}</strong></div>
               <div><span>跳过事件</span><strong>{syncReport.skipped_events}</strong></div>
             </div>
-            {syncReport.conflicted_streams > 0 ? (
+            {syncReport.conflicts.length > 0 ? (
               <p className="hint">
-                存在冲突 stream；可改用 conflict_policy=theirs 或 field_lww 重新导入。
+                冲突 stream：{syncReport.conflicts.slice(0, 10).join("、")}
+                {syncReport.conflicts.length > 10 ? " …" : ""}
+                ；可改用 conflict_policy=theirs 或 field_lww 重新导入。
               </p>
             ) : (
               <p className="hint">同步完成，没有未解决冲突。</p>

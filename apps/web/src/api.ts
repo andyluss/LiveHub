@@ -526,6 +526,7 @@ export type SyncApplyReport = {
   conflicted_streams: number;
   resolved_conflicts: number;
   skipped_events: number;
+  conflicts: string[];
 };
 
 export function getSyncStatus(): Promise<SyncStatus> {
