@@ -46,6 +46,9 @@
 | P1.37 | [P1.37：看板拖拽与 group_by](40-P1.37-board-drag-groupby.md) | 已完成 |
 | P1.38 | [P1.38：事件级同步/冲突检查](41-P1.38-event-sync-plan.md) | spike 完成 |
 | P1.39 | [P1.39：行级 diff 与删除预览](42-P1.39-line-diff-removed-preview.md) | 已完成 |
+| P1.40 | [P1.40：看板列配置与拖拽测试](43-P1.40-board-columns-drag-test.md) | 已完成 |
+| P1.41 | [P1.41：流式资产 bundle](44-P1.41-streaming-bundle.md) | chunked |
+| P1.42 | [P1.42：新 stream 事件级同步](45-P1.42-sync-apply.md) | 已完成（新 stream） |
 
 ## 约定
 
