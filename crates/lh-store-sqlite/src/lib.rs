@@ -18,6 +18,7 @@ use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const MAX_AUDIT_ERRORS: usize = 50;
@@ -26,6 +27,13 @@ const MAX_AUDIT_ERRORS: usize = 50;
 pub struct SqliteStore {
     path: PathBuf,
     device_id: String,
+    hlc: Arc<Mutex<HlcState>>,
+}
+
+#[derive(Debug, Default)]
+struct HlcState {
+    last_ms: u64,
+    counter: u32,
 }
 
 impl SqliteStore {
@@ -54,6 +62,7 @@ impl SqliteStore {
                 event_type     TEXT NOT NULL,
                 payload_json   TEXT NOT NULL,
                 recorded_at    TEXT NOT NULL,
+                hlc            TEXT NOT NULL DEFAULT '',
                 prev_hash      TEXT NOT NULL,
                 hash           TEXT NOT NULL,
                 UNIQUE (stream_id, stream_seq)
@@ -141,6 +150,7 @@ impl SqliteStore {
         )
         .map_err(db_error)?;
 
+        ensure_event_columns(&conn)?;
         ensure_item_columns(&conn)?;
         ensure_collection_columns(&conn)?;
         ensure_saved_view_columns(&conn)?;
@@ -151,7 +161,11 @@ impl SqliteStore {
         .map_err(db_error)?;
 
         let device_id = load_or_create_device_id(&path);
-        let store = Self { path, device_id };
+        let store = Self {
+            path,
+            device_id,
+            hlc: Arc::new(Mutex::new(HlcState::default())),
+        };
         store.sync_derived_indexes()?;
         Ok(store)
     }
@@ -299,6 +313,48 @@ impl SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
+    fn next_hlc(&self) -> String {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0);
+        let mut state = self
+            .hlc
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if now > state.last_ms {
+            state.last_ms = now;
+            state.counter = 0;
+        } else {
+            state.counter = state.counter.saturating_add(1);
+        }
+        format!(
+            "{:013}-{:05}-{}",
+            state.last_ms, state.counter, self.device_id
+        )
+    }
+
+    fn observe_hlc(&self, hlc: &str) {
+        let mut parts = hlc.split('-');
+        let Some(ms) = parts.next().and_then(|value| value.parse::<u64>().ok()) else {
+            return;
+        };
+        let Some(counter) = parts.next().and_then(|value| value.parse::<u32>().ok()) else {
+            return;
+        };
+        let mut state = self
+            .hlc
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if ms > state.last_ms {
+            state.last_ms = ms;
+            state.counter = counter;
+        } else if ms == state.last_ms {
+            state.counter = state.counter.max(counter);
+        }
+    }
+
     fn current_head(&self) -> Result<(i64, String), StoreError> {
         let conn = self.connect()?;
         let head: Option<(i64, String)> = conn
@@ -350,7 +406,7 @@ impl SqliteStore {
         let mut stmt = conn
             .prepare(
                 "SELECT global_seq, event_id, stream_id, stream_seq, event_type,
-                        payload_json, recorded_at, prev_hash, hash
+                        payload_json, recorded_at, hlc, prev_hash, hash
                  FROM events
                  ORDER BY global_seq ASC",
             )
@@ -398,13 +454,14 @@ impl ItemStore for SqliteStore {
         let event_id = ulid::Ulid::new().to_string();
         let recorded_at = event.occurred_at().to_owned();
         let event_type = event_type(event);
+        let hlc = self.next_hlc();
         let hash = event_hash(&prev_hash, &event_id, &payload, &recorded_at);
 
         tx.execute(
             "INSERT INTO events
                 (event_id, stream_id, stream_seq, event_type, payload_json,
-                 recorded_at, prev_hash, hash)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 recorded_at, hlc, prev_hash, hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 event_id,
                 item.id,
@@ -412,6 +469,7 @@ impl ItemStore for SqliteStore {
                 event_type,
                 payload,
                 recorded_at,
+                hlc,
                 prev_hash,
                 hash
             ],
@@ -1170,7 +1228,7 @@ impl ItemStore for SqliteStore {
         let mut stmt = conn
             .prepare(
                 "SELECT global_seq, event_id, stream_id, stream_seq, event_type,
-                        payload_json, recorded_at, prev_hash, hash
+                        payload_json, recorded_at, hlc, prev_hash, hash
                  FROM events WHERE global_seq > ?1 ORDER BY global_seq ASC",
             )
             .map_err(db_error)?;
@@ -1298,11 +1356,11 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
-                "SELECT stream_id, event_id, payload_json, recorded_at
+                "SELECT stream_id, event_id, payload_json, recorded_at, hlc
                  FROM events ORDER BY stream_id, stream_seq",
             )
             .map_err(db_error)?;
-        let mut current: std::collections::HashMap<String, Vec<(String, String, String)>> =
+        let mut current: std::collections::HashMap<String, Vec<(String, String, String, String)>> =
             std::collections::HashMap::new();
         for row in stmt
             .query_map([], |row| {
@@ -1311,15 +1369,16 @@ impl ItemStore for SqliteStore {
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
                 ))
             })
             .map_err(db_error)?
         {
-            let (stream, event_id, payload, recorded_at) = row.map_err(db_error)?;
+            let (stream, event_id, payload, recorded_at, hlc) = row.map_err(db_error)?;
             current
                 .entry(stream)
                 .or_default()
-                .push((event_id, payload, recorded_at));
+                .push((event_id, payload, recorded_at, hlc));
         }
         let current_event_ids: std::collections::HashSet<String> = conn
             .prepare("SELECT event_id FROM events")
@@ -1364,7 +1423,9 @@ impl ItemStore for SqliteStore {
                         && existing
                             .iter()
                             .enumerate()
-                            .all(|(index, (_, payload, _))| events[index].payload_json == *payload)
+                            .all(|(index, (_, payload, _, _))| {
+                                events[index].payload_json == *payload
+                            })
                 }
             };
             if !compatible {
@@ -1384,21 +1445,27 @@ impl ItemStore for SqliteStore {
                     existing
                         .iter()
                         .zip(events.iter())
-                        .take_while(|((_, payload, _), event)| payload == &event.payload_json)
+                        .take_while(|((_, payload, _, _), event)| payload == &event.payload_json)
                         .count()
                 });
                 let ours_history: Option<(Vec<ItemEvent>, Vec<String>)> =
                     existing.and_then(|existing| {
                         let parsed: Option<Vec<ItemEvent>> = existing
                             .iter()
-                            .map(|(_, payload, _)| serde_json::from_str(payload).ok())
+                            .map(|(_, payload, _, _)| serde_json::from_str(payload).ok())
                             .collect();
                         parsed.map(|parsed| {
                             (
                                 parsed,
                                 existing
                                     .iter()
-                                    .map(|(_, _, recorded_at)| recorded_at.clone())
+                                    .map(|(_, _, recorded_at, hlc)| {
+                                        if hlc.is_empty() {
+                                            recorded_at.clone()
+                                        } else {
+                                            hlc.clone()
+                                        }
+                                    })
                                     .collect(),
                             )
                         })
@@ -1412,7 +1479,13 @@ impl ItemStore for SqliteStore {
                             parsed,
                             events
                                 .iter()
-                                .map(|event| event.recorded_at.clone())
+                                .map(|event| {
+                                    if event.hlc.is_empty() {
+                                        event.recorded_at.clone()
+                                    } else {
+                                        event.hlc.clone()
+                                    }
+                                })
                                 .collect(),
                         )
                     });
@@ -1473,7 +1546,7 @@ impl ItemStore for SqliteStore {
                         );
                     }
                 }
-                append_item_update(&tx, &current_item, &merged)?;
+                append_item_update(&tx, &current_item, &merged, &self.next_hlc())?;
                 applied_streams += 1;
                 applied_events += 1;
                 resolved_conflicts += 1;
@@ -1491,6 +1564,7 @@ impl ItemStore for SqliteStore {
                 continue;
             };
             for event in missing {
+                self.observe_hlc(&event.hlc);
                 if current_event_ids.contains(&event.event_id) {
                     skipped_events += 1;
                     continue;
@@ -1513,8 +1587,8 @@ impl ItemStore for SqliteStore {
                 tx.execute(
                     "INSERT INTO events
                         (event_id, stream_id, stream_seq, event_type, payload_json,
-                         recorded_at, prev_hash, hash)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                         recorded_at, hlc, prev_hash, hash)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     params![
                         event.event_id,
                         event.stream_id,
@@ -1522,6 +1596,11 @@ impl ItemStore for SqliteStore {
                         event.event_type,
                         event.payload_json,
                         event.recorded_at,
+                        if event.hlc.is_empty() {
+                            self.next_hlc()
+                        } else {
+                            event.hlc.clone()
+                        },
                         prev_hash,
                         hash
                     ],
@@ -2016,11 +2095,12 @@ impl ItemStore for SqliteStore {
         }
 
         for event in &snapshot.events {
+            self.observe_hlc(&event.hlc);
             tx.execute(
                 "INSERT INTO events
                     (global_seq, event_id, stream_id, stream_seq, event_type,
-                     payload_json, recorded_at, prev_hash, hash)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                     payload_json, recorded_at, hlc, prev_hash, hash)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     event.global_seq,
                     event.event_id,
@@ -2029,6 +2109,7 @@ impl ItemStore for SqliteStore {
                     event.event_type,
                     event.payload_json,
                     event.recorded_at,
+                    event.hlc,
                     event.prev_hash,
                     event.hash
                 ],
@@ -2095,6 +2176,25 @@ impl ItemStore for SqliteStore {
             events: snapshot.events.len(),
         })
     }
+}
+
+fn ensure_event_columns(conn: &Connection) -> Result<(), StoreError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(events)")
+        .map_err(db_error)?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db_error)?;
+    if !names.iter().any(|existing| existing == "hlc") {
+        conn.execute(
+            "ALTER TABLE events ADD COLUMN hlc TEXT NOT NULL DEFAULT ''",
+            [],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
 }
 
 fn ensure_saved_view_columns(conn: &Connection) -> Result<(), StoreError> {
@@ -2424,6 +2524,7 @@ fn append_item_update(
     tx: &rusqlite::Transaction<'_>,
     current: &Item,
     next: &Item,
+    hlc: &str,
 ) -> Result<(), StoreError> {
     let at = now_rfc3339();
     let version = current.version + 1;
@@ -2462,8 +2563,8 @@ fn append_item_update(
     tx.execute(
         "INSERT INTO events
             (event_id, stream_id, stream_seq, event_type, payload_json,
-             recorded_at, prev_hash, hash)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             recorded_at, hlc, prev_hash, hash)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             event_id,
             next.id,
@@ -2471,6 +2572,7 @@ fn append_item_update(
             event_type(&event),
             payload,
             at,
+            hlc,
             prev_hash,
             hash
         ],
@@ -2547,8 +2649,9 @@ fn row_to_event(row: &Row<'_>) -> rusqlite::Result<StoredEvent> {
         event_type: row.get(4)?,
         payload_json: row.get(5)?,
         recorded_at: row.get(6)?,
-        prev_hash: row.get(7)?,
-        hash: row.get(8)?,
+        hlc: row.get(7)?,
+        prev_hash: row.get(8)?,
+        hash: row.get(9)?,
     })
 }
 
@@ -3264,6 +3367,26 @@ mod tests {
         assert_eq!(merged.title, "A2");
         assert_eq!(merged.body, "ours body");
         assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn hlc_is_monotonic() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let first = store.next_hlc();
+        let second = store.next_hlc();
+        assert!(first < second);
+        assert!(first.ends_with(&store.device_id));
+        assert_eq!(first.len(), 13 + 1 + 5 + 1 + store.device_id.len());
+    }
+
+    #[test]
+    fn hlc_observes_remote_clock() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        store.observe_hlc("9999999999999-00004-remote");
+        let next = store.next_hlc();
+        assert!(next.starts_with("9999999999999-00005-"));
     }
 
     #[test]

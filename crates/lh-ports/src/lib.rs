@@ -18,6 +18,8 @@ pub struct StoredEvent {
     pub event_type: String,
     pub payload_json: String,
     pub recorded_at: String,
+    #[serde(default)]
+    pub hlc: String,
     pub prev_hash: String,
     pub hash: String,
 }
