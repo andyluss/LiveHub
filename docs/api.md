@@ -144,7 +144,7 @@ X-LiveHub-Request: 1
 | `backups.list` | `{}` | `Backup[]` |
 | `backups.inspect` | `{name}` | `RestoreManifest`（含 changes/plan_token） |
 | `sync.plan` | `{name}` | `EventSyncPlan` |
-| `sync.apply` | `{name, conflict_policy?: skip\|theirs\|fields\|lww}` |
+| `sync.apply` | `{name, conflict_policy?: skip\|theirs\|fields\|lww\|field_lww}` |
 | `auth.rotate` | `{}` | `{rotated:true}` |
 | `sync.status` | `{}` | `{device_id,items,events,head_seq,head_hash}` |
 | `sync.pack` | `{since?}` | `{device_id,from_seq,to_seq,items,events}` |
