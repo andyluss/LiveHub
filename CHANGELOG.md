@@ -75,6 +75,7 @@
 - 事件 HLC（ms-counter-device），field_lww 优先 HLC。
 - 密度/快捷键/文件拖入、Tauri 全局快捷键、Peer 自动拉取、RSS、Linux CI、第二实例脚本。
 - 异步索引重建状态与 UI 轮询。
+- 诊断增加 vault/index 磁盘指标。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

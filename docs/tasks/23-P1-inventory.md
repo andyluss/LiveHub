@@ -145,3 +145,9 @@
 
 已完成：`search.rebuild_async`、`search.rebuild_status`、UI 轮询、失败记录。  
 未做：逐条进度、取消、断点恢复。
+
+
+### G 验收指标（P1.65 部分）
+
+已交付：vault_bytes/index_bytes 诊断。  
+未做：进程 RSS/CPU、Win/Linux 实测、7 天自用。
