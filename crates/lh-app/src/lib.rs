@@ -620,6 +620,22 @@ impl<S: ItemStore + 'static> ItemService<S> {
         Ok(page.items.into_iter().map(|entry| entry.item).collect())
     }
 
+    fn resolve_collection_id_query(&self, query: &str) -> String {
+        query
+            .split_whitespace()
+            .map(|token| {
+                let Some(id) = token.strip_prefix("collection_id:") else {
+                    return token.to_owned();
+                };
+                match self.store.collection_by_id(id) {
+                    Ok(Some(collection)) => format!("collection:{}", collection.name),
+                    _ => token.to_owned(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     pub fn search_page(
         &self,
         query: &str,
@@ -627,6 +643,7 @@ impl<S: ItemStore + 'static> ItemService<S> {
         offset: usize,
         limit: Option<usize>,
     ) -> Result<SearchPageResult, AppError> {
+        let query = self.resolve_collection_id_query(query);
         let query = query.trim();
         if query.is_empty() {
             return Err(AppError::EmptyQuery);
@@ -671,6 +688,7 @@ impl<S: ItemStore + 'static> ItemService<S> {
         if !matches!(sort, "updated" | "created" | "title") {
             return Err(AppError::InvalidView);
         }
+        let query = self.resolve_collection_id_query(query);
         let query = query.trim();
         if query.is_empty() {
             return Err(AppError::EmptyQuery);
@@ -724,6 +742,7 @@ impl<S: ItemStore + 'static> ItemService<S> {
         cursor: &str,
         limit: Option<usize>,
     ) -> Result<SearchPageResult, AppError> {
+        let query = self.resolve_collection_id_query(query);
         let decoded = decode_cursor(cursor).ok_or(AppError::InvalidCursor)?;
         let Some(search) = &self.search else {
             return Err(AppError::StaleCursor);
@@ -733,14 +752,14 @@ impl<S: ItemStore + 'static> ItemService<S> {
                 if search.generation() != cursor.generation {
                     return Err(AppError::StaleCursor);
                 }
-                let page = search.search_after(query, lifecycle, cursor, clamp_limit(limit))?;
+                let page = search.search_after(&query, lifecycle, cursor, clamp_limit(limit))?;
                 self.hydrate_page(page)
             }
             DecodedCursor::LegacyOffset { generation, offset } => {
                 if search.generation() != generation {
                     return Err(AppError::StaleCursor);
                 }
-                self.search_page(query, lifecycle, offset, limit)
+                self.search_page(&query, lifecycle, offset, limit)
             }
         }
     }

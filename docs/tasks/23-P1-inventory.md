@@ -211,3 +211,9 @@
 
 已交付：items.list collection_id，内部解析 ID→名称。  
 未做：Item.collections 纯 ID 投影、collection_id: 搜索语法。
+
+
+### collection_id: 搜索（P1.76）
+
+已交付：query 中 collection_id: 解析为名称。  
+未做：索引字段 ID 化、UI 提示。

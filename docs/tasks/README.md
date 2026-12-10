@@ -82,6 +82,7 @@
 | P1.73 | [P1.73：逐字段 ours/theirs](76-P1.73-manual-field-merge.md) | 已完成 |
 | P1.74 | [P1.74：后台同步调度](77-P1.74-sync-scheduler.md) | 已完成 |
 | P1.75 | [P1.75：集合 ID 过滤](78-P1.75-collection-id-filter.md) | 已完成 |
+| P1.76 | [P1.76：collection_id: 搜索](79-P1.76-collection-id-query.md) | 已完成 |
 
 ## 约定
 
