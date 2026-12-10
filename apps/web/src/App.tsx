@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import BlockEditor from "./BlockEditor";
+import BoardView from "./BoardView";
 import { toBlockDocument } from "./blocks";
 import {
   archiveItem,
@@ -107,9 +108,10 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
-  const [layout, setLayout] = useState<"list" | "table">(() =>
-    window.localStorage.getItem("livehub.layout") === "table" ? "table" : "list",
-  );
+  const [layout, setLayout] = useState<"list" | "table" | "board">(() => {
+    const saved = window.localStorage.getItem("livehub.layout");
+    return saved === "table" || saved === "board" ? saved : "list";
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [historyItem, setHistoryItem] = useState<Item | null>(null);
@@ -841,7 +843,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.31</span>
+            <span>local-first information hub · P1.32</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1192,6 +1194,17 @@ export default function App() {
               >
                 表格
               </button>
+              <button
+                type="button"
+                className={layout === "board" ? "active" : ""}
+                aria-pressed={layout === "board"}
+                onClick={() => {
+                  setLayout("board");
+                  if (view !== "all") changeView("all");
+                }}
+              >
+                看板
+              </button>
             </div>
             <input
               value={filterTag}
@@ -1285,6 +1298,13 @@ export default function App() {
                   </table>
                 )}
               </div>
+            ) : layout === "board" ? (
+              <BoardView
+                items={displayItems.map(({ item }) => item)}
+                busy={busy}
+                onEdit={startEdit}
+                onHistory={(item) => void handleOpenHistory(item)}
+              />
             ) : (
               <>
             {displayItems.length === 0 ? (
@@ -1676,7 +1696,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.31 skeleton</span>
+        <span>LiveHub P1.32 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
