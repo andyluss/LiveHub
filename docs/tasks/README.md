@@ -63,6 +63,7 @@
 | P1.54 | [P1.54：同步游标 pack 与 G-Set](57-P1.54-sync-pack-gset.md) | 已完成（G-Set） |
 | P1.55 | [P1.55：字段级 LWW](58-P1.55-field-lww.md) | 已完成 |
 | P1.56 | [P1.56：同步状态/同步包 UI](59-P1.56-sync-ui.md) | 已完成（手动） |
+| P1.57 | [P1.57：loopback sync.pull](60-P1.57-sync-pull.md) | 已完成（自动同步基础） |
 
 ## 约定
 
