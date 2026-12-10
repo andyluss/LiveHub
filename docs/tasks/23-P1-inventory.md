@@ -101,3 +101,9 @@
 
 已交付：集合 ID 关系表、重命名同步、缩略图、上传转 attachment/image block、search.rebuild 报告。  
 未做：纯 ID 投影、缩略图不放大、后台重建进度/失败恢复、资产选择器。
+
+
+### E1 同步正确性（P1.61 部分）
+
+已交付：tag/collection 历史 add/remove 重建、墓碑合并、remove tie 胜出。  
+未做：HLC/向量时钟、严格 OR-Set、逐字段设备 ID tie-break。
