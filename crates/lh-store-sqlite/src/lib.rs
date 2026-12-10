@@ -12,7 +12,7 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport,
+    SyncApplyReport, SyncConflictPolicy,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1171,7 +1171,11 @@ impl ItemStore for SqliteStore {
         })
     }
 
-    fn sync_apply(&self, name: &str) -> Result<SyncApplyReport, StoreError> {
+    fn sync_apply(
+        &self,
+        name: &str,
+        policy: SyncConflictPolicy,
+    ) -> Result<SyncApplyReport, StoreError> {
         if name.contains('/') || name.contains('\\') || name.contains("..") {
             return Err(StoreError::InvalidSnapshot(
                 "invalid backup name".to_owned(),
@@ -1234,6 +1238,7 @@ impl ItemStore for SqliteStore {
         let mut applied_events = 0usize;
         let mut skipped_streams = 0usize;
         let mut conflicted_streams = 0usize;
+        let mut resolved_conflicts = 0usize;
         let mut skipped_events = 0usize;
         for (stream_id, events) in streams {
             let existing = current.get(&stream_id);
@@ -1249,7 +1254,93 @@ impl ItemStore for SqliteStore {
                 }
             };
             if !compatible {
-                conflicted_streams += 1;
+                if policy == SyncConflictPolicy::Skip {
+                    conflicted_streams += 1;
+                    skipped_events += events.len();
+                    continue;
+                }
+                let (Some(current_item), Some(item)) =
+                    (self.get_item(&stream_id)?, items.get(&stream_id))
+                else {
+                    conflicted_streams += 1;
+                    skipped_events += events.len();
+                    continue;
+                };
+                let at = now_rfc3339();
+                let version = current_item.version + 1;
+                let event = ItemEvent::Updated {
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                    body: item.body.clone(),
+                    at: at.clone(),
+                    version,
+                    tags: Some(item.tags.clone()),
+                    collections: Some(item.collections.clone()),
+                    relations: Some(item.relations.clone()),
+                    blocks: Some(item.blocks.clone()),
+                };
+                let payload = serde_json::to_string(&event)
+                    .map_err(|err| StoreError::Serialization(err.to_string()))?;
+                let next_seq: i64 = tx
+                    .query_row(
+                        "SELECT COALESCE(MAX(stream_seq), 0) + 1
+                         FROM events WHERE stream_id = ?1",
+                        params![stream_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(db_error)?;
+                let prev_hash: String = tx
+                    .query_row(
+                        "SELECT hash FROM events ORDER BY global_seq DESC LIMIT 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(db_error)?
+                    .unwrap_or_else(|| "genesis".to_owned());
+                let event_id = ulid::Ulid::new().to_string();
+                let hash = event_hash(&prev_hash, &event_id, &payload, &at);
+                tx.execute(
+                    "INSERT INTO events
+                        (event_id, stream_id, stream_seq, event_type, payload_json,
+                         recorded_at, prev_hash, hash)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        event_id,
+                        stream_id,
+                        next_seq,
+                        event_type(&event),
+                        payload,
+                        at,
+                        prev_hash,
+                        hash
+                    ],
+                )
+                .map_err(db_error)?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO items
+                        (id, title, body, created_at, updated_at, version, lifecycle,
+                         tags_json, collections_json, relations_json, blocks_json)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        item.id,
+                        item.title,
+                        item.body,
+                        item.created_at,
+                        item.updated_at,
+                        item.version as i64,
+                        item.lifecycle.as_str(),
+                        serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
+                        serde_json::to_string(&item.collections)
+                            .unwrap_or_else(|_| "[]".to_owned()),
+                        serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned()),
+                        serde_json::to_string(&item.blocks).unwrap_or_else(|_| "{}".to_owned())
+                    ],
+                )
+                .map_err(db_error)?;
+                applied_streams += 1;
+                applied_events += 1;
+                resolved_conflicts += 1;
                 skipped_events += events.len();
                 continue;
             }
@@ -1332,6 +1423,7 @@ impl ItemStore for SqliteStore {
             applied_events,
             skipped_streams,
             conflicted_streams,
+            resolved_conflicts,
             skipped_events,
         })
     }
@@ -2394,7 +2486,9 @@ mod tests {
         )
         .expect("copy");
 
-        let report = target.sync_apply(&backup.name).expect("sync apply");
+        let report = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Skip)
+            .expect("sync apply");
         assert_eq!(report.applied_streams, 1);
         assert_eq!(report.applied_events, 1);
         assert_eq!(report.conflicted_streams, 0);
@@ -2432,7 +2526,9 @@ mod tests {
         )
         .expect("copy");
 
-        let report = target.sync_apply(&backup.name).expect("sync apply");
+        let report = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Skip)
+            .expect("sync apply");
         assert_eq!(report.applied_streams, 0);
         assert_eq!(report.conflicted_streams, 1);
         assert_eq!(
@@ -2443,6 +2539,20 @@ mod tests {
                 .title,
             "Other"
         );
+
+        let resolved = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Theirs)
+            .expect("theirs");
+        assert_eq!(resolved.resolved_conflicts, 1);
+        assert_eq!(
+            target
+                .get_item(&different.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "A"
+        );
+        assert!(target.verify_audit().expect("audit").valid);
     }
 
     #[test]
@@ -2468,7 +2578,9 @@ mod tests {
         )
         .expect("copy");
 
-        let report = target.sync_apply(&backup.name).expect("sync apply");
+        let report = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Skip)
+            .expect("sync apply");
         assert_eq!(report.applied_streams, 2);
         assert_eq!(report.applied_events, 2);
         assert_eq!(target.stats().expect("stats").items, 3);

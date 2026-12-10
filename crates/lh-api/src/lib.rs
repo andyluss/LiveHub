@@ -34,6 +34,7 @@ use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
+use tokio::io::AsyncReadExt;
 use tower_http::services::{ServeDir, ServeFile};
 
 #[derive(Clone)]
@@ -538,10 +539,15 @@ fn dispatch<S: ItemStore>(
             to_value(manifest)
         }
         "sync.apply" => {
-            let params: BackupRestoreParams = parse_params(params)?;
+            let params: SyncApplyParams = parse_params(params)?;
+            let policy = if params.conflict_policy.as_deref() == Some("theirs") {
+                lh_ports::SyncConflictPolicy::Theirs
+            } else {
+                lh_ports::SyncConflictPolicy::Skip
+            };
             let report = state
                 .service
-                .sync_apply(&params.name)
+                .sync_apply(&params.name, policy)
                 .map_err(map_app_error)?;
             to_value(report)
         }
@@ -818,6 +824,12 @@ struct BackupParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct SyncApplyParams {
+    name: String,
+    conflict_policy: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct BackupRestoreParams {
     name: String,
     #[serde(default)]
@@ -1015,6 +1027,10 @@ where
     .unwrap_or_default();
     files.push(("manifest.json".to_owned(), manifest));
 
+    if query.disk == Some(1) {
+        return disk_bundle_response(files).await;
+    }
+
     let bytes = build_tar(&files);
     let (mut content_type, mut filename, mut body) = if query.gzip == Some(1) {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
@@ -1178,6 +1194,95 @@ struct BundleQuery {
     gzip: Option<u8>,
     stream: Option<u8>,
     encrypt: Option<u8>,
+    disk: Option<u8>,
+}
+
+async fn disk_bundle_response(files: Vec<(String, Vec<u8>)>) -> Response {
+    let temp = match tempfile::NamedTempFile::new() {
+        Ok(temp) => temp,
+        Err(_) => return api_error(AppError::InvalidAsset),
+    };
+    {
+        let mut writer = std::io::BufWriter::new(temp.as_file());
+        for (name, data) in &files {
+            if write_tar_entry(&mut writer, name, data).is_err() {
+                return api_error(AppError::InvalidAsset);
+            }
+        }
+        if writer.write_all(&[0u8; 1024]).is_err() || writer.flush().is_err() {
+            return api_error(AppError::InvalidAsset);
+        }
+    }
+    let (_kept, path) = match temp.keep() {
+        Ok(pair) => pair,
+        Err(_) => return api_error(AppError::InvalidAsset),
+    };
+    let file = match tokio::fs::File::open(&path).await {
+        Ok(file) => file,
+        Err(_) => return api_error(AppError::InvalidAsset),
+    };
+    let stream = stream::unfold((file, path, false), |(mut file, path, done)| async move {
+        if done {
+            let _ = std::fs::remove_file(&path);
+            return None;
+        }
+        let mut buffer = vec![0u8; 64 * 1024];
+        match file.read(&mut buffer).await {
+            Ok(0) => {
+                let _ = std::fs::remove_file(&path);
+                None
+            }
+            Ok(read) => {
+                buffer.truncate(read);
+                Some((
+                    Ok::<Bytes, std::io::Error>(Bytes::from(buffer)),
+                    (file, path, false),
+                ))
+            }
+            Err(err) => {
+                let _ = std::fs::remove_file(&path);
+                Some((Err(err), (file, path, true)))
+            }
+        }
+    });
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-tar"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=\"livehub-assets.tar\""),
+            ),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response()
+}
+
+fn write_tar_entry<W: Write>(writer: &mut W, name: &str, data: &[u8]) -> std::io::Result<()> {
+    let mut header = [0u8; 512];
+    let name_bytes = name.as_bytes();
+    let copy = name_bytes.len().min(100);
+    header[..copy].copy_from_slice(&name_bytes[..copy]);
+    header[100..108].copy_from_slice(b"0000644\0");
+    header[108..116].copy_from_slice(b"0000000\0");
+    header[116..124].copy_from_slice(b"0000000\0");
+    header[124..136].copy_from_slice(format!("{:011o}\0", data.len()).as_bytes());
+    header[136..148].copy_from_slice(b"00000000000\0");
+    header[148..156].copy_from_slice(b"        ");
+    header[156] = b'0';
+    header[257..263].copy_from_slice(b"ustar\0");
+    header[263..265].copy_from_slice(b"00");
+    header[265..269].copy_from_slice(b"user");
+    header[297..302].copy_from_slice(b"group");
+    let checksum: u32 = header.iter().map(|byte| *byte as u32).sum();
+    header[148..156].copy_from_slice(format!("{checksum:06o}\0 ").as_bytes());
+    writer.write_all(&header)?;
+    writer.write_all(data)?;
+    let padding = (512 - (data.len() % 512)) % 512;
+    writer.write_all(&vec![0u8; padding])
 }
 
 fn build_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {

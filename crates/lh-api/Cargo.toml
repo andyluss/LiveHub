@@ -10,6 +10,8 @@ axum.workspace = true
 base64 = "0.23"
 flate2 = "1.1"
 futures-util = "0.3"
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 age = "0.11"
 lh-app = { path = "../lh-app" }
 lh-blocks = { path = "../lh-blocks" }
