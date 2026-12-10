@@ -843,7 +843,12 @@ impl ItemStore for SqliteStore {
             Ok(image) => image,
             Err(_) => return Ok(None),
         };
-        let thumb = image.thumbnail(320, 320).to_rgb8();
+        let thumb = if image.width() > 320 || image.height() > 320 {
+            image.thumbnail(320, 320)
+        } else {
+            image
+        }
+        .to_rgb8();
         let mut bytes = Vec::new();
         if image::DynamicImage::ImageRgb8(thumb)
             .write_to(
