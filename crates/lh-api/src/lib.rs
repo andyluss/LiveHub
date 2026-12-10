@@ -608,6 +608,64 @@ fn dispatch<S: ItemStore>(
             })?;
             Ok(json!({ "rotated": true }))
         }
+        "sync.pull" => {
+            let params: SyncPullParams = parse_params(params)?;
+            let peer = params.peer_url.trim_end_matches('/');
+            let allowed =
+                peer.starts_with("http://127.0.0.1:") || peer.starts_with("http://localhost:");
+            if !allowed {
+                return Err(RpcError::invalid_params(
+                    "peer_url must be loopback http://127.0.0.1 or http://localhost",
+                ));
+            }
+            let response = ureq::post(&format!("{peer}/rpc"))
+                .header("Authorization", &format!("Bearer {}", params.token))
+                .header("X-LiveHub-Request", "1")
+                .send_json(json!({
+                    "jsonrpc": "2.0",
+                    "id": "sync-pull",
+                    "method": "sync.pack",
+                    "params": { "since": params.since.unwrap_or(0) }
+                }))
+                .map_err(|err| {
+                    RpcError::new(
+                        -32011,
+                        "sync pull failed",
+                        Some(json!({ "detail": err.to_string() })),
+                    )
+                })?;
+            let body: Value = response.into_body().read_json().map_err(|err| {
+                RpcError::new(
+                    -32011,
+                    "sync pull response invalid",
+                    Some(json!({ "detail": err.to_string() })),
+                )
+            })?;
+            let result = body
+                .get("result")
+                .cloned()
+                .ok_or_else(|| RpcError::new(-32011, "sync pull peer returned no result", None))?;
+            let pack: lh_ports::SyncPack = serde_json::from_value(result).map_err(|err| {
+                RpcError::new(
+                    -32011,
+                    "sync pull pack invalid",
+                    Some(json!({ "detail": err.to_string() })),
+                )
+            })?;
+            let snapshot = lh_ports::Snapshot {
+                schema_version: lh_ports::SNAPSHOT_SCHEMA_VERSION,
+                exported_at: "remote".to_owned(),
+                items: pack.items,
+                events: pack.events,
+                assets: Vec::new(),
+            };
+            let policy = parse_sync_policy(params.conflict_policy.as_deref());
+            let report = state
+                .service
+                .sync_apply_snapshot(&snapshot, policy)
+                .map_err(map_app_error)?;
+            to_value(report)
+        }
         "sync.pack" => {
             let params: SyncPackParams = parse_params(params)?;
             let pack = state
@@ -931,6 +989,14 @@ fn parse_sync_policy(policy: Option<&str>) -> lh_ports::SyncConflictPolicy {
         Some("field_lww") => lh_ports::SyncConflictPolicy::FieldLww,
         _ => lh_ports::SyncConflictPolicy::Skip,
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncPullParams {
+    peer_url: String,
+    token: String,
+    since: Option<i64>,
+    conflict_policy: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
