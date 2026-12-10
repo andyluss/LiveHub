@@ -142,10 +142,10 @@ X-LiveHub-Request: 1
 |---|---|---|
 | `backups.create` | `{keep?}` | `Backup` |
 | `backups.list` | `{}` | `Backup[]` |
-| `backups.restore` | `{name}` | `{items, events}` |
+| `backups.restore` | `{name, replace?}` | `{items, events, replaced, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 
-- 恢复仅接受空 vault。
+- `replace=false`（默认）仅接受空 vault；`replace=true` 会先创建 pre-restore 备份再覆盖当前数据。
 - `diagnostics` 返回 items/events/assets/asset_bytes/backups/db_bytes。
 
 ### 3.8 导入导出
