@@ -96,6 +96,12 @@ impl SqliteStore {
                 updated_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS item_collections (
+                item_id       TEXT NOT NULL,
+                collection_id TEXT NOT NULL,
+                PRIMARY KEY (item_id, collection_id)
+            );
+
             CREATE TABLE IF NOT EXISTS item_relations (
                 from_id   TEXT NOT NULL,
                 predicate TEXT NOT NULL,
@@ -185,7 +191,20 @@ impl SqliteStore {
             return Ok(());
         }
         let now = now_rfc3339();
-        self.ensure_collections(&names, &now)
+        self.ensure_collections(&names, &now)?;
+        self.rebuild_item_collection_links()
+    }
+
+    fn rebuild_item_collection_links(&self) -> Result<(), StoreError> {
+        let items = self.all_items()?;
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        tx.execute("DELETE FROM item_collections", [])
+            .map_err(db_error)?;
+        for item in &items {
+            sync_item_collections(&tx, item)?;
+        }
+        tx.commit().map_err(db_error)
     }
 
     fn rebuild_relation_index(&self) -> Result<(), StoreError> {
@@ -429,6 +448,8 @@ impl ItemStore for SqliteStore {
             ],
         )
         .map_err(db_error)?;
+
+        sync_item_collections(&tx, item)?;
 
         tx.execute(
             "DELETE FROM item_relations WHERE from_id = ?1",
@@ -738,6 +759,46 @@ impl ItemStore for SqliteStore {
         let bytes = std::fs::read(self.assets_dir().join(id))
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         Ok(Some((asset, bytes)))
+    }
+
+    fn thumbnail(&self, id: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let original = self.assets_dir().join(id);
+        if !original.is_file() {
+            return Ok(None);
+        }
+        let directory = self
+            .assets_dir()
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."))
+            .join("thumbnails");
+        let cache = directory.join(format!("{id}.jpg"));
+        if let Ok(bytes) = std::fs::read(&cache) {
+            return Ok(Some(bytes));
+        }
+        let reader = match image::ImageReader::open(&original)
+            .and_then(|reader| reader.with_guessed_format())
+        {
+            Ok(reader) => reader,
+            Err(_) => return Ok(None),
+        };
+        let image = match reader.decode() {
+            Ok(image) => image,
+            Err(_) => return Ok(None),
+        };
+        let thumb = image.thumbnail(320, 320).to_rgb8();
+        let mut bytes = Vec::new();
+        if image::DynamicImage::ImageRgb8(thumb)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Jpeg,
+            )
+            .is_err()
+        {
+            return Ok(None);
+        }
+        std::fs::create_dir_all(&directory).map_err(|e| StoreError::Backend(e.to_string()))?;
+        std::fs::write(&cache, &bytes).map_err(|e| StoreError::Backend(e.to_string()))?;
+        Ok(Some(bytes))
     }
 
     fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError> {
@@ -1484,6 +1545,7 @@ impl ItemStore for SqliteStore {
             "events",
             "items",
             "item_relations",
+            "item_collections",
             "collections",
             "saved_views",
             "audit_checkpoints",
@@ -1741,6 +1803,17 @@ impl ItemStore for SqliteStore {
         now: &str,
     ) -> Result<Option<Collection>, StoreError> {
         let conn = self.connect()?;
+        let old: Option<String> = conn
+            .query_row(
+                "SELECT name FROM collections WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let Some(old) = old else {
+            return Ok(None);
+        };
         let conflict: Option<String> = conn
             .query_row(
                 "SELECT id FROM collections WHERE name = ?1 AND id <> ?2",
@@ -1761,11 +1834,79 @@ impl ItemStore for SqliteStore {
         if changed == 0 {
             return Ok(None);
         }
+        if old != name {
+            let item_ids: Vec<String> = conn
+                .prepare("SELECT item_id FROM item_collections WHERE collection_id = ?1")
+                .map_err(db_error)?
+                .query_map(params![id], |row| row.get(0))
+                .map_err(db_error)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(db_error)?;
+            for item_id in item_ids {
+                let json: String = conn
+                    .query_row(
+                        "SELECT collections_json FROM items WHERE id = ?1",
+                        params![item_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(db_error)?;
+                let mut names: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+                for value in &mut names {
+                    if value == &old {
+                        *value = name.to_owned();
+                    }
+                }
+                conn.execute(
+                    "UPDATE items SET collections_json = ?2 WHERE id = ?1",
+                    params![item_id, serde_json::to_string(&names).unwrap_or_default()],
+                )
+                .map_err(db_error)?;
+            }
+        }
         self.collection_by_id(id)
     }
 
     fn delete_collection(&self, id: &str) -> Result<bool, StoreError> {
         let conn = self.connect()?;
+        let old: Option<String> = conn
+            .query_row(
+                "SELECT name FROM collections WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let Some(old) = old else {
+            return Ok(false);
+        };
+        let item_ids: Vec<String> = conn
+            .prepare("SELECT item_id FROM item_collections WHERE collection_id = ?1")
+            .map_err(db_error)?
+            .query_map(params![id], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)?;
+        for item_id in item_ids {
+            let json: String = conn
+                .query_row(
+                    "SELECT collections_json FROM items WHERE id = ?1",
+                    params![item_id],
+                    |row| row.get(0),
+                )
+                .map_err(db_error)?;
+            let names: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+            let next: Vec<String> = names.into_iter().filter(|value| value != &old).collect();
+            conn.execute(
+                "UPDATE items SET collections_json = ?2 WHERE id = ?1",
+                params![item_id, serde_json::to_string(&next).unwrap_or_default()],
+            )
+            .map_err(db_error)?;
+        }
+        conn.execute(
+            "DELETE FROM item_collections WHERE collection_id = ?1",
+            params![id],
+        )
+        .map_err(db_error)?;
         let changed = conn
             .execute("DELETE FROM collections WHERE id = ?1", params![id])
             .map_err(db_error)?;
@@ -2367,6 +2508,47 @@ fn load_or_create_device_id(db_path: &std::path::Path) -> String {
     let id = ulid::Ulid::new().to_string();
     let _ = std::fs::write(&path, format!("{id}\n"));
     id
+}
+
+fn sync_item_collections(tx: &rusqlite::Transaction<'_>, item: &Item) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM item_collections WHERE item_id = ?1",
+        params![item.id],
+    )
+    .map_err(db_error)?;
+    for name in &item.collections {
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT id FROM collections WHERE name = ?1",
+                params![name],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let id = if let Some(id) = existing {
+            id
+        } else {
+            let id = ulid::Ulid::new().to_string();
+            tx.execute(
+                "INSERT INTO collections (id, name, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?3)",
+                params![id, name, item.updated_at],
+            )
+            .map_err(db_error)?;
+            id
+        };
+        tx.execute(
+            "INSERT OR IGNORE INTO item_collections (item_id, collection_id)
+             VALUES (?1, ?2)",
+            params![item.id, id],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
 }
 
 fn preview_body(body: &str) -> String {
@@ -3586,6 +3768,49 @@ mod tests {
         let items = store.list_items(None, 10).expect("list");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].lifecycle, Lifecycle::Active);
+    }
+
+    #[test]
+    fn rename_collection_updates_item_references() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let (item, event) = make_item("Reading item", "01JTESTITEM000000000000110");
+        store.append_event(&event, &item).expect("append");
+        append(
+            &store,
+            &item,
+            ItemCommand::Update {
+                id: item.id.clone(),
+                title: item.title.clone(),
+                body: item.body.clone(),
+                tags: None,
+                collections: Some(vec!["reading".to_owned()]),
+                relations: None,
+                blocks: None,
+                expected_version: item.version,
+            },
+        );
+        let collection = store
+            .list_collections()
+            .expect("collections")
+            .into_iter()
+            .find(|value| value.name == "reading")
+            .expect("reading");
+        store
+            .rename_collection(&collection.id, "reading-list", "2026-12-09T09:00:00Z")
+            .expect("rename")
+            .expect("collection");
+        let items = store.list_items(None, 10).expect("list");
+        assert!(
+            items
+                .iter()
+                .any(|value| value.collections.iter().any(|name| name == "reading-list"))
+        );
+        assert!(
+            items
+                .iter()
+                .all(|value| value.collections.iter().all(|name| name != "reading"))
+        );
     }
 
     #[test]

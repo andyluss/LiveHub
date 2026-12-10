@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 blake3.workspace = true
 base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lh-blocks = { path = "../lh-blocks" }
 lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }

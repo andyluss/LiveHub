@@ -433,6 +433,7 @@ pub trait ItemStore: Send + Sync {
         now: &str,
     ) -> Result<Asset, StoreError>;
     fn get_asset(&self, id: &str) -> Result<Option<(Asset, Vec<u8>)>, StoreError>;
+    fn thumbnail(&self, id: &str) -> Result<Option<Vec<u8>>, StoreError>;
     fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError>;
     fn gc_assets(&self) -> Result<usize, StoreError>;
     fn create_view(&self, view: &SavedView) -> Result<(), StoreError>;

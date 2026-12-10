@@ -97,6 +97,12 @@ pub struct Facets {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct SearchRebuildReport {
+    pub items: usize,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SearchPageResult {
     pub items: Vec<SearchPageItem>,
     pub total: usize,
@@ -388,6 +394,10 @@ impl<S: ItemStore> ItemService<S> {
         self.store
             .get_asset(id)?
             .ok_or_else(|| AppError::NotFound(id.to_owned()))
+    }
+
+    pub fn asset_thumbnail(&self, id: &str) -> Result<Option<Vec<u8>>, AppError> {
+        Ok(self.store.thumbnail(id)?)
     }
 
     pub fn list_assets(&self, limit: Option<usize>) -> Result<Vec<Asset>, AppError> {
@@ -925,11 +935,21 @@ impl<S: ItemStore> ItemService<S> {
     }
 
     pub fn rebuild_search(&self) -> Result<(), AppError> {
+        self.rebuild_search_report().map(|_| ())
+    }
+
+    pub fn rebuild_search_report(&self) -> Result<SearchRebuildReport, AppError> {
+        let started = std::time::Instant::now();
+        let mut items = 0usize;
         if let Some(search) = &self.search {
-            let items = self.store.list_items(None, usize::MAX)?;
-            search.rebuild(&items)?;
+            let all = self.store.list_items(None, usize::MAX)?;
+            items = all.len();
+            search.rebuild(&all)?;
         }
-        Ok(())
+        Ok(SearchRebuildReport {
+            items,
+            duration_ms: started.elapsed().as_millis() as u64,
+        })
     }
 
     pub fn search_is_empty(&self) -> Result<bool, AppError> {

@@ -1415,3 +1415,12 @@ button.small.danger {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+.block-image-preview {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}

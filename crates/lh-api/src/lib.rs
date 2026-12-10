@@ -157,6 +157,7 @@ where
                 .post(import_asset_bundle::<S>)
                 .layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
+        .route("/api/assets/{id}/thumbnail", get(get_asset_thumbnail::<S>))
         .route("/api/assets/{id}", get(get_asset::<S>))
         .route("/api/audit/checkpoint", post(create_checkpoint::<S>))
         .route("/api/audit/checkpoints", get(list_checkpoints::<S>))
@@ -535,6 +536,13 @@ fn dispatch<S: ItemStore>(
         "data.stats" => {
             let stats: Stats = state.service.stats().map_err(map_app_error)?;
             to_value(stats)
+        }
+        "search.rebuild" => {
+            let report = state
+                .service
+                .rebuild_search_report()
+                .map_err(map_app_error)?;
+            to_value(report)
         }
         "audit.verify" => {
             let report: AuditVerification = state.service.verify_audit().map_err(map_app_error)?;
@@ -1156,6 +1164,7 @@ fn asset_json(asset: &Asset) -> Value {
         "size": asset.size,
         "created_at": asset.created_at,
         "url": format!("/api/assets/{}", asset.id),
+        "thumbnail_url": format!("/api/assets/{}/thumbnail", asset.id),
     })
 }
 
@@ -1516,6 +1525,24 @@ fn build_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     }
     out.extend(std::iter::repeat_n(0u8, 1024));
     out
+}
+
+async fn get_asset_thumbnail<S>(
+    State(state): State<ApiState<S>>,
+    Path(id): Path<String>,
+) -> Response
+where
+    S: ItemStore + 'static,
+{
+    match state.service.asset_thumbnail(&id) {
+        Ok(Some(bytes)) => (
+            [(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"))],
+            Bytes::from(bytes),
+        )
+            .into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "thumbnail not found").into_response(),
+        Err(err) => api_error(err),
+    }
 }
 
 async fn get_asset<S>(State(state): State<ApiState<S>>, Path(id): Path<String>) -> Response

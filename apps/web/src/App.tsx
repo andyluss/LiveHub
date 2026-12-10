@@ -8,7 +8,7 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
-import { blocksToMarkdown, normalizeBlocks, toBlockDocument } from "./blocks";
+import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
 import { lineDiff } from "./diff";
 import {
   archiveItem,
@@ -26,6 +26,7 @@ import {
   getDiagnostics,
   getFacets,
   getStats,
+  rebuildSearch,
   applySyncPack,
   exportEncryptedBundle,
   exportSyncPack,
@@ -111,6 +112,7 @@ export default function App() {
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [gcBusy, setGcBusy] = useState(false);
+  const [rebuildBusy, setRebuildBusy] = useState(false);
   const [bundleImporting, setBundleImporting] = useState(false);
   const [manifest, setManifest] = useState<RestoreManifest | null>(null);
   const [manifestBusy, setManifestBusy] = useState(false);
@@ -723,6 +725,19 @@ export default function App() {
     }
   }
 
+  async function handleRebuildSearch() {
+    setRebuildBusy(true);
+    setError(null);
+    try {
+      const report = await rebuildSearch();
+      setStatus(`索引重建完成：${report.items} 条 / ${report.duration_ms}ms`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setRebuildBusy(false);
+    }
+  }
+
   async function handleGcAssets() {
     setGcBusy(true);
     setError(null);
@@ -747,9 +762,26 @@ export default function App() {
     setError(null);
     try {
       const asset = await uploadAsset(file);
-      const link = `[${asset.name}](${asset.url})`;
-      setBody((previous) => (previous ? `${previous}\n\n${link}` : link));
-      setStatus(`已上传附件 ${asset.name}`);
+      const block = emptyBlock(asset.mime.startsWith("image/") ? "image" : "attachment");
+      if (block.kind === "image") {
+        block.data = {
+          type: "image",
+          src: asset.url,
+          alt: asset.name,
+          caption: "",
+        };
+      } else {
+        block.data = {
+          type: "attachment",
+          name: asset.name,
+          path: asset.url,
+          mime: asset.mime,
+        };
+      }
+      const nextBlocks = [...editingBlocks, block];
+      setEditingBlocks(nextBlocks);
+      setBody(blocksToMarkdown(nextBlocks));
+      setStatus(`已插入 ${block.kind === "image" ? "图片" : "附件"}块 ${asset.name}`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -1343,6 +1375,14 @@ export default function App() {
               disabled={gcBusy}
             >
               {gcBusy ? "清理中…" : "清理未引用资产"}
+            </button>
+            <button
+              type="button"
+              className="small"
+              onClick={() => void handleRebuildSearch()}
+              disabled={rebuildBusy}
+            >
+              {rebuildBusy ? "重建中…" : "重建搜索索引"}
             </button>
           </div>
 

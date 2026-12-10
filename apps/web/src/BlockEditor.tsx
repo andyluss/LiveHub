@@ -267,6 +267,18 @@ function BlockNode({
                 onChange={(event) => onUpdate(path, { data: { ...data, type: "image", caption: event.target.value } })}
                 placeholder="caption"
               />
+              {String(data.src ?? "") ? (
+                <img
+                  className="block-image-preview"
+                  src={
+                    /^\/api\/assets\/[^/]+$/.test(String(data.src))
+                      ? `${String(data.src)}/thumbnail`
+                      : String(data.src)
+                  }
+                  alt={String(data.alt ?? "")}
+                  loading="lazy"
+                />
+              ) : null}
             </div>
           ) : block.kind === "attachment" ? (
             <div className="rich-fields">

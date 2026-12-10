@@ -146,6 +146,7 @@ export type Asset = {
   size: number;
   created_at: string;
   url: string;
+  thumbnail_url: string;
 };
 
 export type SavedView = {
@@ -255,6 +256,10 @@ export function listItems(options: {
     sort: options.sort,
     limit: options.limit ?? 100,
   });
+}
+
+export function rebuildSearch(): Promise<{ items: number; duration_ms: number }> {
+  return rpc<{ items: number; duration_ms: number }>("search.rebuild", {});
 }
 
 export function getFacets(lifecycle?: Lifecycle): Promise<Facets> {
