@@ -168,7 +168,7 @@
 ### E2 peer 推送（P1.68）
 
 已交付：sync.push_peer、UI 推送按钮；后台 pull+push 见 P1.74。  
-未做：ack、jitter、并发保护。
+已加 remote_head ack 与 jitter；未做：并发保护。
 
 
 ### F 桌面 CI（P1.69）

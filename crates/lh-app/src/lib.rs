@@ -922,6 +922,11 @@ impl<S: ItemStore + 'static> ItemService<S> {
         Ok(())
     }
 
+    pub fn update_sync_peer_remote_head(&self, id: &str, remote_head: i64) -> Result<(), AppError> {
+        self.store.update_sync_peer_remote_head(id, remote_head)?;
+        Ok(())
+    }
+
     pub fn sync_pack(&self, since: i64) -> Result<SyncPack, AppError> {
         Ok(self.store.sync_pack(since)?)
     }

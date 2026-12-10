@@ -135,6 +135,8 @@ pub struct SyncPeer {
     pub url: String,
     pub token: String,
     pub since_seq: i64,
+    #[serde(default)]
+    pub remote_head: i64,
     pub enabled: bool,
     pub last_synced_at: Option<String>,
     pub last_error: Option<String>,
@@ -516,6 +518,7 @@ pub trait ItemStore: Send + Sync {
         synced_at: &str,
         error: Option<&str>,
     ) -> Result<(), StoreError>;
+    fn update_sync_peer_remote_head(&self, id: &str, remote_head: i64) -> Result<(), StoreError>;
     fn sync_apply(
         &self,
         name: &str,

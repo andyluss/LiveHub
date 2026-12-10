@@ -572,6 +572,7 @@ export type SyncPeer = {
   url: string;
   token: string;
   since_seq: number;
+  remote_head: number;
   enabled: boolean;
   last_synced_at: string | null;
   last_error: string | null;
@@ -589,6 +590,7 @@ export function saveSyncPeer(input: {
   url: string;
   token: string;
   since_seq?: number;
+  remote_head?: number;
   enabled?: boolean;
 }): Promise<SyncPeer> {
   return rpc<SyncPeer>("sync.peers.save", input);

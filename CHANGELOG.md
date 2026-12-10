@@ -84,7 +84,7 @@
 - 自动推送（每 60s，失败退避）。
 - SSE 实时刷新（15s tick）。
 - 冲突逐字段 ours/theirs 合并。
-- 服务端后台同步调度（LIVEHUB_SYNC_INTERVAL_SECS，pull+push，jitter）。
+- 服务端后台同步调度（LIVEHUB_SYNC_INTERVAL_SECS，pull+push，jitter，ack）。
 - items.list 支持 collection_id。
 - 搜索支持 collection_id:。
 - item 读/写/搜索响应返回 collection_ids。

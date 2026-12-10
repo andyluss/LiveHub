@@ -112,6 +112,7 @@ impl SqliteStore {
                 url             TEXT NOT NULL,
                 token           TEXT NOT NULL,
                 since_seq       INTEGER NOT NULL DEFAULT 0,
+                remote_head     INTEGER NOT NULL DEFAULT 0,
                 enabled         INTEGER NOT NULL DEFAULT 1,
                 last_synced_at  TEXT,
                 last_error      TEXT,
@@ -168,6 +169,7 @@ impl SqliteStore {
         ensure_item_columns(&conn)?;
         ensure_collection_columns(&conn)?;
         ensure_saved_view_columns(&conn)?;
+        ensure_sync_peer_columns(&conn)?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_items_lifecycle ON items (lifecycle)",
             [],
@@ -1246,7 +1248,7 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, url, token, since_seq, enabled,
+                "SELECT id, name, url, token, since_seq, remote_head, enabled,
                         last_synced_at, last_error, created_at, updated_at
                  FROM sync_peers ORDER BY name",
             )
@@ -1259,11 +1261,12 @@ impl ItemStore for SqliteStore {
                     url: row.get(2)?,
                     token: row.get(3)?,
                     since_seq: row.get(4)?,
-                    enabled: row.get::<_, i64>(5)? != 0,
-                    last_synced_at: row.get(6)?,
-                    last_error: row.get(7)?,
-                    created_at: row.get(8)?,
-                    updated_at: row.get(9)?,
+                    remote_head: row.get(5)?,
+                    enabled: row.get::<_, i64>(6)? != 0,
+                    last_synced_at: row.get(7)?,
+                    last_error: row.get(8)?,
+                    created_at: row.get(9)?,
+                    updated_at: row.get(10)?,
                 })
             })
             .map_err(db_error)?;
@@ -1296,9 +1299,9 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         conn.execute(
             "INSERT INTO sync_peers
-                (id, name, url, token, since_seq, enabled,
+                (id, name, url, token, since_seq, remote_head, enabled,
                  last_synced_at, last_error, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 url = excluded.url,
@@ -1311,6 +1314,7 @@ impl ItemStore for SqliteStore {
                 peer.url,
                 peer.token,
                 peer.since_seq,
+                peer.remote_head,
                 if peer.enabled { 1 } else { 0 },
                 peer.last_synced_at,
                 peer.last_error,
@@ -1343,6 +1347,16 @@ impl ItemStore for SqliteStore {
              SET since_seq = ?2, last_synced_at = ?3, last_error = ?4
              WHERE id = ?1",
             params![id, since_seq, synced_at, error],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    fn update_sync_peer_remote_head(&self, id: &str, remote_head: i64) -> Result<(), StoreError> {
+        let conn = self.connect()?;
+        conn.execute(
+            "UPDATE sync_peers SET remote_head = ?2 WHERE id = ?1",
+            params![id, remote_head],
         )
         .map_err(db_error)?;
         Ok(())
@@ -2430,6 +2444,25 @@ fn ensure_saved_view_columns(conn: &Connection) -> Result<(), StoreError> {
         if !names.iter().any(|existing| existing == name) {
             conn.execute(ddl, []).map_err(db_error)?;
         }
+    }
+    Ok(())
+}
+
+fn ensure_sync_peer_columns(conn: &Connection) -> Result<(), StoreError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(sync_peers)")
+        .map_err(db_error)?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db_error)?;
+    if !names.iter().any(|existing| existing == "remote_head") {
+        conn.execute(
+            "ALTER TABLE sync_peers ADD COLUMN remote_head INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(db_error)?;
     }
     Ok(())
 }
@@ -3560,6 +3593,7 @@ mod tests {
             url: "http://127.0.0.1:8787".to_owned(),
             token: "secret".to_owned(),
             since_seq: 0,
+            remote_head: 0,
             enabled: true,
             last_synced_at: None,
             last_error: None,
@@ -3571,7 +3605,12 @@ mod tests {
         store
             .update_sync_peer_progress("peer-1", 42, "2026-12-09T08:00:00Z", None)
             .expect("progress");
-        assert_eq!(store.list_sync_peers().expect("list")[0].since_seq, 42);
+        store
+            .update_sync_peer_remote_head("peer-1", 99)
+            .expect("remote head");
+        let peers = store.list_sync_peers().expect("list");
+        assert_eq!(peers[0].since_seq, 42);
+        assert_eq!(peers[0].remote_head, 99);
         assert!(store.delete_sync_peer("peer-1").expect("delete"));
         assert!(store.list_sync_peers().expect("list").is_empty());
     }

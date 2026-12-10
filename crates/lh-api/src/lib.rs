@@ -717,6 +717,7 @@ fn dispatch<S: ItemStore + 'static>(
                 url: params.url,
                 token: params.token,
                 since_seq: params.since_seq.unwrap_or(0),
+                remote_head: params.remote_head.unwrap_or(0),
                 enabled: params.enabled.unwrap_or(true),
                 last_synced_at: params.last_synced_at,
                 last_error: params.last_error,
@@ -779,6 +780,27 @@ fn dispatch<S: ItemStore + 'static>(
                     Some(json!({ "detail": err.to_string() })),
                 )
             })?;
+            let remote_head = ureq::post(&format!("{url}/rpc"))
+                .header("Authorization", &format!("Bearer {}", peer.token))
+                .header("X-LiveHub-Request", "1")
+                .send_json(json!({
+                    "jsonrpc": "2.0",
+                    "id": "sync-ack",
+                    "method": "sync.status",
+                    "params": {}
+                }))
+                .ok()
+                .and_then(|response| response.into_body().read_json::<Value>().ok())
+                .and_then(|body| {
+                    body.get("result")
+                        .and_then(|result| result.get("head_seq"))
+                        .and_then(Value::as_i64)
+                });
+            if let Some(remote_head) = remote_head {
+                let _ = state
+                    .service
+                    .update_sync_peer_remote_head(&peer.id, remote_head);
+            }
             let _ = state.service.update_sync_peer_progress(
                 &peer.id,
                 peer.since_seq,
@@ -1246,6 +1268,7 @@ struct SyncPeerParams {
     url: String,
     token: String,
     since_seq: Option<i64>,
+    remote_head: Option<i64>,
     enabled: Option<bool>,
     last_synced_at: Option<String>,
     last_error: Option<String>,
