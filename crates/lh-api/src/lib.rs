@@ -540,10 +540,10 @@ fn dispatch<S: ItemStore>(
         }
         "sync.apply" => {
             let params: SyncApplyParams = parse_params(params)?;
-            let policy = if params.conflict_policy.as_deref() == Some("theirs") {
-                lh_ports::SyncConflictPolicy::Theirs
-            } else {
-                lh_ports::SyncConflictPolicy::Skip
+            let policy = match params.conflict_policy.as_deref() {
+                Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
+                Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
+                _ => lh_ports::SyncConflictPolicy::Skip,
             };
             let report = state
                 .service

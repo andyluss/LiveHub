@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use base64::Engine;
-use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
+use lh_domain::{Item, ItemEvent, Lifecycle, evolve, replay};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
@@ -1266,78 +1266,32 @@ impl ItemStore for SqliteStore {
                     skipped_events += events.len();
                     continue;
                 };
-                let at = now_rfc3339();
-                let version = current_item.version + 1;
-                let event = ItemEvent::Updated {
-                    id: item.id.clone(),
-                    title: item.title.clone(),
-                    body: item.body.clone(),
-                    at: at.clone(),
-                    version,
-                    tags: Some(item.tags.clone()),
-                    collections: Some(item.collections.clone()),
-                    relations: Some(item.relations.clone()),
-                    blocks: Some(item.blocks.clone()),
+                let common = existing.map_or(0, |existing| {
+                    existing
+                        .iter()
+                        .zip(events.iter())
+                        .take_while(|((_, payload), event)| payload == &event.payload_json)
+                        .count()
+                });
+                let merged = if policy == SyncConflictPolicy::Theirs {
+                    Some(item.clone())
+                } else if common > 0 {
+                    let base_events: Option<Vec<ItemEvent>> = events[..common]
+                        .iter()
+                        .map(|event| serde_json::from_str(&event.payload_json).ok())
+                        .collect();
+                    base_events
+                        .and_then(|events| replay(&events))
+                        .and_then(|base| merge_item_three_way(&base, &current_item, item))
+                } else {
+                    None
                 };
-                let payload = serde_json::to_string(&event)
-                    .map_err(|err| StoreError::Serialization(err.to_string()))?;
-                let next_seq: i64 = tx
-                    .query_row(
-                        "SELECT COALESCE(MAX(stream_seq), 0) + 1
-                         FROM events WHERE stream_id = ?1",
-                        params![stream_id],
-                        |row| row.get(0),
-                    )
-                    .map_err(db_error)?;
-                let prev_hash: String = tx
-                    .query_row(
-                        "SELECT hash FROM events ORDER BY global_seq DESC LIMIT 1",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(db_error)?
-                    .unwrap_or_else(|| "genesis".to_owned());
-                let event_id = ulid::Ulid::new().to_string();
-                let hash = event_hash(&prev_hash, &event_id, &payload, &at);
-                tx.execute(
-                    "INSERT INTO events
-                        (event_id, stream_id, stream_seq, event_type, payload_json,
-                         recorded_at, prev_hash, hash)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        event_id,
-                        stream_id,
-                        next_seq,
-                        event_type(&event),
-                        payload,
-                        at,
-                        prev_hash,
-                        hash
-                    ],
-                )
-                .map_err(db_error)?;
-                tx.execute(
-                    "INSERT OR REPLACE INTO items
-                        (id, title, body, created_at, updated_at, version, lifecycle,
-                         tags_json, collections_json, relations_json, blocks_json)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                    params![
-                        item.id,
-                        item.title,
-                        item.body,
-                        item.created_at,
-                        item.updated_at,
-                        item.version as i64,
-                        item.lifecycle.as_str(),
-                        serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
-                        serde_json::to_string(&item.collections)
-                            .unwrap_or_else(|_| "[]".to_owned()),
-                        serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned()),
-                        serde_json::to_string(&item.blocks).unwrap_or_else(|_| "{}".to_owned())
-                    ],
-                )
-                .map_err(db_error)?;
+                let Some(merged) = merged else {
+                    conflicted_streams += 1;
+                    skipped_events += events.len();
+                    continue;
+                };
+                append_item_update(&tx, &current_item, &merged)?;
                 applied_streams += 1;
                 applied_events += 1;
                 resolved_conflicts += 1;
@@ -1970,6 +1924,108 @@ fn event_type(event: &ItemEvent) -> &'static str {
     }
 }
 
+fn merge_field<T: PartialEq + Clone>(base: &T, ours: &T, theirs: &T) -> Option<T> {
+    if ours == theirs {
+        Some(ours.clone())
+    } else if ours == base {
+        Some(theirs.clone())
+    } else if theirs == base {
+        Some(ours.clone())
+    } else {
+        None
+    }
+}
+
+fn merge_item_three_way(base: &Item, ours: &Item, theirs: &Item) -> Option<Item> {
+    let mut merged = ours.clone();
+    merged.title = merge_field(&base.title, &ours.title, &theirs.title)?;
+    merged.body = merge_field(&base.body, &ours.body, &theirs.body)?;
+    merged.tags = merge_field(&base.tags, &ours.tags, &theirs.tags)?;
+    merged.collections = merge_field(&base.collections, &ours.collections, &theirs.collections)?;
+    merged.relations = merge_field(&base.relations, &ours.relations, &theirs.relations)?;
+    merged.blocks = merge_field(&base.blocks, &ours.blocks, &theirs.blocks)?;
+    Some(merged)
+}
+
+fn append_item_update(
+    tx: &rusqlite::Transaction<'_>,
+    current: &Item,
+    next: &Item,
+) -> Result<(), StoreError> {
+    let at = now_rfc3339();
+    let version = current.version + 1;
+    let event = ItemEvent::Updated {
+        id: next.id.clone(),
+        title: next.title.clone(),
+        body: next.body.clone(),
+        at: at.clone(),
+        version,
+        tags: Some(next.tags.clone()),
+        collections: Some(next.collections.clone()),
+        relations: Some(next.relations.clone()),
+        blocks: Some(next.blocks.clone()),
+    };
+    let payload =
+        serde_json::to_string(&event).map_err(|err| StoreError::Serialization(err.to_string()))?;
+    let next_seq: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(stream_seq), 0) + 1
+             FROM events WHERE stream_id = ?1",
+            params![next.id],
+            |row| row.get(0),
+        )
+        .map_err(db_error)?;
+    let prev_hash: String = tx
+        .query_row(
+            "SELECT hash FROM events ORDER BY global_seq DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(db_error)?
+        .unwrap_or_else(|| "genesis".to_owned());
+    let event_id = ulid::Ulid::new().to_string();
+    let hash = event_hash(&prev_hash, &event_id, &payload, &at);
+    tx.execute(
+        "INSERT INTO events
+            (event_id, stream_id, stream_seq, event_type, payload_json,
+             recorded_at, prev_hash, hash)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            event_id,
+            next.id,
+            next_seq,
+            event_type(&event),
+            payload,
+            at,
+            prev_hash,
+            hash
+        ],
+    )
+    .map_err(db_error)?;
+    tx.execute(
+        "INSERT OR REPLACE INTO items
+            (id, title, body, created_at, updated_at, version, lifecycle,
+             tags_json, collections_json, relations_json, blocks_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            current.id,
+            next.title,
+            next.body,
+            current.created_at,
+            at,
+            version as i64,
+            current.lifecycle.as_str(),
+            serde_json::to_string(&next.tags).unwrap_or_else(|_| "[]".to_owned()),
+            serde_json::to_string(&next.collections).unwrap_or_else(|_| "[]".to_owned()),
+            serde_json::to_string(&next.relations).unwrap_or_else(|_| "[]".to_owned()),
+            serde_json::to_string(&next.blocks).unwrap_or_else(|_| "{}".to_owned())
+        ],
+    )
+    .map_err(db_error)?;
+    Ok(())
+}
+
 fn event_hash(prev_hash: &str, event_id: &str, payload: &str, recorded_at: &str) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(prev_hash.as_bytes());
@@ -2553,6 +2609,130 @@ mod tests {
             "A"
         );
         assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn sync_apply_fields_merges_disjoint_changes() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000060");
+        source.append_event(&a_event, &a).expect("a");
+        append(
+            &source,
+            &a,
+            ItemCommand::Update {
+                id: a.id.clone(),
+                title: "A2".to_owned(),
+                body: "hello world".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: a.version,
+            },
+        );
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (same, same_event) = make_item("A", "01JTESTITEM000000000000060");
+        target.append_event(&same_event, &same).expect("same");
+        append(
+            &target,
+            &same,
+            ItemCommand::Update {
+                id: same.id.clone(),
+                title: "A".to_owned(),
+                body: "ours body".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: same.version,
+            },
+        );
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let report = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Fields)
+            .expect("fields");
+        assert_eq!(report.resolved_conflicts, 1);
+        assert_eq!(report.conflicted_streams, 0);
+        let merged = target.get_item(&same.id).expect("get").expect("exists");
+        assert_eq!(merged.title, "A2");
+        assert_eq!(merged.body, "ours body");
+        assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn sync_apply_fields_reports_conflicting_field() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000061");
+        source.append_event(&a_event, &a).expect("a");
+        append(
+            &source,
+            &a,
+            ItemCommand::Update {
+                id: a.id.clone(),
+                title: "theirs".to_owned(),
+                body: "hello world".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: a.version,
+            },
+        );
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (same, same_event) = make_item("A", "01JTESTITEM000000000000061");
+        target.append_event(&same_event, &same).expect("same");
+        append(
+            &target,
+            &same,
+            ItemCommand::Update {
+                id: same.id.clone(),
+                title: "ours".to_owned(),
+                body: "hello world".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: same.version,
+            },
+        );
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let report = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Fields)
+            .expect("fields");
+        assert_eq!(report.resolved_conflicts, 0);
+        assert_eq!(report.conflicted_streams, 1);
+        assert_eq!(
+            target
+                .get_item(&same.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "ours"
+        );
     }
 
     #[test]

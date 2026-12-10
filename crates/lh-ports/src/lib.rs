@@ -152,6 +152,7 @@ pub struct SyncApplyReport {
 pub enum SyncConflictPolicy {
     Skip,
     Theirs,
+    Fields,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
