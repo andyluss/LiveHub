@@ -1669,7 +1669,8 @@ export default function App() {
             />
             {syncStatus ? (
               <span className="sync-meta">
-                设备 {syncStatus.device_id.slice(0, 8)} · head {syncStatus.head_seq}
+                设备 {syncStatus.device_id.slice(0, 8)} · head {syncStatus.head_seq} · 向量{" "}
+                {Object.keys(syncStatus.vector_clock).length} 设备
               </span>
             ) : null}
             <details className="peer-settings">

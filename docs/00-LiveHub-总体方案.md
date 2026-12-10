@@ -1,7 +1,7 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.74（P1.77 collection_ids）
+> **文档版本**：v0.75（P1.78 向量观测）
 >
 > **日期**：2026-12-09
 >
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.74 已记录七项决策；P1.77 完成。签名/updater/7 天自用为外部项。*
+*v0.75 已记录七项决策；P1.78 完成。签名/updater/7 天自用为外部项。*

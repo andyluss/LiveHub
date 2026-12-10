@@ -1368,6 +1368,7 @@ impl ItemStore for SqliteStore {
             from_seq: since,
             to_seq,
             items: self.all_items()?,
+            vector_clock: vector_clock(events.iter().map(|event| event.hlc.as_str())),
             events,
         })
     }
@@ -1381,6 +1382,18 @@ impl ItemStore for SqliteStore {
             events: stats.events,
             head_seq,
             head_hash,
+            vector_clock: {
+                let conn = self.connect()?;
+                let mut stmt = conn
+                    .prepare("SELECT hlc FROM events WHERE hlc <> ''")
+                    .map_err(db_error)?;
+                let hlcs = stmt
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(db_error)?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(db_error)?;
+                vector_clock(hlcs.iter().map(String::as_str))
+            },
         })
     }
 
@@ -2993,6 +3006,20 @@ fn sync_item_collections(tx: &rusqlite::Transaction<'_>, item: &Item) -> Result<
         .map_err(db_error)?;
     }
     Ok(())
+}
+
+fn vector_clock<'a>(
+    hlcs: impl Iterator<Item = &'a str>,
+) -> std::collections::BTreeMap<String, u64> {
+    let mut clock = std::collections::BTreeMap::new();
+    for hlc in hlcs {
+        if let Some(device) = hlc.rsplit('-').next()
+            && !device.is_empty()
+        {
+            *clock.entry(device.to_owned()).or_insert(0) += 1;
+        }
+    }
+    clock
 }
 
 fn directory_size(path: &std::path::Path) -> u64 {

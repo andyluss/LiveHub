@@ -149,6 +149,8 @@ pub struct SyncPack {
     pub to_seq: i64,
     pub items: Vec<Item>,
     pub events: Vec<StoredEvent>,
+    #[serde(default)]
+    pub vector_clock: std::collections::BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +160,8 @@ pub struct SyncStatus {
     pub events: i64,
     pub head_seq: i64,
     pub head_hash: String,
+    #[serde(default)]
+    pub vector_clock: std::collections::BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

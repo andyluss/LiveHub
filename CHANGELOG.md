@@ -88,6 +88,7 @@
 - items.list 支持 collection_id。
 - 搜索支持 collection_id:。
 - item 读/写/搜索响应返回 collection_ids。
+- SyncPack/SyncStatus 暴露观测向量时钟。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

@@ -512,6 +512,7 @@ export type SyncStatus = {
   events: number;
   head_seq: number;
   head_hash: string;
+  vector_clock: Record<string, number>;
 };
 
 export type SyncPack = {
@@ -520,6 +521,7 @@ export type SyncPack = {
   to_seq: number;
   items: Item[];
   events: unknown[];
+  vector_clock: Record<string, number>;
 };
 
 export type SyncApplyReport = {

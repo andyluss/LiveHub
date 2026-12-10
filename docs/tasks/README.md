@@ -84,6 +84,7 @@
 | P1.75 | [P1.75：集合 ID 过滤](78-P1.75-collection-id-filter.md) | 已完成 |
 | P1.76 | [P1.76：collection_id: 搜索](79-P1.76-collection-id-query.md) | 已完成 |
 | P1.77 | [P1.77：items.list 返回 collection_ids](80-P1.77-collection-ids-response.md) | 已完成 |
+| P1.78 | [P1.78：向量时钟观测](81-P1.78-vector-clock.md) | 已完成 |
 
 ## 约定
 

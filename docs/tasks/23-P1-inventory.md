@@ -223,3 +223,9 @@
 
 已交付：item 读/写/搜索响应返回 collection_ids，名称兼容。  
 未做：get/search 全量、纯 ID 投影。
+
+
+### 向量时钟观测（P1.78）
+
+已交付：SyncPack/SyncStatus vector_clock（按设备计数）。  
+未做：完整 causal context、参与冲突裁决。
