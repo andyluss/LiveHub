@@ -161,14 +161,14 @@
 
 ### E2 冲突列表（P1.67）
 
-已交付：SyncApplyReport.conflicts（stream/title/fields/current/backup），UI 可展开查看。  
-未做：逐字段 ours/theirs、跳转。
+已交付：SyncApplyReport.conflicts（stream/title/fields/current/backup），UI 可展开查看；逐字段 ours/theirs 见 P1.73。  
+未做：冲突条目跳转。
 
 
 ### E2 peer 推送（P1.68）
 
-已交付：sync.push_peer、UI 推送按钮。  
-未做：ack、后台调度；失败会写 last_error 但不会自动重试/退避。
+已交付：sync.push_peer、UI 推送按钮；后台 pull+push 见 P1.74。  
+未做：ack、jitter、并发保护。
 
 
 ### F 桌面 CI（P1.69）
@@ -185,8 +185,8 @@
 
 ### E2 自动推送（P1.71）
 
-已交付：选中 peer 自动 push、失败退避、pull 携带 peer_id。  
-未做：ack、后台调度、jitter。
+已交付：选中 peer 自动 push、失败退避、pull 携带 peer_id；后台调度见 P1.74。  
+未做：ack、jitter。
 
 
 ### H SSE 实时刷新（P1.72）
@@ -204,13 +204,13 @@
 ### E2 后台调度（P1.74）
 
 已交付：LIVEHUB_SYNC_INTERVAL_SECS 定时 pull + push peer。  
-未做：自动 push、jitter、并发保护、后台任务状态。
+未做：jitter、并发保护、后台任务状态。
 
 
 ### 集合 ID 过滤（P1.75）
 
-已交付：items.list collection_id，内部解析 ID→名称。  
-未做：Item.collections 纯 ID 投影、collection_id: 搜索语法。
+已交付：items.list collection_id，内部解析 ID→名称；collection_id: 搜索见 P1.76。  
+未做：Item.collections 纯 ID 投影。
 
 
 ### collection_id: 搜索（P1.76）
@@ -222,7 +222,7 @@
 ### collection_ids 响应（P1.77）
 
 已交付：item 读/写/搜索响应返回 collection_ids，名称兼容。  
-未做：get/search 全量、纯 ID 投影。
+未做：纯 ID 投影。
 
 
 ### 向量时钟观测（P1.78）
