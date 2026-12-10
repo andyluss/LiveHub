@@ -13,7 +13,7 @@ use lh_domain::{
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, Backup,
     CheckpointVerification, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion,
-    SavedView, SearchCursor, SearchError, SearchHighlight, SearchIndex,
+    RestoreManifest, SavedView, SearchCursor, SearchError, SearchHighlight, SearchIndex,
     SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
@@ -683,6 +683,10 @@ impl<S: ItemStore> ItemService<S> {
 
     pub fn list_backups(&self) -> Result<Vec<Backup>, AppError> {
         Ok(self.store.list_backups()?)
+    }
+
+    pub fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, AppError> {
+        Ok(self.store.inspect_backup(name)?)
     }
 
     pub fn restore_backup(

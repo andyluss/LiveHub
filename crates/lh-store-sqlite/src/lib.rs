@@ -10,7 +10,8 @@ use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
     Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeReport,
-    SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
+    RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats,
+    StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -901,6 +902,61 @@ impl ItemStore for SqliteStore {
         }
         backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         Ok(backups)
+    }
+
+    fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, StoreError> {
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            return Err(StoreError::InvalidSnapshot(
+                "invalid backup name".to_owned(),
+            ));
+        }
+        let bytes = std::fs::read(self.backups_dir().join(name))
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let snapshot: Snapshot =
+            serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
+
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT id, title FROM items")
+            .map_err(db_error)?;
+        let current: std::collections::HashMap<String, String> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)?;
+        drop(stmt);
+
+        let mut new_titles = Vec::new();
+        let mut existing_titles = Vec::new();
+        let mut new_items = 0usize;
+        let mut existing_items = 0usize;
+        for item in &snapshot.items {
+            if let Some(title) = current.get(&item.id) {
+                existing_items += 1;
+                if existing_titles.len() < 50 {
+                    existing_titles.push(title.clone());
+                }
+            } else {
+                new_items += 1;
+                if new_titles.len() < 50 {
+                    new_titles.push(item.title.clone());
+                }
+            }
+        }
+
+        Ok(RestoreManifest {
+            name: name.to_owned(),
+            created_at: snapshot.exported_at,
+            schema_version: snapshot.schema_version,
+            items: snapshot.items.len(),
+            events: snapshot.events.len(),
+            assets: snapshot.assets.len(),
+            asset_bytes: snapshot.assets.iter().map(|asset| asset.size as u64).sum(),
+            new_items,
+            existing_items,
+            new_titles,
+            existing_titles,
+        })
     }
 
     fn clear_data(&self) -> Result<(), StoreError> {
@@ -1872,10 +1928,18 @@ mod tests {
         )
         .expect("copy");
 
+        let manifest = target.inspect_backup(&backup.name).expect("manifest");
+        assert_eq!(manifest.new_items, 2);
+        assert_eq!(manifest.existing_items, 0);
+        assert_eq!(manifest.asset_bytes, 0);
+
         let report = target.merge_backup(&backup.name).expect("merge");
         assert_eq!(report.added, 2);
         assert_eq!(report.skipped, 0);
         assert_eq!(target.stats().expect("stats").items, 3);
+        let after = target.inspect_backup(&backup.name).expect("manifest after");
+        assert_eq!(after.new_items, 0);
+        assert_eq!(after.existing_items, 2);
         let again = target.merge_backup(&backup.name).expect("merge again");
         assert_eq!(again.added, 0);
         assert_eq!(again.skipped, 2);

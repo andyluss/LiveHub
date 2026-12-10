@@ -77,6 +77,21 @@ pub struct Backup {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoreManifest {
+    pub name: String,
+    pub created_at: String,
+    pub schema_version: u32,
+    pub items: usize,
+    pub events: usize,
+    pub assets: usize,
+    pub asset_bytes: u64,
+    pub new_items: usize,
+    pub existing_items: usize,
+    pub new_titles: Vec<String>,
+    pub existing_titles: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergeReport {
     pub added: usize,
     pub skipped: usize,
@@ -334,6 +349,7 @@ pub trait ItemStore: Send + Sync {
     fn list_backups(&self) -> Result<Vec<Backup>, StoreError>;
     fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError>;
     fn merge_backup(&self, name: &str) -> Result<MergeReport, StoreError>;
+    fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, StoreError>;
     fn clear_data(&self) -> Result<(), StoreError>;
     fn diagnostics(&self) -> Result<Diagnostics, StoreError>;
     fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;

@@ -517,6 +517,14 @@ fn dispatch<S: ItemStore>(
             let backups = state.service.list_backups().map_err(map_app_error)?;
             to_value(backups)
         }
+        "backups.inspect" => {
+            let params: BackupRestoreParams = parse_params(params)?;
+            let manifest = state
+                .service
+                .inspect_backup(&params.name)
+                .map_err(map_app_error)?;
+            to_value(manifest)
+        }
         "backups.restore" => {
             let params: BackupRestoreParams = parse_params(params)?;
             let report = state
