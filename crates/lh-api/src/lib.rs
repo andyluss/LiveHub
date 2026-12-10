@@ -33,25 +33,75 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use tokio::io::AsyncReadExt;
 use tower_http::services::{ServeDir, ServeFile};
 
 #[derive(Clone)]
 pub struct SessionAuth {
-    token: Arc<str>,
+    token: Arc<RwLock<String>>,
+    path: Option<PathBuf>,
 }
 
 impl SessionAuth {
     pub fn new(token: impl Into<String>) -> Self {
         Self {
-            token: Arc::from(token.into()),
+            token: Arc::new(RwLock::new(token.into())),
+            path: None,
         }
     }
 
-    pub fn token(&self) -> &str {
-        &self.token
+    pub fn with_path(token: impl Into<String>, path: PathBuf) -> Self {
+        Self {
+            token: Arc::new(RwLock::new(token.into())),
+            path: Some(path),
+        }
     }
+
+    pub fn token(&self) -> String {
+        self.token
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    pub fn rotate(&self) -> Result<String, String> {
+        use rand::RngCore;
+        let mut bytes = [0u8; 32];
+        rand::rng().fill_bytes(&mut bytes);
+        let token = bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if let Some(path) = &self.path {
+            write_session_token(path, &token).map_err(|err| err.to_string())?;
+        }
+        *self
+            .token
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = token.clone();
+        Ok(token)
+    }
+}
+
+fn write_session_token(path: &std::path::Path, token: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(token.as_bytes())?;
+    file.write_all(b"\n")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 pub struct ApiState<S: ItemStore> {
@@ -157,7 +207,8 @@ where
     }
 
     let headers = request.headers();
-    let expected = state.auth.token().as_bytes();
+    let expected = state.auth.token();
+    let expected = expected.as_bytes();
     let via_bearer = bearer_token(headers).is_some_and(|token| constant_time_eq(token, expected));
     let via_cookie = cookie_value(headers, "livehub_session")
         .is_some_and(|token| constant_time_eq(token, expected));
@@ -550,6 +601,16 @@ fn dispatch<S: ItemStore>(
                 .sync_apply(&params.name, policy)
                 .map_err(map_app_error)?;
             to_value(report)
+        }
+        "auth.rotate" => {
+            state.auth.rotate().map_err(|err| {
+                RpcError::new(
+                    -32010,
+                    "failed to rotate session key",
+                    Some(json!({ "detail": err })),
+                )
+            })?;
+            Ok(json!({ "rotated": true }))
         }
         "sync.plan" => {
             let params: BackupRestoreParams = parse_params(params)?;

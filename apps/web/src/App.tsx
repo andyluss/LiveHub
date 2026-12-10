@@ -29,6 +29,7 @@ import {
   importAssetBundle,
   importSnapshot,
   inspectBackup,
+  rotateSessionKey,
   itemHistory,
   listBacklinks,
   listBackups,
@@ -777,6 +778,26 @@ export default function App() {
     }
   }
 
+  async function handleRotateSessionKey() {
+    if (
+      !window.confirm(
+        "轮换本地会话密钥？\n\n当前 CLI/脚本里的 token 会立即失效；页面会重新建立会话。",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await rotateSessionKey();
+      window.location.reload();
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleExportEncryptedBundle() {
     const passphrase = window.prompt("设置资产包口令（至少 8 位）") ?? "";
     if (passphrase.length < 8) {
@@ -1109,6 +1130,13 @@ export default function App() {
               disabled={busy}
             >
               导出加密包
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRotateSessionKey()}
+              disabled={busy}
+            >
+              轮换会话密钥
             </button>
             <button
               type="button"

@@ -458,6 +458,10 @@ export async function exportEncryptedBundle(passphrase: string): Promise<Blob> {
   return response.blob();
 }
 
+export function rotateSessionKey(): Promise<{ rotated: boolean }> {
+  return rpc("auth.rotate");
+}
+
 export function createBackup(keep = 10): Promise<Backup> {
   return rpc<Backup>("backups.create", { keep });
 }

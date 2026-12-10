@@ -65,7 +65,11 @@ async fn main() -> Result<()> {
         service.rebuild_search()?;
     }
     let app = router(
-        ApiState::new(service, VERSION, SessionAuth::new(token)),
+        ApiState::new(
+            service,
+            VERSION,
+            SessionAuth::with_path(token, vault.join(TOKEN_FILE)),
+        ),
         web_dir.clone(),
     );
 
