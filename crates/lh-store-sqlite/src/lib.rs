@@ -12,7 +12,8 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncPack, SyncPeer, SyncStatus,
+    SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncFieldChoice, SyncFieldSide, SyncPack,
+    SyncPeer, SyncStatus,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1462,6 +1463,23 @@ impl ItemStore for SqliteStore {
         snapshot: &Snapshot,
         policy: SyncConflictPolicy,
     ) -> Result<SyncApplyReport, StoreError> {
+        self.sync_apply_snapshot_choices(snapshot, policy, &[])
+    }
+
+    fn sync_apply_snapshot_choices(
+        &self,
+        snapshot: &Snapshot,
+        policy: SyncConflictPolicy,
+        choices: &[SyncFieldChoice],
+    ) -> Result<SyncApplyReport, StoreError> {
+        let choices_by_stream: std::collections::HashMap<&str, Vec<&SyncFieldChoice>> = choices
+            .iter()
+            .fold(std::collections::HashMap::new(), |mut map, choice| {
+                map.entry(choice.stream_id.as_str())
+                    .or_insert_with(Vec::new)
+                    .push(choice);
+                map
+            });
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
@@ -1631,7 +1649,10 @@ impl ItemStore for SqliteStore {
                                 .collect(),
                         )
                     });
-                let merged = if policy == SyncConflictPolicy::Theirs {
+                let merged = if let Some(stream_choices) = choices_by_stream.get(stream_id.as_str())
+                {
+                    merge_item_manual(&current_item, item, &stream_id, stream_choices)
+                } else if policy == SyncConflictPolicy::Theirs {
                     Some(item.clone())
                 } else if policy == SyncConflictPolicy::FieldLww {
                     match (&ours_history, &theirs_history) {
@@ -2543,6 +2564,38 @@ fn merge_set_history(
             }
         })
         .collect()
+}
+
+fn merge_item_manual(
+    ours: &Item,
+    theirs: &Item,
+    stream_id: &str,
+    choices: &[&SyncFieldChoice],
+) -> Option<Item> {
+    let pick = |field: &str| {
+        choices
+            .iter()
+            .find(|choice| choice.field == field && choice.stream_id == stream_id)
+            .map(|choice| choice.side)
+    };
+    let mut merged = ours.clone();
+    macro_rules! merge {
+        ($field:ident, $name:literal) => {
+            if ours.$field != theirs.$field {
+                match pick($name)? {
+                    SyncFieldSide::Ours => {}
+                    SyncFieldSide::Theirs => merged.$field = theirs.$field.clone(),
+                }
+            }
+        };
+    }
+    merge!(title, "title");
+    merge!(body, "body");
+    merge!(tags, "tags");
+    merge!(collections, "collections");
+    merge!(relations, "relations");
+    merge!(blocks, "blocks");
+    Some(merged)
 }
 
 fn conflict_fields(current: &Item, theirs: &Item) -> Vec<String> {
@@ -3613,6 +3666,31 @@ mod tests {
         store.observe_hlc("9999999999999-00004-remote");
         let next = store.next_hlc();
         assert!(next.starts_with("9999999999999-00005-"));
+    }
+
+    #[test]
+    fn manual_merge_uses_field_choices() {
+        let (mut ours, _) = make_item("Ours", "01JTESTITEM000000000000130");
+        ours.tags = vec!["ours-tag".to_owned()];
+        let mut theirs = ours.clone();
+        theirs.title = "Theirs".to_owned();
+        theirs.tags = vec!["theirs-tag".to_owned()];
+        let choices = [
+            SyncFieldChoice {
+                stream_id: ours.id.clone(),
+                field: "title".to_owned(),
+                side: SyncFieldSide::Theirs,
+            },
+            SyncFieldChoice {
+                stream_id: ours.id.clone(),
+                field: "tags".to_owned(),
+                side: SyncFieldSide::Ours,
+            },
+        ];
+        let refs: Vec<&SyncFieldChoice> = choices.iter().collect();
+        let merged = merge_item_manual(&ours, &theirs, &ours.id, &refs).expect("merge");
+        assert_eq!(merged.title, "Theirs");
+        assert_eq!(merged.tags, vec!["ours-tag".to_owned()]);
     }
 
     #[test]

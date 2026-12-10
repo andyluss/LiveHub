@@ -162,6 +162,10 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncReport, setSyncReport] = useState<import("./api").SyncApplyReport | null>(null);
   const [syncPeers, setSyncPeers] = useState<SyncPeer[]>([]);
+  const [lastSyncPack, setLastSyncPack] = useState<SyncPack | null>(null);
+  const [fieldChoices, setFieldChoices] = useState<
+    Record<string, Record<string, "ours" | "theirs">>
+  >({});
   const [syncBusy, setSyncBusy] = useState(false);
   const [peerUrl, setPeerUrl] = useState(
     () => window.localStorage.getItem("livehub.sync.peer") ?? "",
@@ -1132,6 +1136,32 @@ export default function App() {
     };
   }, [autoPush, selectedPeerId, view]);
 
+  async function handleApplyFieldChoices() {
+    if (!lastSyncPack) return;
+    const choices = Object.entries(fieldChoices).flatMap(([streamId, fields]) =>
+      Object.entries(fields).map(([field, side]) => ({
+        stream_id: streamId,
+        field,
+        side,
+      })),
+    );
+    if (choices.length === 0) {
+      setError("还没有选择字段");
+      return;
+    }
+    setSyncBusy(true);
+    try {
+      const report = await applySyncPack(lastSyncPack, "fields", choices);
+      setSyncReport(report);
+      await refresh(view);
+      setStatus(`字段选择已应用：${report.resolved_conflicts} stream`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   async function handleExportSyncPack() {
     setSyncBusy(true);
     setError(null);
@@ -1162,6 +1192,8 @@ export default function App() {
     setError(null);
     try {
       const pack = JSON.parse(await file.text()) as SyncPack;
+      setLastSyncPack(pack);
+      setFieldChoices({});
       const report = await applySyncPack(pack, "fields");
       setSyncReport(report);
       await refresh(view);
@@ -2482,6 +2514,35 @@ export default function App() {
                         <pre>{conflict.backup_body}</pre>
                       </div>
                     </div>
+                    <div className="conflict-choices">
+                      {conflict.fields.map((field) => (
+                        <span key={field} className="conflict-choice">
+                          {field}
+                          {(["ours", "theirs"] as const).map((side) => (
+                            <button
+                              key={side}
+                              type="button"
+                              className={`small ${
+                                fieldChoices[conflict.stream_id]?.[field] === side
+                                  ? "active"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                setFieldChoices((previous) => ({
+                                  ...previous,
+                                  [conflict.stream_id]: {
+                                    ...(previous[conflict.stream_id] ?? {}),
+                                    [field]: side,
+                                  },
+                                }))
+                              }
+                            >
+                              {side === "ours" ? "当前" : "备份"}
+                            </button>
+                          ))}
+                        </span>
+                      ))}
+                    </div>
                   </details>
                 ))}
                 {syncReport.conflicts.length > 10 ? " …" : ""}
@@ -2491,6 +2552,16 @@ export default function App() {
               <p className="hint">同步完成，没有未解决冲突。</p>
             )}
             <div className="modal-actions">
+              {lastSyncPack && syncReport.conflicts.length > 0 ? (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void handleApplyFieldChoices()}
+                  disabled={syncBusy}
+                >
+                  应用字段选择
+                </button>
+              ) : null}
               <button type="button" className="primary" onClick={() => setSyncReport(null)}>
                 关闭
               </button>

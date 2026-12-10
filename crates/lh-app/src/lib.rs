@@ -15,7 +15,7 @@ use lh_ports::{
     CheckpointVerification, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore,
     ItemVersion, MergeConflict, RestoreManifest, SavedView, SearchCursor, SearchError,
     SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
-    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncPeer, SyncStatus,
+    SyncApplyReport, SyncConflictPolicy, SyncFieldChoice, SyncPack, SyncPeer, SyncStatus,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -893,6 +893,19 @@ impl<S: ItemStore + 'static> ItemService<S> {
         policy: SyncConflictPolicy,
     ) -> Result<SyncApplyReport, AppError> {
         let report = self.store.sync_apply_snapshot(snapshot, policy)?;
+        self.rebuild_search()?;
+        Ok(report)
+    }
+
+    pub fn sync_apply_snapshot_choices(
+        &self,
+        snapshot: &Snapshot,
+        policy: SyncConflictPolicy,
+        choices: &[SyncFieldChoice],
+    ) -> Result<SyncApplyReport, AppError> {
+        let report = self
+            .store
+            .sync_apply_snapshot_choices(snapshot, policy, choices)?;
         self.rebuild_search()?;
         Ok(report)
     }

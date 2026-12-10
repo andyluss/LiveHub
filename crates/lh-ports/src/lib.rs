@@ -182,6 +182,20 @@ pub struct SyncApplyReport {
     pub conflicts: Vec<SyncConflict>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncFieldSide {
+    Ours,
+    Theirs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncFieldChoice {
+    pub stream_id: String,
+    pub field: String,
+    pub side: SyncFieldSide,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncConflict {
     pub stream_id: String,
@@ -498,6 +512,12 @@ pub trait ItemStore: Send + Sync {
         &self,
         snapshot: &Snapshot,
         policy: SyncConflictPolicy,
+    ) -> Result<SyncApplyReport, StoreError>;
+    fn sync_apply_snapshot_choices(
+        &self,
+        snapshot: &Snapshot,
+        policy: SyncConflictPolicy,
+        choices: &[SyncFieldChoice],
     ) -> Result<SyncApplyReport, StoreError>;
     fn clear_data(&self) -> Result<(), StoreError>;
     fn diagnostics(&self) -> Result<Diagnostics, StoreError>;

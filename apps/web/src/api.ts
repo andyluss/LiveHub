@@ -548,10 +548,12 @@ export function exportSyncPack(since = 0): Promise<SyncPack> {
 export function applySyncPack(
   pack: SyncPack,
   conflictPolicy: "skip" | "theirs" | "fields" | "lww" | "field_lww" = "fields",
+  fieldChoices: { stream_id: string; field: string; side: "ours" | "theirs" }[] = [],
 ): Promise<SyncApplyReport> {
   return rpc<SyncApplyReport>("sync.apply_pack", {
     pack,
     conflict_policy: conflictPolicy,
+    field_choices: fieldChoices,
   });
 }
 

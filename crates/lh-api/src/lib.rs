@@ -853,7 +853,11 @@ fn dispatch<S: ItemStore + 'static>(
             };
             let report = state
                 .service
-                .sync_apply_snapshot(&snapshot, policy)
+                .sync_apply_snapshot_choices(
+                    &snapshot,
+                    policy,
+                    params.field_choices.as_deref().unwrap_or(&[]),
+                )
                 .map_err(map_app_error)?;
             to_value(report)
         }
@@ -1237,6 +1241,7 @@ struct SyncPackParams {
 struct SyncApplyPackParams {
     pack: lh_ports::SyncPack,
     conflict_policy: Option<String>,
+    field_choices: Option<Vec<lh_ports::SyncFieldChoice>>,
 }
 
 #[derive(Debug, Deserialize)]
