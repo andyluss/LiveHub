@@ -26,6 +26,7 @@ import {
   getDiagnostics,
   getFacets,
   getStats,
+  cancelRebuildSearch,
   getRebuildStatus,
   startRebuildSearch,
   applySyncPack,
@@ -876,6 +877,15 @@ export default function App() {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     await importMarkdownFiles(files);
+  }
+
+  async function handleCancelRebuild() {
+    try {
+      await cancelRebuildSearch();
+      setStatus("已请求取消索引重建");
+    } catch (err) {
+      setError(asMessage(err));
+    }
   }
 
   async function handleRebuildSearch() {
@@ -1878,6 +1888,11 @@ export default function App() {
             >
               {rebuildBusy ? "重建中…" : "重建搜索索引"}
             </button>
+            {rebuildBusy ? (
+              <button type="button" className="small danger" onClick={() => void handleCancelRebuild()}>
+                取消重建
+              </button>
+            ) : null}
           </div>
 
           <div className="divider" />

@@ -412,7 +412,7 @@ pub trait SearchIndex: Send + Sync {
     fn rebuild_with_progress(
         &self,
         items: &[Item],
-        progress: &mut dyn FnMut(usize, usize),
+        progress: &mut dyn FnMut(usize, usize) -> bool,
     ) -> Result<(), SearchError> {
         let _ = progress;
         self.rebuild(items)

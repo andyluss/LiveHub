@@ -621,6 +621,10 @@ fn dispatch<S: ItemStore + 'static>(
             let status = state.service.rebuild_status();
             to_value(status)
         }
+        "search.rebuild_cancel" => {
+            let status = state.service.cancel_rebuild();
+            to_value(status)
+        }
         "audit.verify" => {
             let report: AuditVerification = state.service.verify_audit().map_err(map_app_error)?;
             to_value(report)

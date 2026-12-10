@@ -134,6 +134,7 @@ struct RebuildState {
     total: usize,
     done: usize,
     error: Option<String>,
+    cancel: bool,
 }
 
 impl<S: ItemStore + 'static> ItemService<S> {
@@ -1059,6 +1060,7 @@ impl<S: ItemStore + 'static> ItemService<S> {
         state.total = 0;
         state.done = 0;
         state.error = None;
+        state.cancel = false;
         drop(state);
 
         let store = Arc::clone(&self.store);
@@ -1073,10 +1075,12 @@ impl<S: ItemStore + 'static> ItemService<S> {
                     let progress = Arc::clone(&shared);
                     search
                         .rebuild_with_progress(&items, &mut |done, total| {
-                            if let Ok(mut state) = progress.lock() {
-                                state.done = done;
-                                state.total = total;
-                            }
+                            let Ok(mut state) = progress.lock() else {
+                                return false;
+                            };
+                            state.done = done;
+                            state.total = total;
+                            !state.cancel
                         })
                         .map_err(|error| error.to_string())?;
                 }
@@ -1102,6 +1106,19 @@ impl<S: ItemStore + 'static> ItemService<S> {
             progress: 0,
             error: None,
         }
+    }
+
+    pub fn cancel_rebuild(&self) -> RebuildStatus {
+        {
+            let mut state = self
+                .rebuild
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if state.running {
+                state.cancel = true;
+            }
+        }
+        self.rebuild_status()
     }
 
     pub fn rebuild_status(&self) -> RebuildStatus {

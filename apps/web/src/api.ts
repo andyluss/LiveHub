@@ -279,6 +279,10 @@ export function getRebuildStatus(): Promise<RebuildStatus> {
   return rpc<RebuildStatus>("search.rebuild_status", {});
 }
 
+export function cancelRebuildSearch(): Promise<RebuildStatus> {
+  return rpc<RebuildStatus>("search.rebuild_cancel", {});
+}
+
 export function rebuildSearch(): Promise<{ items: number; duration_ms: number }> {
   return rpc<{ items: number; duration_ms: number }>("search.rebuild", {});
 }

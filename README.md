@@ -83,7 +83,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **同步墓碑**：tag/collection 由历史重建 add/remove，同时间 remove 胜出。
 - **事件 HLC**：固定宽度物理时间-计数器-设备，field_lww 优先 HLC。
 - **桌面/同步/RSS**：密度、快捷键、文件拖入、Tauri 全局快捷键、Peer 自动拉取、RSS、30s 刷新、Linux CI。
-- **异步索引重建**：`search.rebuild_async/status`，UI 轮询进度（每 256 条）。
+- **异步索引重建**：`search.rebuild_async/status/cancel`，UI 进度/取消（每 256 条）。
 - **诊断指标**：vault/index 磁盘大小。
 - **同步 peer 表**：URL/token/cursor/last_sync 持久化。
 - **同步冲突列表**：报告返回冲突 stream id/字段，UI 展示。

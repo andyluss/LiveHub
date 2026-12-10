@@ -406,13 +406,13 @@ impl SearchIndex for TantivyIndex {
     }
 
     fn rebuild(&self, items: &[Item]) -> Result<(), SearchError> {
-        self.rebuild_with_progress(items, &mut |_, _| {})
+        self.rebuild_with_progress(items, &mut |_, _| true)
     }
 
     fn rebuild_with_progress(
         &self,
         items: &[Item],
-        progress: &mut dyn FnMut(usize, usize),
+        progress: &mut dyn FnMut(usize, usize) -> bool,
     ) -> Result<(), SearchError> {
         let mut writer = self.lock_writer()?;
         writer.delete_all_documents().map_err(tantivy_error)?;
@@ -420,15 +420,15 @@ impl SearchIndex for TantivyIndex {
             writer
                 .add_document(self.document(item))
                 .map_err(tantivy_error)?;
-            if index % 256 == 0 {
-                progress(index + 1, items.len());
+            if index % 256 == 0 && !progress(index + 1, items.len()) {
+                return Err(SearchError::Backend("search rebuild cancelled".to_owned()));
             }
         }
         writer.commit().map_err(tantivy_error)?;
         drop(writer);
         self.reader.reload().map_err(tantivy_error)?;
         self.generation.fetch_add(1, Ordering::SeqCst);
-        progress(items.len(), items.len());
+        let _ = progress(items.len(), items.len());
         Ok(())
     }
 
@@ -1295,9 +1295,17 @@ mod tests {
         ];
         let mut seen = Vec::new();
         index
-            .rebuild_with_progress(&items, &mut |done, total| seen.push((done, total)))
+            .rebuild_with_progress(&items, &mut |done, total| {
+                seen.push((done, total));
+                true
+            })
             .expect("rebuild");
         assert_eq!(seen.last(), Some(&(3, 3)));
+
+        let error = index
+            .rebuild_with_progress(&items, &mut |_, _| false)
+            .expect_err("cancel should abort");
+        assert!(error.to_string().contains("cancelled"));
     }
 
     #[test]
