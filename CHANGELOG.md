@@ -60,6 +60,7 @@
 - 行级 diff/删除预览：manifest 增加 removed 列表与正文 LCS diff。
 - 看板列/拖拽测试、流式 bundle、sync.apply 新 stream 事件重链。
 - 已有 stream 前缀合并、Block diff、删除详情。
+- age 加密资产包导出/导入。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

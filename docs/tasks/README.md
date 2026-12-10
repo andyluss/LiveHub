@@ -51,6 +51,7 @@
 | P1.42 | [P1.42：新 stream 事件级同步](45-P1.42-sync-apply.md) | 已完成（新 stream） |
 | P1.43 | [P1.43：已有 stream 前缀合并](46-P1.43-existing-stream-merge.md) | 已完成（prefix） |
 | P1.44 | [P1.44：Block diff 与删除详情](47-P1.44-block-diff-removed-details.md) | 已完成 |
+| P1.45 | [P1.45：age 加密资产包](48-P1.45-encrypted-bundle.md) | 加密完成；磁盘流式未做 |
 
 ## 约定
 
