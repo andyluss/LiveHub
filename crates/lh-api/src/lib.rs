@@ -591,12 +591,7 @@ fn dispatch<S: ItemStore>(
         }
         "sync.apply" => {
             let params: SyncApplyParams = parse_params(params)?;
-            let policy = match params.conflict_policy.as_deref() {
-                Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
-                Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
-                Some("lww") => lh_ports::SyncConflictPolicy::Lww,
-                _ => lh_ports::SyncConflictPolicy::Skip,
-            };
+            let policy = parse_sync_policy(params.conflict_policy.as_deref());
             let report = state
                 .service
                 .sync_apply(&params.name, policy)
@@ -613,18 +608,37 @@ fn dispatch<S: ItemStore>(
             })?;
             Ok(json!({ "rotated": true }))
         }
+        "sync.pack" => {
+            let params: SyncPackParams = parse_params(params)?;
+            let pack = state
+                .service
+                .sync_pack(params.since.unwrap_or(0))
+                .map_err(map_app_error)?;
+            to_value(pack)
+        }
+        "sync.apply_pack" => {
+            let params: SyncApplyPackParams = parse_params(params)?;
+            let policy = parse_sync_policy(params.conflict_policy.as_deref());
+            let snapshot = lh_ports::Snapshot {
+                schema_version: lh_ports::SNAPSHOT_SCHEMA_VERSION,
+                exported_at: "remote".to_owned(),
+                items: params.pack.items,
+                events: params.pack.events,
+                assets: Vec::new(),
+            };
+            let report = state
+                .service
+                .sync_apply_snapshot(&snapshot, policy)
+                .map_err(map_app_error)?;
+            to_value(report)
+        }
         "sync.status" => {
             let status = state.service.sync_status().map_err(map_app_error)?;
             to_value(status)
         }
         "sync.apply_snapshot" => {
             let params: SyncSnapshotParams = parse_params(params)?;
-            let policy = match params.conflict_policy.as_deref() {
-                Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
-                Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
-                Some("lww") => lh_ports::SyncConflictPolicy::Lww,
-                _ => lh_ports::SyncConflictPolicy::Skip,
-            };
+            let policy = parse_sync_policy(params.conflict_policy.as_deref());
             let report = state
                 .service
                 .sync_apply_snapshot(&params.snapshot, policy)
@@ -906,6 +920,26 @@ struct BackupParams {
 #[derive(Debug, Deserialize)]
 struct SyncApplyParams {
     name: String,
+    conflict_policy: Option<String>,
+}
+
+fn parse_sync_policy(policy: Option<&str>) -> lh_ports::SyncConflictPolicy {
+    match policy {
+        Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
+        Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
+        Some("lww") => lh_ports::SyncConflictPolicy::Lww,
+        _ => lh_ports::SyncConflictPolicy::Skip,
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncPackParams {
+    since: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncApplyPackParams {
+    pack: lh_ports::SyncPack,
     conflict_policy: Option<String>,
 }
 

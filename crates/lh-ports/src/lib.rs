@@ -127,6 +127,15 @@ pub struct RestoreManifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncPack {
+    pub device_id: String,
+    pub from_seq: i64,
+    pub to_seq: i64,
+    pub items: Vec<Item>,
+    pub events: Vec<StoredEvent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncStatus {
     pub device_id: String,
     pub items: i64,
@@ -434,6 +443,7 @@ pub trait ItemStore: Send + Sync {
     fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, StoreError>;
     fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, StoreError>;
     fn sync_status(&self) -> Result<SyncStatus, StoreError>;
+    fn sync_pack(&self, since: i64) -> Result<SyncPack, StoreError>;
     fn sync_apply(
         &self,
         name: &str,

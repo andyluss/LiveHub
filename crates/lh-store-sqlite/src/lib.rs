@@ -12,7 +12,7 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport, SyncConflictPolicy, SyncStatus,
+    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncStatus,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1101,6 +1101,30 @@ impl ItemStore for SqliteStore {
         })
     }
 
+    fn sync_pack(&self, since: i64) -> Result<SyncPack, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT global_seq, event_id, stream_id, stream_seq, event_type,
+                        payload_json, recorded_at, prev_hash, hash
+                 FROM events WHERE global_seq > ?1 ORDER BY global_seq ASC",
+            )
+            .map_err(db_error)?;
+        let events = stmt
+            .query_map(params![since], row_to_event)
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+        let to_seq = events.last().map_or(since, |event| event.global_seq);
+        Ok(SyncPack {
+            device_id: self.device_id.clone(),
+            from_seq: since,
+            to_seq,
+            items: self.all_items()?,
+            events,
+        })
+    }
+
     fn sync_status(&self) -> Result<SyncStatus, StoreError> {
         let stats = self.stats()?;
         let (head_seq, head_hash) = self.current_head()?;
@@ -1970,8 +1994,20 @@ fn merge_item_three_way(base: &Item, ours: &Item, theirs: &Item) -> Option<Item>
     let mut merged = ours.clone();
     merged.title = merge_field(&base.title, &ours.title, &theirs.title)?;
     merged.body = merge_field(&base.body, &ours.body, &theirs.body)?;
-    merged.tags = merge_field(&base.tags, &ours.tags, &theirs.tags)?;
-    merged.collections = merge_field(&base.collections, &ours.collections, &theirs.collections)?;
+    let mut tags = ours.tags.clone();
+    for tag in &theirs.tags {
+        if !tags.contains(tag) {
+            tags.push(tag.clone());
+        }
+    }
+    merged.tags = tags;
+    let mut collections = ours.collections.clone();
+    for collection in &theirs.collections {
+        if !collections.contains(collection) {
+            collections.push(collection.clone());
+        }
+    }
+    merged.collections = collections;
     merged.relations = merge_field(&base.relations, &ours.relations, &theirs.relations)?;
     merged.blocks = merge_field(&base.blocks, &ours.blocks, &theirs.blocks)?;
     Some(merged)
@@ -2671,6 +2707,38 @@ mod tests {
     }
 
     #[test]
+    fn sync_pack_filters_by_cursor_and_applies() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("Pack A", "01JTESTITEM000000000000080");
+        source.append_event(&a_event, &a).expect("a");
+        let (b, b_event) = make_item("Pack B", "01JTESTITEM000000000000081");
+        source.append_event(&b_event, &b).expect("b");
+
+        let pack = source.sync_pack(0).expect("pack");
+        assert_eq!(pack.events.len(), 2);
+        assert_eq!(pack.from_seq, 0);
+        assert_eq!(pack.to_seq, 2);
+        let empty = source.sync_pack(pack.to_seq).expect("empty pack");
+        assert!(empty.events.is_empty());
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let snapshot = Snapshot {
+            schema_version: SNAPSHOT_SCHEMA_VERSION,
+            exported_at: "remote".to_owned(),
+            items: pack.items,
+            events: pack.events,
+            assets: Vec::new(),
+        };
+        let report = target
+            .sync_apply_snapshot(&snapshot, SyncConflictPolicy::Skip)
+            .expect("apply pack");
+        assert_eq!(report.applied_streams, 2);
+        assert_eq!(target.stats().expect("stats").items, 2);
+    }
+
+    #[test]
     fn sync_apply_snapshot_accepts_remote_snapshot() {
         let source_dir = tempdir().expect("source dir");
         let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
@@ -2748,6 +2816,63 @@ mod tests {
         assert_eq!(merged.title, "A2");
         assert_eq!(merged.body, "ours body");
         assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn sync_apply_fields_union_tags() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000090");
+        source.append_event(&a_event, &a).expect("a");
+        append(
+            &source,
+            &a,
+            ItemCommand::Update {
+                id: a.id.clone(),
+                title: "A".to_owned(),
+                body: "hello world".to_owned(),
+                tags: Some(vec!["theirs".to_owned()]),
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: a.version,
+            },
+        );
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (same, same_event) = make_item("A", "01JTESTITEM000000000000090");
+        target.append_event(&same_event, &same).expect("same");
+        append(
+            &target,
+            &same,
+            ItemCommand::Update {
+                id: same.id.clone(),
+                title: "A".to_owned(),
+                body: "hello world".to_owned(),
+                tags: Some(vec!["ours".to_owned()]),
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: same.version,
+            },
+        );
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        target
+            .sync_apply(&backup.name, SyncConflictPolicy::Fields)
+            .expect("fields");
+        let merged = target.get_item(&same.id).expect("get").expect("exists");
+        assert!(merged.tags.contains(&"ours".to_owned()));
+        assert!(merged.tags.contains(&"theirs".to_owned()));
     }
 
     #[test]
