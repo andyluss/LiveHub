@@ -553,20 +553,30 @@ export default function App() {
     }
   }
 
-  async function handleRestoreBackup(name: string, replace = false) {
+  async function handleRestoreBackup(
+    name: string,
+    replace = false,
+    merge = false,
+  ) {
     const message = replace
       ? `用备份 ${name} 覆盖当前 vault？\n\n会先自动创建 pre_restore 备份，但当前数据会从主库移除。`
-      : `从备份 ${name} 恢复？仅空 vault 可用。`;
+      : merge
+        ? `从备份 ${name} 合并缺失条目？\n\n不会覆盖现有条目；会先创建 pre_restore 备份。`
+        : `从备份 ${name} 恢复？仅空 vault 可用。`;
     if (!window.confirm(message)) {
       return;
     }
     setBackupBusy(true);
     setError(null);
     try {
-      const report = await restoreBackup(name, replace);
+      const report = await restoreBackup(name, replace, merge);
       await refresh(view);
       const pre = report.pre_backup ? `；pre_restore=${report.pre_backup}` : "";
-      setStatus(`已恢复 ${report.items} 条目 / ${report.events} 事件${pre}`);
+      setStatus(
+        report.merged
+          ? `已合并：新增 ${report.added} / 跳过 ${report.skipped}${pre}`
+          : `已恢复 ${report.items} 条目 / ${report.events} 事件${pre}`,
+      );
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -815,7 +825,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.28</span>
+            <span>local-first information hub · P1.29</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1011,6 +1021,14 @@ export default function App() {
                         disabled={backupBusy}
                       >
                         恢复
+                      </button>
+                      <button
+                        type="button"
+                        className="small"
+                        onClick={() => void handleRestoreBackup(backup.name, false, true)}
+                        disabled={backupBusy}
+                      >
+                        合并
                       </button>
                       <button
                         type="button"
@@ -1590,7 +1608,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.28 skeleton</span>
+        <span>LiveHub P1.29 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

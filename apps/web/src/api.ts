@@ -395,13 +395,17 @@ export function listBackups(): Promise<Backup[]> {
 export function restoreBackup(
   name: string,
   replace = false,
+  merge = false,
 ): Promise<{
   items: number;
   events: number;
+  added: number;
+  skipped: number;
   pre_backup: string | null;
   replaced: boolean;
+  merged: boolean;
 }> {
-  return rpc("backups.restore", { name, replace });
+  return rpc("backups.restore", { name, replace, merge });
 }
 
 export function getDiagnostics(): Promise<Diagnostics> {
