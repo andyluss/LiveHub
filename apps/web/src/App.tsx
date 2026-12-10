@@ -245,6 +245,9 @@ export default function App() {
   const [autoRefresh, setAutoRefresh] = useState(
     () => window.localStorage.getItem("livehub.auto_refresh") === "1",
   );
+  const [liveRefresh, setLiveRefresh] = useState(
+    () => window.localStorage.getItem("livehub.live_refresh") === "1",
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   const markdownInput = useRef<HTMLInputElement>(null);
   const bundleInput = useRef<HTMLInputElement>(null);
@@ -279,6 +282,17 @@ export default function App() {
     const timer = window.setInterval(() => void refresh(view), 30_000);
     return () => window.clearInterval(timer);
   }, [autoRefresh, view]);
+
+  useEffect(() => {
+    window.localStorage.setItem("livehub.live_refresh", liveRefresh ? "1" : "0");
+    if (!liveRefresh) return;
+    const source = new EventSource("/api/events/stream");
+    source.addEventListener("tick", () => void refresh(view));
+    source.onerror = () => {
+      // EventSource reconnects automatically; keep the UI quiet.
+    };
+    return () => source.close();
+  }, [liveRefresh, view]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -1755,6 +1769,14 @@ export default function App() {
                 onChange={(event) => setAutoRefresh(event.target.checked)}
               />{" "}
               30s 刷新
+            </label>
+            <label className="small">
+              <input
+                type="checkbox"
+                checked={liveRefresh}
+                onChange={(event) => setLiveRefresh(event.target.checked)}
+              />{" "}
+              SSE 实时
             </label>
             <input
               ref={markdownInput}

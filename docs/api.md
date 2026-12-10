@@ -187,6 +187,7 @@ X-LiveHub-Request: 1
 | `POST` | `/rpc` | JSON-RPC |
 | `GET` | `/api/export` | 下载快照 |
 | `POST` | `/api/import` | 导入快照 |
+| `GET` | `/api/events/stream` | SSE tick |
 | `GET` | `/api/stats` | 统计 |
 | `GET` | `/api/audit/verify` | 校验审计链 |
 | `GET` | `/api/audit/checkpoints` | checkpoint 列表 |

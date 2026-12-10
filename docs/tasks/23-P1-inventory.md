@@ -187,3 +187,9 @@
 
 已交付：选中 peer 自动 push、失败退避、pull 携带 peer_id。  
 未做：ack、后台调度、jitter。
+
+
+### H SSE 实时刷新（P1.72）
+
+已交付：/api/events/stream 15s tick + UI EventSource。  
+未做：事件级增量、last-event-id、断线补发。

@@ -14,6 +14,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -145,6 +146,7 @@ where
         .route("/api/import", post(import_snapshot::<S>))
         .route("/api/stats", get(stats::<S>))
         .route("/api/audit/verify", get(verify_audit::<S>))
+        .route("/api/events/stream", get(events_stream))
         .route(
             "/api/assets",
             get(list_assets::<S>)
@@ -165,6 +167,23 @@ where
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(state, require_auth::<S>))
         .fallback_service(static_files)
+}
+
+async fn events_stream()
+-> Sse<impl futures_util::Stream<Item = Result<Event, std::convert::Infallible>>> {
+    let stream = futures_util::stream::unfold(
+        tokio::time::interval(std::time::Duration::from_secs(15)),
+        |mut interval| async move {
+            interval.tick().await;
+            Some((
+                Ok::<Event, std::convert::Infallible>(
+                    Event::default().event("tick").data("refresh"),
+                ),
+                interval,
+            ))
+        },
+    );
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 async fn health() -> Json<Value> {
