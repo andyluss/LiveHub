@@ -156,8 +156,9 @@ X-LiveHub-Request: 1
 | `data.export` | `{}` | `Snapshot` |
 | `data.import` | `Snapshot` | `{items, events}` |
 
-- `SNAPSHOT_SCHEMA_VERSION = 4`。
-- 导入接受 v1–v4；旧快照缺省字段按空值处理。
+- `SNAPSHOT_SCHEMA_VERSION = 5`。
+- v5 的 `assets` 内嵌 base64 资产；导入校验 BLAKE3 与 size。
+- 导入接受 v1–v5；旧快照缺省字段按空值处理。
 - 仅允许导入空 vault；非空返回 `409`。
 
 ---
