@@ -229,3 +229,9 @@
 
 已交付：SyncPack/SyncStatus vector_clock（按设备计数）。  
 未做：完整 causal context、参与冲突裁决。
+
+
+### 集合 ID 筛选 UI（P1.79）
+
+已交付：集合下拉按 ID 过滤/搜索，名称入口保留。  
+未做：多集合 ID、投影 ID 化。

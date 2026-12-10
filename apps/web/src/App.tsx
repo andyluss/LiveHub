@@ -186,6 +186,7 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
+  const [filterCollectionId, setFilterCollectionId] = useState("");
   const [facets, setFacets] = useState<Facets | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<("active" | "archived" | "trashed")[]>(
     () => {
@@ -342,7 +343,7 @@ export default function App() {
 
   useEffect(() => {
     void refresh(view);
-  }, [view, sort, filterTag, filterCollection]);
+  }, [view, sort, filterTag, filterCollection, filterCollectionId]);
 
   async function refresh(currentView: View = view): Promise<void> {
     try {
@@ -361,7 +362,8 @@ export default function App() {
           listItems({
             lifecycle: currentView === "all" ? undefined : currentView,
             tag: filterTag || undefined,
-            collection: filterCollection || undefined,
+            collection: filterCollectionId ? undefined : filterCollection || undefined,
+            collectionId: filterCollectionId || undefined,
             sort,
             limit: 100,
           }),
@@ -461,7 +463,11 @@ export default function App() {
     setQuery(trimmed);
     const filters: string[] = [];
     if (filterTag) filters.push(`tag:${filterTag}`);
-    if (filterCollection) filters.push(`collection:${filterCollection}`);
+    if (filterCollectionId) {
+      filters.push(`collection_id:${filterCollectionId}`);
+    } else if (filterCollection) {
+      filters.push(`collection:${filterCollection}`);
+    }
     const effective = filters.length
       ? `${trimmed} AND ${filters.join(" AND ")}`
       : trimmed;
@@ -2078,12 +2084,32 @@ export default function App() {
               value={filterCollection}
               onChange={(event) => {
                 setFilterCollection(event.target.value);
+                setFilterCollectionId("");
                 setActiveViewId(null);
               }}
               placeholder="集合筛选"
               list="collection-options"
               aria-label="集合筛选"
             />
+            <select
+              value={filterCollectionId}
+              onChange={(event) => {
+                const id = event.target.value;
+                setFilterCollectionId(id);
+                setFilterCollection(
+                  collectionsList.find((collection) => collection.id === id)?.name ?? "",
+                );
+                setActiveViewId(null);
+              }}
+              aria-label="按集合 ID 筛选"
+            >
+              <option value="">按名称筛选</option>
+              {collectionsList.map((collection) => (
+                <option key={collection.id} value={collection.id}>
+                  {collection.name}
+                </option>
+              ))}
+            </select>
             {facets ? (
               <div className="facet-bar" aria-label="筛选 facet">
                 {facets.lifecycle.map((facet) => (
@@ -2115,11 +2141,12 @@ export default function App() {
                     key={`col-${facet.value}`}
                     type="button"
                     className={`facet ${filterCollection === facet.value ? "active" : ""}`}
-                    onClick={() =>
+                    onClick={() => {
+                      setFilterCollectionId("");
                       setFilterCollection((previous) =>
                         previous === facet.value ? "" : facet.value,
-                      )
-                    }
+                      );
+                    }}
                   >
                     {facet.value} <span>{facet.count}</span>
                   </button>
