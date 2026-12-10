@@ -72,6 +72,7 @@
 | P1.63 | [P1.63：桌面/自动拉取/RSS](66-P1.63-desktop-sync-connectors.md) | 可本地实现部分完成 |
 | P1.64 | [P1.64：异步索引重建](67-P1.64-async-rebuild.md) | 已完成 |
 | P1.65 | [P1.65：诊断磁盘指标](68-P1.65-diagnostics-metrics.md) | 已完成 |
+| P1.66 | [P1.66：同步 peer 表](69-P1.66-sync-peers.md) | 已完成 |
 
 ## 约定
 

@@ -151,3 +151,9 @@
 
 已交付：vault_bytes/index_bytes 诊断。  
 未做：进程 RSS/CPU、Win/Linux 实测、7 天自用。
+
+
+### E2 peer 表（P1.66 部分）
+
+已交付：sync_peers 表、cursor/last_sync、peer API。  
+未做：UI peer 列表、ack、双向 push、失败 last_error 写入。
