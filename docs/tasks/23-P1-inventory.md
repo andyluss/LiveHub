@@ -139,3 +139,9 @@
 
 已交付：RSS preview/import、30s 刷新。  
 未做：SSE/WebSocket 事件订阅。
+
+
+### 索引重建异步化（P1.64）
+
+已完成：`search.rebuild_async`、`search.rebuild_status`、UI 轮询、失败记录。  
+未做：逐条进度、取消、断点恢复。

@@ -70,6 +70,7 @@
 | P1.61 | [P1.61：同步 tag/collection 墓碑](64-P1.61-sync-tombstones.md) | 已完成（LWW-element set） |
 | P1.62 | [P1.62：事件 HLC](65-P1.62-hlc.md) | 已完成 |
 | P1.63 | [P1.63：桌面/自动拉取/RSS](66-P1.63-desktop-sync-connectors.md) | 可本地实现部分完成 |
+| P1.64 | [P1.64：异步索引重建](67-P1.64-async-rebuild.md) | 已完成 |
 
 ## 约定
 
