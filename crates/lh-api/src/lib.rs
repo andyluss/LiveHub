@@ -347,6 +347,14 @@ fn dispatch<S: ItemStore>(
             let versions = state.service.history(&params.id).map_err(map_app_error)?;
             to_value(versions)
         }
+        "items.restore_version" => {
+            let params: RestoreVersionParams = parse_params(params)?;
+            let item = state
+                .service
+                .restore_version(&params.id, params.version)
+                .map_err(map_app_error)?;
+            to_value(item)
+        }
         "items.undo" => {
             let params: GetParams = parse_params(params)?;
             let item = state.service.undo(&params.id).map_err(map_app_error)?;
@@ -738,6 +746,12 @@ struct SearchPageParams {
 #[derive(Debug, Deserialize)]
 struct GetParams {
     id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RestoreVersionParams {
+    id: String,
+    version: u64,
 }
 
 #[derive(Debug, Default, Deserialize)]

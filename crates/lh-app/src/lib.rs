@@ -418,9 +418,17 @@ impl<S: ItemStore> ItemService<S> {
             .map(|version| version.version)
             .max()
             .ok_or(AppError::NoHistory)?;
+        self.restore_version(id, previous_version)
+    }
+
+    pub fn restore_version(&self, id: &str, version: u64) -> Result<Item, AppError> {
+        let current = self.get(id)?;
+        if version == current.version {
+            return Ok(current);
+        }
         let previous = self
             .store
-            .item_at_version(id, previous_version)?
+            .item_at_version(id, version)?
             .ok_or(AppError::NoHistory)?;
         let metadata = MetadataUpdate {
             tags: Some(previous.tags.clone()),
