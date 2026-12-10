@@ -82,7 +82,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **数据模型/资产**：集合 ID 关系、缩略图、上传转 attachment/image block、索引重建报告。
 - **同步墓碑**：tag/collection 由历史重建 add/remove，同时间 remove 胜出。
 - **事件 HLC**：固定宽度物理时间-计数器-设备，field_lww 优先 HLC。
-- **桌面/同步/RSS**：密度、快捷键、文件拖入、Peer 自动拉取、RSS、30s 刷新、Linux CI。
+- **桌面/同步/RSS**：密度、快捷键、文件拖入、Tauri 全局快捷键、Peer 自动拉取、RSS、30s 刷新、Linux CI。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
