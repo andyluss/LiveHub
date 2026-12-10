@@ -54,7 +54,10 @@
 | P1.45 | [P1.45：age 加密资产包](48-P1.45-encrypted-bundle.md) | 已完成 |
 | P1.46 | [P1.46：磁盘级资产 bundle](49-P1.46-disk-bundle.md) | 已完成 |
 | P1.47 | [P1.47：Playwright 拖拽 E2E](50-P1.47-playwright-drag.md) | 已完成 |
-| P1.48 | [P1.48：发散 stream 冲突策略](51-P1.48-sync-conflict-policy.md) | theirs/skip 完成；CRDT 未做 |
+| P1.48 | [P1.48：发散 stream 冲突策略](51-P1.48-sync-conflict-policy.md) | 已完成（fields） |
+| P1.49 | [P1.49：会话密钥轮换](52-P1.49-session-key-rotation.md) | 已完成 |
+| P1.50 | [P1.50：真实 daemon Playwright E2E](53-P1.50-real-daemon-e2e.md) | 已完成 |
+| P1.51 | [P1.51：多端同步现状](54-P1.51-multi-device-sync-status.md) | 非 CRDT |
 
 ## 约定
 
