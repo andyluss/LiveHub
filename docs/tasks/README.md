@@ -75,6 +75,7 @@
 | P1.66 | [P1.66：同步 peer 表](69-P1.66-sync-peers.md) | 已完成 |
 | P1.67 | [P1.67：同步冲突 stream 列表](70-P1.67-sync-conflict-list.md) | 已完成 |
 | P1.68 | [P1.68：peer 推送](71-P1.68-sync-push.md) | 已完成 |
+| P1.69 | [P1.69：桌面 CI 编译门](72-P1.69-desktop-ci.md) | 已完成 |
 
 ## 约定
 

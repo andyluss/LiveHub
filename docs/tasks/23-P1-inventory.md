@@ -169,3 +169,9 @@
 
 已交付：sync.push_peer、UI 推送按钮。  
 未做：ack、后台调度；失败会写 last_error 但不会自动重试/退避。
+
+
+### F 桌面 CI（P1.69）
+
+已交付：CI desktop job，Linux WebKitGTK 下 cargo check 桌面 crate。  
+未做：真实 bundle/签名/updater。
