@@ -2,7 +2,7 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.34**（P1 功能面覆盖较广，但尚未达到 MVP 退出标准）：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产、协同选型 spike 与发布流水线脚手架。
+当前仓库是 **P1.35**（P1 功能面覆盖较广，但尚未达到 MVP 退出标准）：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产、协同选型 spike 与发布流水线脚手架。
 
 ![LiveHub P1.9 反链与集合](docs/assets/livehub-p1.9.png)
 
@@ -55,6 +55,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **看板/组件测试**：列表/表格/看板三视图，Status 看板；Testing Library + jsdom。
 - **资产 bundle**：`GET /api/assets/bundle` 导出 tar（manifest + assets），UI 导出按钮。
 - **合并冲突**：`overwrite_conflicts` 支持跳过/覆盖同 ID，报告 added/updated/skipped。
+- **内容 diff/plan token**：manifest 显示字段变化，恢复携带 token 防止预览过期。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。

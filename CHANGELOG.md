@@ -53,6 +53,7 @@
 - 看板视图/组件测试：lifecycle 三列看板，Testing Library + jsdom。
 - 资产 bundle：GET /api/assets/bundle 导出 tar（manifest + assets）。
 - 合并冲突：overwrite_conflicts 支持同 ID 覆盖，报告 added/updated/skipped。
+- 内容 diff/plan token：字段级变化预览，stale manifest 返回 -32009。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

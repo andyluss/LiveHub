@@ -142,13 +142,14 @@ X-LiveHub-Request: 1
 |---|---|---|
 | `backups.create` | `{keep?}` | `Backup` |
 | `backups.list` | `{}` | `Backup[]` |
-| `backups.inspect` | `{name}` | `RestoreManifest` |
-| `backups.restore` | `{name, replace?, merge?, overwrite_conflicts?}` | `{items, events, added, updated, skipped, replaced, merged, pre_backup}` |
+| `backups.inspect` | `{name}` | `RestoreManifest`（含 changes/plan_token） |
+| `backups.restore` | `{name, replace?, merge?, overwrite_conflicts?, plan_token?}` | `{items, events, added, updated, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 
 - `replace=false`（默认）仅接受空 vault；`replace=true` 会先创建 pre-restore 备份再覆盖当前数据。
 - `merge=true` 在非空 vault 中添加缺失条目；`overwrite_conflicts=true` 时同 ID 以快照内容生成新版本。
 - 合并是条目级，不导入快照事件历史。
+- `plan_token` 不匹配返回 `-32009 stale_manifest`。
 - `diagnostics` 返回 items/events/assets/asset_bytes/backups/db_bytes。
 
 ### 3.8 导入导出
@@ -200,6 +201,7 @@ X-LiveHub-Request: 1
 | `-32005` | 版本冲突 |
 | `-32006` | 非法生命周期转换 |
 | `-32008` | 搜索 cursor 过期 |
+| `-32009` | 恢复预览过期 |
 
 ---
 
