@@ -394,6 +394,8 @@ export type RestoreChange = {
   changed_fields: string[];
   current_body: string | null;
   backup_body: string | null;
+  current_blocks: string | null;
+  backup_blocks: string | null;
 };
 
 export type RestoreManifest = {
@@ -411,6 +413,7 @@ export type RestoreManifest = {
   changes: RestoreChange[];
   removed_items: number;
   removed_titles: string[];
+  removed: { id: string; title: string; body: string }[];
   plan_token: string;
 };
 

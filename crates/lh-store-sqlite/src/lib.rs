@@ -10,7 +10,7 @@ use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
-    MergeConflict, MergeReport, RestoreChange, RestoreChangeKind, RestoreManifest,
+    MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
     SyncApplyReport,
 };
@@ -987,6 +987,8 @@ impl ItemStore for SqliteStore {
                     changed_fields: Vec::new(),
                     current_body: None,
                     backup_body: Some(preview_body(&item.body)),
+                    current_blocks: None,
+                    backup_blocks: Some(blocks_json(&item.blocks)),
                 });
                 continue;
             };
@@ -1030,18 +1032,28 @@ impl ItemStore for SqliteStore {
                 changed_fields,
                 current_body: Some(preview_body(&current_item.body)),
                 backup_body: Some(preview_body(&item.body)),
+                current_blocks: Some(blocks_json(&current_item.blocks)),
+                backup_blocks: Some(blocks_json(&item.blocks)),
             });
         }
 
         let snapshot_ids: std::collections::HashSet<&str> =
             snapshot.items.iter().map(|item| item.id.as_str()).collect();
         let mut removed_titles = Vec::new();
+        let mut removed = Vec::new();
         let mut removed_items = 0usize;
         for item in current.values() {
             if !snapshot_ids.contains(item.id.as_str()) {
                 removed_items += 1;
                 if removed_titles.len() < 50 {
                     removed_titles.push(item.title.clone());
+                }
+                if removed.len() < 50 {
+                    removed.push(RemovedItem {
+                        id: item.id.clone(),
+                        title: item.title.clone(),
+                        body: preview_body(&item.body),
+                    });
                 }
             }
         }
@@ -1082,6 +1094,7 @@ impl ItemStore for SqliteStore {
             changes,
             removed_items,
             removed_titles,
+            removed,
             plan_token: hasher.finalize().to_hex().to_string(),
         })
     }
@@ -1170,13 +1183,27 @@ impl ItemStore for SqliteStore {
             serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
 
         let conn = self.connect()?;
-        let current_streams: std::collections::HashSet<String> = conn
-            .prepare("SELECT DISTINCT stream_id FROM events")
-            .map_err(db_error)?
-            .query_map([], |row| row.get(0))
-            .map_err(db_error)?
-            .collect::<rusqlite::Result<_>>()
+        let mut stmt = conn
+            .prepare(
+                "SELECT stream_id, event_id, payload_json
+                 FROM events ORDER BY stream_id, stream_seq",
+            )
             .map_err(db_error)?;
+        let mut current: std::collections::HashMap<String, Vec<(String, String)>> =
+            std::collections::HashMap::new();
+        for row in stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(db_error)?
+        {
+            let (stream, event_id, payload) = row.map_err(db_error)?;
+            current.entry(stream).or_default().push((event_id, payload));
+        }
         let current_event_ids: std::collections::HashSet<String> = conn
             .prepare("SELECT event_id FROM events")
             .map_err(db_error)?
@@ -1184,6 +1211,7 @@ impl ItemStore for SqliteStore {
             .map_err(db_error)?
             .collect::<rusqlite::Result<_>>()
             .map_err(db_error)?;
+        drop(stmt);
         drop(conn);
 
         let mut streams: std::collections::BTreeMap<String, Vec<StoredEvent>> =
@@ -1204,17 +1232,38 @@ impl ItemStore for SqliteStore {
         let tx = conn.transaction().map_err(db_error)?;
         let mut applied_streams = 0usize;
         let mut applied_events = 0usize;
+        let mut skipped_streams = 0usize;
+        let mut conflicted_streams = 0usize;
         let mut skipped_events = 0usize;
         for (stream_id, events) in streams {
-            if current_streams.contains(&stream_id) {
+            let existing = current.get(&stream_id);
+            let prefix = existing.map_or(0, Vec::len);
+            let compatible = match existing {
+                None => true,
+                Some(existing) => {
+                    prefix <= events.len()
+                        && existing
+                            .iter()
+                            .enumerate()
+                            .all(|(index, (_, payload))| events[index].payload_json == *payload)
+                }
+            };
+            if !compatible {
+                conflicted_streams += 1;
                 skipped_events += events.len();
                 continue;
             }
+            let missing = &events[prefix..];
+            if missing.is_empty() {
+                skipped_streams += 1;
+                continue;
+            }
             let Some(item) = items.get(&stream_id) else {
-                skipped_events += events.len();
+                skipped_streams += 1;
+                skipped_events += missing.len();
                 continue;
             };
-            for event in &events {
+            for event in missing {
                 if current_event_ids.contains(&event.event_id) {
                     skipped_events += 1;
                     continue;
@@ -1281,6 +1330,8 @@ impl ItemStore for SqliteStore {
         Ok(SyncApplyReport {
             applied_streams,
             applied_events,
+            skipped_streams,
+            conflicted_streams,
             skipped_events,
         })
     }
@@ -1918,6 +1969,10 @@ fn preview_body(body: &str) -> String {
     body.chars().take(2_000).collect()
 }
 
+fn blocks_json(blocks: &lh_blocks::BlockDocument) -> String {
+    serde_json::to_string_pretty(blocks).unwrap_or_else(|_| "{}".to_owned())
+}
+
 fn now_rfc3339() -> String {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
@@ -2301,6 +2356,93 @@ mod tests {
         assert_eq!(again.added, 0);
         assert_eq!(again.updated, 0);
         assert_eq!(again.skipped, 2);
+    }
+
+    #[test]
+    fn sync_apply_extends_prefix_compatible_stream() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000050");
+        source.append_event(&a_event, &a).expect("a");
+        let updated = append(
+            &source,
+            &a,
+            ItemCommand::Update {
+                id: a.id.clone(),
+                title: "A2".to_owned(),
+                body: "hello world".to_owned(),
+                tags: None,
+                collections: None,
+                relations: None,
+                blocks: None,
+                expected_version: a.version,
+            },
+        );
+        assert_eq!(updated.title, "A2");
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (same, same_event) = make_item("A", "01JTESTITEM000000000000050");
+        target.append_event(&same_event, &same).expect("same");
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let report = target.sync_apply(&backup.name).expect("sync apply");
+        assert_eq!(report.applied_streams, 1);
+        assert_eq!(report.applied_events, 1);
+        assert_eq!(report.conflicted_streams, 0);
+        assert_eq!(
+            target
+                .get_item(&same.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "A2"
+        );
+        assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn sync_apply_skips_diverged_stream() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000051");
+        source.append_event(&a_event, &a).expect("a");
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (different, different_event) = make_item("Other", "01JTESTITEM000000000000051");
+        target
+            .append_event(&different_event, &different)
+            .expect("different");
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let report = target.sync_apply(&backup.name).expect("sync apply");
+        assert_eq!(report.applied_streams, 0);
+        assert_eq!(report.conflicted_streams, 1);
+        assert_eq!(
+            target
+                .get_item(&different.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "Other"
+        );
     }
 
     #[test]

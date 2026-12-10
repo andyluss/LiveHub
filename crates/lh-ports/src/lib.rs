@@ -95,6 +95,15 @@ pub struct RestoreChange {
     pub changed_fields: Vec<String>,
     pub current_body: Option<String>,
     pub backup_body: Option<String>,
+    pub current_blocks: Option<String>,
+    pub backup_blocks: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovedItem {
+    pub id: String,
+    pub title: String,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +122,7 @@ pub struct RestoreManifest {
     pub changes: Vec<RestoreChange>,
     pub removed_items: usize,
     pub removed_titles: Vec<String>,
+    pub removed: Vec<RemovedItem>,
     pub plan_token: String,
 }
 
@@ -131,6 +141,8 @@ pub struct EventSyncPlan {
 pub struct SyncApplyReport {
     pub applied_streams: usize,
     pub applied_events: usize,
+    pub skipped_streams: usize,
+    pub conflicted_streams: usize,
     pub skipped_events: usize,
 }
 

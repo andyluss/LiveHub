@@ -1742,12 +1742,14 @@ export default function App() {
               <div><span>已存在</span><strong>{manifest.existing_items}</strong></div>
             </div>
             {manifest.removed_items > 0 ? (
-              <div className="manifest-list">
+              <div className="diff-details-list">
                 <strong>覆盖会移除（{manifest.removed_items}）</strong>
-                <span>
-                  {manifest.removed_titles.join("、")}
-                  {manifest.removed_items > manifest.removed_titles.length ? " …" : ""}
-                </span>
+                {manifest.removed.map((removed) => (
+                  <details key={`removed-${removed.id}`}>
+                    <summary>{removed.title}</summary>
+                    <pre className="diff-view">{removed.body}</pre>
+                  </details>
+                ))}
               </div>
             ) : null}
             {manifest.changes.filter((change) => change.kind !== "same").length > 0 ? (
@@ -1777,6 +1779,30 @@ export default function App() {
                       <summary>{change.title}</summary>
                       <pre className="diff-view">
                         {lineDiff(change.current_body ?? "", change.backup_body ?? "").map(
+                          (line, index) => (
+                            <span className={`diff-${line.kind}`} key={`${line.kind}-${index}`}>
+                              {line.kind === "add" ? "+ " : line.kind === "remove" ? "- " : "  "}
+                              {line.text}
+                              {"\n"}
+                            </span>
+                          ),
+                        )}
+                      </pre>
+                    </details>
+                  ))}
+              </div>
+            ) : null}
+            {manifest.changes.filter((change) => change.changed_fields.includes("blocks")).length > 0 ? (
+              <div className="diff-details-list">
+                <strong>Block diff</strong>
+                {manifest.changes
+                  .filter((change) => change.changed_fields.includes("blocks"))
+                  .slice(0, 8)
+                  .map((change) => (
+                    <details key={`blocks-${change.id}`}>
+                      <summary>{change.title}</summary>
+                      <pre className="diff-view">
+                        {lineDiff(change.current_blocks ?? "", change.backup_blocks ?? "").map(
                           (line, index) => (
                             <span className={`diff-${line.kind}`} key={`${line.kind}-${index}`}>
                               {line.kind === "add" ? "+ " : line.kind === "remove" ? "- " : "  "}
