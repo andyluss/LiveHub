@@ -1387,40 +1387,49 @@ impl ItemStore for SqliteStore {
                         .take_while(|((_, payload, _), event)| payload == &event.payload_json)
                         .count()
                 });
+                let ours_history: Option<(Vec<ItemEvent>, Vec<String>)> =
+                    existing.and_then(|existing| {
+                        let parsed: Option<Vec<ItemEvent>> = existing
+                            .iter()
+                            .map(|(_, payload, _)| serde_json::from_str(payload).ok())
+                            .collect();
+                        parsed.map(|parsed| {
+                            (
+                                parsed,
+                                existing
+                                    .iter()
+                                    .map(|(_, _, recorded_at)| recorded_at.clone())
+                                    .collect(),
+                            )
+                        })
+                    });
+                let theirs_history: Option<(Vec<ItemEvent>, Vec<String>)> = events
+                    .iter()
+                    .map(|event| serde_json::from_str(&event.payload_json).ok())
+                    .collect::<Option<Vec<ItemEvent>>>()
+                    .map(|parsed| {
+                        (
+                            parsed,
+                            events
+                                .iter()
+                                .map(|event| event.recorded_at.clone())
+                                .collect(),
+                        )
+                    });
                 let merged = if policy == SyncConflictPolicy::Theirs {
                     Some(item.clone())
                 } else if policy == SyncConflictPolicy::FieldLww {
-                    let ours_events: Option<Vec<ItemEvent>> = existing.and_then(|events| {
-                        events
-                            .iter()
-                            .map(|(_, payload, _)| serde_json::from_str(payload).ok())
-                            .collect()
-                    });
-                    let ours_times: Vec<String> = existing
-                        .map(|events| {
-                            events
-                                .iter()
-                                .map(|(_, _, recorded_at)| recorded_at.clone())
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let theirs_events: Option<Vec<ItemEvent>> = events
-                        .iter()
-                        .map(|event| serde_json::from_str(&event.payload_json).ok())
-                        .collect();
-                    let theirs_times: Vec<String> = events
-                        .iter()
-                        .map(|event| event.recorded_at.clone())
-                        .collect();
-                    match (ours_events, theirs_events) {
-                        (Some(ours_events), Some(theirs_events)) => merge_field_lww(
-                            &current_item,
-                            item,
-                            &ours_events,
-                            &ours_times,
-                            &theirs_events,
-                            &theirs_times,
-                        ),
+                    match (&ours_history, &theirs_history) {
+                        (Some((ours_events, ours_times)), Some((theirs_events, theirs_times))) => {
+                            merge_field_lww(
+                                &current_item,
+                                item,
+                                ours_events,
+                                ours_times,
+                                theirs_events,
+                                theirs_times,
+                            )
+                        }
                         _ => None,
                     }
                 } else if policy == SyncConflictPolicy::Lww {
@@ -1442,11 +1451,28 @@ impl ItemStore for SqliteStore {
                 } else {
                     None
                 };
-                let Some(merged) = merged else {
+                let Some(mut merged) = merged else {
                     conflicted_streams += 1;
                     skipped_events += events.len();
                     continue;
                 };
+                if matches!(
+                    policy,
+                    SyncConflictPolicy::Fields | SyncConflictPolicy::FieldLww
+                ) {
+                    if let (Some((ours_events, ours_times)), Some((theirs_events, theirs_times))) =
+                        (&ours_history, &theirs_history)
+                    {
+                        merged.tags = merge_set_history(
+                            &set_history(ours_events, ours_times, false),
+                            &set_history(theirs_events, theirs_times, false),
+                        );
+                        merged.collections = merge_set_history(
+                            &set_history(ours_events, ours_times, true),
+                            &set_history(theirs_events, theirs_times, true),
+                        );
+                    }
+                }
                 append_item_update(&tx, &current_item, &merged)?;
                 applied_streams += 1;
                 applied_events += 1;
@@ -2188,6 +2214,77 @@ fn event_type(event: &ItemEvent) -> &'static str {
     }
 }
 
+fn set_history(
+    events: &[ItemEvent],
+    times: &[String],
+    collections: bool,
+) -> std::collections::HashMap<String, (bool, String)> {
+    let mut state = std::collections::HashMap::new();
+    let mut current: Vec<String> = Vec::new();
+    for (event, at) in events.iter().zip(times.iter()) {
+        let ItemEvent::Updated {
+            tags,
+            collections: next_collections,
+            ..
+        } = event
+        else {
+            continue;
+        };
+        let next = if collections {
+            next_collections.clone().unwrap_or_default()
+        } else {
+            tags.clone().unwrap_or_default()
+        };
+        for value in &next {
+            if !current.contains(value) {
+                state.insert(value.clone(), (true, at.clone()));
+            }
+        }
+        for value in &current {
+            if !next.contains(value) {
+                state.insert(value.clone(), (false, at.clone()));
+            }
+        }
+        current = next;
+    }
+    state
+}
+
+fn merge_set_history(
+    ours: &std::collections::HashMap<String, (bool, String)>,
+    theirs: &std::collections::HashMap<String, (bool, String)>,
+) -> Vec<String> {
+    let mut values: Vec<String> = ours
+        .keys()
+        .chain(theirs.keys())
+        .cloned()
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    values.sort();
+    values
+        .into_iter()
+        .filter(|value| {
+            let ours_op = ours.get(value);
+            let theirs_op = theirs.get(value);
+            match (ours_op, theirs_op) {
+                (Some((ours_add, ours_at)), Some((theirs_add, theirs_at))) => {
+                    if ours_at > theirs_at {
+                        *ours_add
+                    } else if theirs_at > ours_at {
+                        *theirs_add
+                    } else {
+                        // remove wins on a tie
+                        !*ours_add && !*theirs_add
+                    }
+                }
+                (Some((add, _)), None) | (None, Some((add, _))) => *add,
+                (None, None) => false,
+            }
+        })
+        .collect()
+}
+
 fn merge_field<T: PartialEq + Clone>(base: &T, ours: &T, theirs: &T) -> Option<T> {
     if ours == theirs {
         Some(ours.clone())
@@ -2306,13 +2403,8 @@ fn merge_field_lww(
         &theirs_meta.title,
     )?;
     merged.body = choose_lww(&ours.body, &theirs.body, &ours_meta.body, &theirs_meta.body)?;
-    merged.tags = choose_lww(&ours.tags, &theirs.tags, &ours_meta.tags, &theirs_meta.tags)?;
-    merged.collections = choose_lww(
-        &ours.collections,
-        &theirs.collections,
-        &ours_meta.collections,
-        &theirs_meta.collections,
-    )?;
+    merged.tags = ours.tags.clone();
+    merged.collections = ours.collections.clone();
     merged.relations = choose_lww(
         &ours.relations,
         &theirs.relations,
@@ -3172,6 +3264,65 @@ mod tests {
         assert_eq!(merged.title, "A2");
         assert_eq!(merged.body, "ours body");
         assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn set_history_keeps_tombstones() {
+        let (base, created) = make_item("A", "01JTESTITEM000000000000120");
+        let add_x = ItemEvent::Updated {
+            id: base.id.clone(),
+            title: "A".to_owned(),
+            body: "hello world".to_owned(),
+            at: "2026-12-09T08:00:00Z".to_owned(),
+            version: 2,
+            tags: Some(vec!["x".to_owned()]),
+            collections: None,
+            relations: None,
+            blocks: None,
+        };
+        let remove_x = ItemEvent::Updated {
+            id: base.id.clone(),
+            title: "A".to_owned(),
+            body: "hello world".to_owned(),
+            at: "2026-12-09T09:00:00Z".to_owned(),
+            version: 3,
+            tags: Some(Vec::new()),
+            collections: None,
+            relations: None,
+            blocks: None,
+        };
+        let add_y = ItemEvent::Updated {
+            id: base.id.clone(),
+            title: "A".to_owned(),
+            body: "hello world".to_owned(),
+            at: "2026-12-09T09:00:00Z".to_owned(),
+            version: 3,
+            tags: Some(vec!["x".to_owned(), "y".to_owned()]),
+            collections: None,
+            relations: None,
+            blocks: None,
+        };
+        let ours = set_history(
+            &[created.clone(), add_x.clone(), remove_x],
+            &[
+                "2026-12-09T07:00:00Z".to_owned(),
+                "2026-12-09T08:00:00Z".to_owned(),
+                "2026-12-09T09:00:00Z".to_owned(),
+            ],
+            false,
+        );
+        let theirs = set_history(
+            &[created, add_x, add_y],
+            &[
+                "2026-12-09T07:00:00Z".to_owned(),
+                "2026-12-09T08:00:00Z".to_owned(),
+                "2026-12-09T09:00:00Z".to_owned(),
+            ],
+            false,
+        );
+        let merged = merge_set_history(&ours, &theirs);
+        assert!(!merged.contains(&"x".to_owned()));
+        assert!(merged.contains(&"y".to_owned()));
     }
 
     #[test]
