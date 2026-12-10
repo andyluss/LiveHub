@@ -12,9 +12,9 @@ use lh_domain::{
 };
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditVerification, Backlink, Backup,
-    CheckpointVerification, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion,
-    MergeConflict, RestoreManifest, SavedView, SearchCursor, SearchError, SearchHighlight,
-    SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    CheckpointVerification, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore,
+    ItemVersion, MergeConflict, RestoreManifest, SavedView, SearchCursor, SearchError,
+    SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -690,6 +690,10 @@ impl<S: ItemStore> ItemService<S> {
 
     pub fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, AppError> {
         Ok(self.store.inspect_backup(name)?)
+    }
+
+    pub fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, AppError> {
+        Ok(self.store.sync_plan(name)?)
     }
 
     pub fn restore_backup(

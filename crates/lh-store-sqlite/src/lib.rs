@@ -9,9 +9,9 @@ use base64::Engine;
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeConflict,
-    MergeReport, RestoreChange, RestoreChangeKind, RestoreManifest, SNAPSHOT_SCHEMA_VERSION,
-    SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
+    Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
+    MergeConflict, MergeReport, RestoreChange, RestoreChangeKind, RestoreManifest,
+    SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1066,6 +1066,78 @@ impl ItemStore for SqliteStore {
         })
     }
 
+    fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, StoreError> {
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            return Err(StoreError::InvalidSnapshot(
+                "invalid backup name".to_owned(),
+            ));
+        }
+        let bytes = std::fs::read(self.backups_dir().join(name))
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let snapshot: Snapshot =
+            serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT event_id, hash FROM events")
+            .map_err(db_error)?;
+        let current_events: std::collections::HashMap<String, String> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)?;
+        drop(stmt);
+
+        let mut missing_events = 0;
+        let mut duplicate_events = 0;
+        let mut conflicting_events = 0;
+        for event in &snapshot.events {
+            match current_events.get(&event.event_id) {
+                None => missing_events += 1,
+                Some(hash) => {
+                    duplicate_events += 1;
+                    if hash != &event.hash {
+                        conflicting_events += 1;
+                    }
+                }
+            }
+        }
+
+        let current_items: std::collections::HashMap<String, Item> = self
+            .all_items()?
+            .into_iter()
+            .map(|item| (item.id.clone(), item))
+            .collect();
+        let mut missing_items = 0;
+        let mut conflicting_items = 0;
+        for item in &snapshot.items {
+            match current_items.get(&item.id) {
+                None => missing_items += 1,
+                Some(current) => {
+                    if current.title != item.title
+                        || current.body != item.body
+                        || current.tags != item.tags
+                        || current.collections != item.collections
+                        || current.relations != item.relations
+                        || current.blocks != item.blocks
+                        || current.lifecycle != item.lifecycle
+                    {
+                        conflicting_items += 1;
+                    }
+                }
+            }
+        }
+
+        Ok(EventSyncPlan {
+            backup_events: snapshot.events.len(),
+            current_events: current_events.len(),
+            missing_events,
+            duplicate_events,
+            conflicting_events,
+            missing_items,
+            conflicting_items,
+        })
+    }
+
     fn clear_data(&self) -> Result<(), StoreError> {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(db_error)?;
@@ -2047,6 +2119,10 @@ mod tests {
                 .all(|change| change.kind == RestoreChangeKind::New)
         );
         assert!(!manifest.plan_token.is_empty());
+        let plan = target.sync_plan(&backup.name).expect("sync plan");
+        assert_eq!(plan.missing_items, 2);
+        assert_eq!(plan.missing_events, 2);
+        assert_eq!(plan.conflicting_events, 0);
 
         let report = target
             .merge_backup(&backup.name, MergeConflict::Skip)

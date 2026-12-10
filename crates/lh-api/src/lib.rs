@@ -535,6 +535,14 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(manifest)
         }
+        "sync.plan" => {
+            let params: BackupRestoreParams = parse_params(params)?;
+            let plan = state
+                .service
+                .sync_plan(&params.name)
+                .map_err(map_app_error)?;
+            to_value(plan)
+        }
         "backups.restore" => {
             let params: BackupRestoreParams = parse_params(params)?;
             let report = state

@@ -113,6 +113,17 @@ pub struct RestoreManifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventSyncPlan {
+    pub backup_events: usize,
+    pub current_events: usize,
+    pub missing_events: usize,
+    pub duplicate_events: usize,
+    pub conflicting_events: usize,
+    pub missing_items: usize,
+    pub conflicting_items: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergeReport {
     pub added: usize,
     pub updated: usize,
@@ -379,6 +390,7 @@ pub trait ItemStore: Send + Sync {
     fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError>;
     fn merge_backup(&self, name: &str, conflict: MergeConflict) -> Result<MergeReport, StoreError>;
     fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, StoreError>;
+    fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, StoreError>;
     fn clear_data(&self) -> Result<(), StoreError>;
     fn diagnostics(&self) -> Result<Diagnostics, StoreError>;
     fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;
