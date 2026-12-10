@@ -521,7 +521,7 @@ fn dispatch<S: ItemStore>(
             let params: BackupRestoreParams = parse_params(params)?;
             let report = state
                 .service
-                .restore_backup(&params.name)
+                .restore_backup(&params.name, params.replace)
                 .map_err(map_app_error)?;
             to_value(report)
         }
@@ -772,6 +772,8 @@ struct BackupParams {
 #[derive(Debug, Deserialize)]
 struct BackupRestoreParams {
     name: String,
+    #[serde(default)]
+    replace: bool,
 }
 
 #[derive(Debug, Deserialize)]

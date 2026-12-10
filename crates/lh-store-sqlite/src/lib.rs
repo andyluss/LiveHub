@@ -816,6 +816,23 @@ impl ItemStore for SqliteStore {
         Ok(backups)
     }
 
+    fn clear_data(&self) -> Result<(), StoreError> {
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        for table in [
+            "events",
+            "items",
+            "item_relations",
+            "collections",
+            "saved_views",
+            "audit_checkpoints",
+        ] {
+            tx.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)
+    }
+
     fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError> {
         if name.contains('/') || name.contains('\\') || name.contains("..") {
             return Err(StoreError::InvalidSnapshot(
@@ -1687,6 +1704,39 @@ mod tests {
             .expect("exists");
         assert_eq!(first.title, "History");
         assert_eq!(first.body, "hello world");
+    }
+
+    #[test]
+    fn clear_data_empties_tables_but_keeps_backup_files() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let (item, event) = make_item("Clear", "01JTESTITEM000000000000012");
+        store.append_event(&event, &item).expect("append");
+        store
+            .create_collection("reading", "2026-12-09T07:00:00Z")
+            .expect("collection");
+        let view = SavedView {
+            id: "v1".to_owned(),
+            name: "View".to_owned(),
+            query: String::new(),
+            lifecycle: None,
+            tag: None,
+            collection: None,
+            sort: "updated".to_owned(),
+            created_at: "2026-12-09T07:00:00Z".to_owned(),
+            updated_at: "2026-12-09T07:00:00Z".to_owned(),
+        };
+        store.create_view(&view).expect("view");
+        let backup = store
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        store.clear_data().expect("clear");
+        assert_eq!(store.stats().expect("stats").items, 0);
+        assert_eq!(store.list_views().expect("views").len(), 0);
+        assert!(store.list_collections().expect("collections").is_empty());
+        assert_eq!(store.list_backups().expect("backups").len(), 1);
+        assert!(store.backups_dir().join(backup.name).is_file());
     }
 
     #[test]

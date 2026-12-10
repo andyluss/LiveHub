@@ -60,6 +60,14 @@ pub struct MetadataUpdate {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct RestoreBackupReport {
+    pub items: usize,
+    pub events: usize,
+    pub pre_backup: Option<String>,
+    pub replaced: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SearchPageItem {
     pub item: Item,
     pub score: f32,
@@ -674,8 +682,28 @@ impl<S: ItemStore> ItemService<S> {
         Ok(self.store.list_backups()?)
     }
 
-    pub fn restore_backup(&self, name: &str) -> Result<ImportReport, AppError> {
-        Ok(self.store.restore_backup(name)?)
+    pub fn restore_backup(
+        &self,
+        name: &str,
+        replace: bool,
+    ) -> Result<RestoreBackupReport, AppError> {
+        let stats = self.store.stats()?;
+        let mut pre_backup = None;
+        if replace {
+            if stats.items > 0 || stats.events > 0 {
+                let backup = self.store.create_backup(&now_rfc3339(), 10)?;
+                pre_backup = Some(backup.name);
+            }
+            self.store.clear_data()?;
+        }
+        let report = self.store.restore_backup(name)?;
+        self.rebuild_search()?;
+        Ok(RestoreBackupReport {
+            items: report.items,
+            events: report.events,
+            pre_backup,
+            replaced: replace,
+        })
     }
 
     pub fn diagnostics(&self) -> Result<Diagnostics, AppError> {

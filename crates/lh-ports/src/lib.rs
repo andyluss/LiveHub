@@ -315,6 +315,7 @@ pub trait ItemStore: Send + Sync {
     fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError>;
     fn list_backups(&self) -> Result<Vec<Backup>, StoreError>;
     fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError>;
+    fn clear_data(&self) -> Result<(), StoreError>;
     fn diagnostics(&self) -> Result<Diagnostics, StoreError>;
     fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;
     fn delete_view(&self, id: &str) -> Result<bool, StoreError>;
