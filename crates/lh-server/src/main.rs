@@ -45,6 +45,19 @@ async fn main() -> Result<()> {
         .with_context(|| format!("failed to open search index at {}", search_path.display()))?;
     let token = load_or_create_token(&vault)?;
     let service = ItemService::with_search(store, Arc::new(search));
+    if let Some(interval) = backup_interval_secs() {
+        let backup_service = service.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(interval));
+                match backup_service.create_backup(Some(10)) {
+                    Ok(backup) => tracing::info!(name = %backup.name, "scheduled backup created"),
+                    Err(error) => tracing::warn!(%error, "scheduled backup failed"),
+                }
+            }
+        });
+        tracing::info!(interval, "scheduled backups enabled");
+    }
     let rebuild_search =
         std::env::var("LIVEHUB_REBUILD_SEARCH").is_ok() || service.search_is_empty()?;
     if rebuild_search {
@@ -81,6 +94,12 @@ async fn main() -> Result<()> {
         .context("server error")?;
 
     Ok(())
+}
+
+fn backup_interval_secs() -> Option<u64> {
+    let value = std::env::var("LIVEHUB_BACKUP_INTERVAL_SECS").ok()?;
+    let seconds = value.parse::<u64>().ok()?;
+    (seconds > 0).then_some(seconds)
 }
 
 fn env_path(key: &str, fallback: &str) -> PathBuf {
