@@ -161,5 +161,5 @@
 
 ### E2 冲突列表（P1.67）
 
-已交付：SyncApplyReport.conflicts，UI 显示前 10 个冲突 stream。  
+已交付：SyncApplyReport.conflicts（stream/title/fields），UI 显示前 10 个冲突。  
 未做：逐字段 ours/theirs、跳转。

@@ -2350,7 +2350,12 @@ export default function App() {
             </div>
             {syncReport.conflicts.length > 0 ? (
               <p className="hint">
-                冲突 stream：{syncReport.conflicts.slice(0, 10).join("、")}
+                冲突：
+                {syncReport.conflicts.slice(0, 10).map((conflict) => (
+                  <span key={conflict.stream_id} className="conflict-row">
+                    {conflict.title}（{conflict.fields.join(", ")}）
+                  </span>
+                ))}
                 {syncReport.conflicts.length > 10 ? " …" : ""}
                 ；可改用 conflict_policy=theirs 或 field_lww 重新导入。
               </p>

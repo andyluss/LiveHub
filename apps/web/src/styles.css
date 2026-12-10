@@ -1499,3 +1499,10 @@ html[data-density="comfortable"] {
   background: var(--panel);
   margin-top: 0.35rem;
 }
+
+.conflict-row {
+  display: block;
+  color: var(--text);
+  font-size: 0.72rem;
+  padding: 0.15rem 0;
+}

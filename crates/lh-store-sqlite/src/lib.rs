@@ -12,7 +12,7 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport, SyncConflictPolicy, SyncPack, SyncPeer, SyncStatus,
+    SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncPack, SyncPeer, SyncStatus,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1534,7 +1534,21 @@ impl ItemStore for SqliteStore {
             if !compatible {
                 if policy == SyncConflictPolicy::Skip {
                     conflicted_streams += 1;
-                    conflicts.push(stream_id.clone());
+                    if let (Some(current_item), Some(item)) =
+                        (self.get_item(&stream_id)?, items.get(&stream_id))
+                    {
+                        conflicts.push(SyncConflict {
+                            stream_id: stream_id.clone(),
+                            title: item.title.clone(),
+                            fields: conflict_fields(&current_item, item),
+                        });
+                    } else {
+                        conflicts.push(SyncConflict {
+                            stream_id: stream_id.clone(),
+                            title: stream_id.clone(),
+                            fields: vec!["missing".to_owned()],
+                        });
+                    }
                     skipped_events += events.len();
                     continue;
                 }
@@ -1542,7 +1556,11 @@ impl ItemStore for SqliteStore {
                     (self.get_item(&stream_id)?, items.get(&stream_id))
                 else {
                     conflicted_streams += 1;
-                    conflicts.push(stream_id.clone());
+                    conflicts.push(SyncConflict {
+                        stream_id: stream_id.clone(),
+                        title: stream_id.clone(),
+                        fields: vec!["missing".to_owned()],
+                    });
                     skipped_events += events.len();
                     continue;
                 };
@@ -1631,7 +1649,11 @@ impl ItemStore for SqliteStore {
                 };
                 let Some(mut merged) = merged else {
                     conflicted_streams += 1;
-                    conflicts.push(stream_id.clone());
+                    conflicts.push(SyncConflict {
+                        stream_id: stream_id.clone(),
+                        title: item.title.clone(),
+                        fields: conflict_fields(&current_item, item),
+                    });
                     skipped_events += events.len();
                     continue;
                 };
@@ -2498,6 +2520,29 @@ fn merge_set_history(
             }
         })
         .collect()
+}
+
+fn conflict_fields(current: &Item, theirs: &Item) -> Vec<String> {
+    let mut fields = Vec::new();
+    if current.title != theirs.title {
+        fields.push("title".to_owned());
+    }
+    if current.body != theirs.body {
+        fields.push("body".to_owned());
+    }
+    if current.tags != theirs.tags {
+        fields.push("tags".to_owned());
+    }
+    if current.collections != theirs.collections {
+        fields.push("collections".to_owned());
+    }
+    if current.relations != theirs.relations {
+        fields.push("relations".to_owned());
+    }
+    if current.blocks != theirs.blocks {
+        fields.push("blocks".to_owned());
+    }
+    fields
 }
 
 fn merge_field<T: PartialEq + Clone>(base: &T, ours: &T, theirs: &T) -> Option<T> {
