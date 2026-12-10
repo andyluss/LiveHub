@@ -199,6 +199,8 @@ pub struct Diagnostics {
     pub asset_bytes: u64,
     pub backups: i64,
     pub db_bytes: u64,
+    pub vault_bytes: u64,
+    pub index_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

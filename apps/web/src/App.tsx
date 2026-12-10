@@ -1634,7 +1634,8 @@ export default function App() {
             {diagnostics ? (
               <p className="hint">
                 诊断：{diagnostics.items} 条目 / {diagnostics.events} 事件 /{" "}
-                {diagnostics.assets} 资产 / DB {formatBytes(diagnostics.db_bytes)}
+                {diagnostics.assets} 资产 / DB {formatBytes(diagnostics.db_bytes)} / 索引{" "}
+                {formatBytes(diagnostics.index_bytes)} / Vault {formatBytes(diagnostics.vault_bytes)}
               </p>
             ) : null}
             <button

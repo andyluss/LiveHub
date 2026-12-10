@@ -1700,6 +1700,12 @@ impl ItemStore for SqliteStore {
                     .sum()
             })
             .unwrap_or(0);
+        let vault = self
+            .path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let vault_bytes = directory_size(vault);
+        let index_bytes = directory_size(&vault.join("search"));
         Ok(Diagnostics {
             items,
             events,
@@ -1707,6 +1713,8 @@ impl ItemStore for SqliteStore {
             asset_bytes,
             backups: self.list_backups()?.len() as i64,
             db_bytes,
+            vault_bytes,
+            index_bytes,
         })
     }
 
@@ -2749,6 +2757,23 @@ fn sync_item_collections(tx: &rusqlite::Transaction<'_>, item: &Item) -> Result<
         .map_err(db_error)?;
     }
     Ok(())
+}
+
+fn directory_size(path: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                directory_size(&path)
+            } else {
+                entry.metadata().map(|metadata| metadata.len()).unwrap_or(0)
+            }
+        })
+        .sum()
 }
 
 fn preview_body(body: &str) -> String {

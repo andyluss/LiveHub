@@ -137,6 +137,8 @@ export type Diagnostics = {
   asset_bytes: number;
   backups: number;
   db_bytes: number;
+  vault_bytes: number;
+  index_bytes: number;
 };
 
 export type Asset = {
