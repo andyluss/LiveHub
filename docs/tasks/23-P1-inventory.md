@@ -105,8 +105,8 @@
 
 ### E1 同步正确性（P1.61 部分）
 
-已交付：tag/collection 历史 add/remove 重建、墓碑合并、remove tie 胜出。  
-未做：HLC/向量时钟、严格 OR-Set、逐字段设备 ID tie-break。
+已交付：tag/collection 事件 id dot、observed-remove、并发 add 保留。  
+未做：完整向量时钟、跨副本 causal context。
 
 
 ### E1 同步正确性（P1.62 完成）

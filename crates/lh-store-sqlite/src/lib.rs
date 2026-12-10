@@ -1608,8 +1608,8 @@ impl ItemStore for SqliteStore {
                         .take_while(|((_, payload, _, _), event)| payload == &event.payload_json)
                         .count()
                 });
-                let ours_history: Option<(Vec<ItemEvent>, Vec<String>)> =
-                    existing.and_then(|existing| {
+                let ours_history: Option<(Vec<ItemEvent>, Vec<String>, Vec<String>)> = existing
+                    .and_then(|existing| {
                         let parsed: Option<Vec<ItemEvent>> = existing
                             .iter()
                             .map(|(_, payload, _, _)| serde_json::from_str(payload).ok())
@@ -1627,10 +1627,14 @@ impl ItemStore for SqliteStore {
                                         }
                                     })
                                     .collect(),
+                                existing
+                                    .iter()
+                                    .map(|(event_id, _, _, _)| event_id.clone())
+                                    .collect(),
                             )
                         })
                     });
-                let theirs_history: Option<(Vec<ItemEvent>, Vec<String>)> = events
+                let theirs_history: Option<(Vec<ItemEvent>, Vec<String>, Vec<String>)> = events
                     .iter()
                     .map(|event| serde_json::from_str(&event.payload_json).ok())
                     .collect::<Option<Vec<ItemEvent>>>()
@@ -1647,6 +1651,7 @@ impl ItemStore for SqliteStore {
                                     }
                                 })
                                 .collect(),
+                            events.iter().map(|event| event.event_id.clone()).collect(),
                         )
                     });
                 let merged = if let Some(stream_choices) = choices_by_stream.get(stream_id.as_str())
@@ -1656,16 +1661,17 @@ impl ItemStore for SqliteStore {
                     Some(item.clone())
                 } else if policy == SyncConflictPolicy::FieldLww {
                     match (&ours_history, &theirs_history) {
-                        (Some((ours_events, ours_times)), Some((theirs_events, theirs_times))) => {
-                            merge_field_lww(
-                                &current_item,
-                                item,
-                                ours_events,
-                                ours_times,
-                                theirs_events,
-                                theirs_times,
-                            )
-                        }
+                        (
+                            Some((ours_events, ours_times, _)),
+                            Some((theirs_events, theirs_times, _)),
+                        ) => merge_field_lww(
+                            &current_item,
+                            item,
+                            ours_events,
+                            ours_times,
+                            theirs_events,
+                            theirs_times,
+                        ),
                         _ => None,
                     }
                 } else if policy == SyncConflictPolicy::Lww {
@@ -1705,16 +1711,18 @@ impl ItemStore for SqliteStore {
                     policy,
                     SyncConflictPolicy::Fields | SyncConflictPolicy::FieldLww
                 ) {
-                    if let (Some((ours_events, ours_times)), Some((theirs_events, theirs_times))) =
-                        (&ours_history, &theirs_history)
+                    if let (
+                        Some((ours_events, _, ours_ids)),
+                        Some((theirs_events, _, theirs_ids)),
+                    ) = (&ours_history, &theirs_history)
                     {
                         merged.tags = merge_set_history(
-                            &set_history(ours_events, ours_times, false),
-                            &set_history(theirs_events, theirs_times, false),
+                            &set_history(ours_events, ours_ids, false),
+                            &set_history(theirs_events, theirs_ids, false),
                         );
                         merged.collections = merge_set_history(
-                            &set_history(ours_events, ours_times, true),
-                            &set_history(theirs_events, theirs_times, true),
+                            &set_history(ours_events, ours_ids, true),
+                            &set_history(theirs_events, theirs_ids, true),
                         );
                     }
                 }
@@ -2497,12 +2505,13 @@ fn event_type(event: &ItemEvent) -> &'static str {
 
 fn set_history(
     events: &[ItemEvent],
-    times: &[String],
+    event_ids: &[String],
     collections: bool,
-) -> std::collections::HashMap<String, (bool, String)> {
-    let mut state = std::collections::HashMap::new();
+) -> std::collections::HashMap<String, std::collections::HashSet<String>> {
+    let mut state: std::collections::HashMap<String, std::collections::HashSet<String>> =
+        std::collections::HashMap::new();
     let mut current: Vec<String> = Vec::new();
-    for (event, at) in events.iter().zip(times.iter()) {
+    for (event, event_id) in events.iter().zip(event_ids.iter()) {
         let ItemEvent::Updated {
             tags,
             collections: next_collections,
@@ -2518,12 +2527,15 @@ fn set_history(
         };
         for value in &next {
             if !current.contains(value) {
-                state.insert(value.clone(), (true, at.clone()));
+                state
+                    .entry(value.clone())
+                    .or_default()
+                    .insert(event_id.clone());
             }
         }
         for value in &current {
             if !next.contains(value) {
-                state.insert(value.clone(), (false, at.clone()));
+                state.remove(value);
             }
         }
         current = next;
@@ -2532,8 +2544,8 @@ fn set_history(
 }
 
 fn merge_set_history(
-    ours: &std::collections::HashMap<String, (bool, String)>,
-    theirs: &std::collections::HashMap<String, (bool, String)>,
+    ours: &std::collections::HashMap<String, std::collections::HashSet<String>>,
+    theirs: &std::collections::HashMap<String, std::collections::HashSet<String>>,
 ) -> Vec<String> {
     let mut values: Vec<String> = ours
         .keys()
@@ -2546,22 +2558,8 @@ fn merge_set_history(
     values
         .into_iter()
         .filter(|value| {
-            let ours_op = ours.get(value);
-            let theirs_op = theirs.get(value);
-            match (ours_op, theirs_op) {
-                (Some((ours_add, ours_at)), Some((theirs_add, theirs_at))) => {
-                    if ours_at > theirs_at {
-                        *ours_add
-                    } else if theirs_at > ours_at {
-                        *theirs_add
-                    } else {
-                        // remove wins on a tie
-                        !*ours_add && !*theirs_add
-                    }
-                }
-                (Some((add, _)), None) | (None, Some((add, _))) => *add,
-                (None, None) => false,
-            }
+            ours.get(value).is_some_and(|dots| !dots.is_empty())
+                || theirs.get(value).is_some_and(|dots| !dots.is_empty())
         })
         .collect()
 }
@@ -3694,7 +3692,7 @@ mod tests {
     }
 
     #[test]
-    fn set_history_keeps_tombstones() {
+    fn set_history_keeps_concurrent_adds() {
         let (base, created) = make_item("A", "01JTESTITEM000000000000120");
         let add_x = ItemEvent::Updated {
             id: base.id.clone(),
@@ -3718,7 +3716,7 @@ mod tests {
             relations: None,
             blocks: None,
         };
-        let add_y = ItemEvent::Updated {
+        let add_xy = ItemEvent::Updated {
             id: base.id.clone(),
             title: "A".to_owned(),
             body: "hello world".to_owned(),
@@ -3732,24 +3730,28 @@ mod tests {
         let ours = set_history(
             &[created.clone(), add_x.clone(), remove_x],
             &[
-                "2026-12-09T07:00:00Z".to_owned(),
-                "2026-12-09T08:00:00Z".to_owned(),
-                "2026-12-09T09:00:00Z".to_owned(),
+                "c".to_owned(),
+                "ours-add".to_owned(),
+                "ours-remove".to_owned(),
             ],
             false,
         );
-        let theirs = set_history(
-            &[created, add_x, add_y],
+        let concurrent = set_history(
+            &[created.clone(), add_x.clone(), add_xy],
             &[
-                "2026-12-09T07:00:00Z".to_owned(),
-                "2026-12-09T08:00:00Z".to_owned(),
-                "2026-12-09T09:00:00Z".to_owned(),
+                "c".to_owned(),
+                "theirs-add".to_owned(),
+                "theirs-add-y".to_owned(),
             ],
             false,
         );
-        let merged = merge_set_history(&ours, &theirs);
-        assert!(!merged.contains(&"x".to_owned()));
+        let merged = merge_set_history(&ours, &concurrent);
+        assert!(merged.contains(&"x".to_owned()));
         assert!(merged.contains(&"y".to_owned()));
+
+        let sequential = set_history(&[created], &["c".to_owned()], false);
+        let removed = merge_set_history(&ours, &sequential);
+        assert!(!removed.contains(&"x".to_owned()));
     }
 
     #[test]

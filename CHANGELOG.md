@@ -71,7 +71,7 @@
 - 结构化富块编辑器：table/image/attachment/callout、marks、nested bullet、undo/redo。
 - 检索/视图：facets、搜索排序、保存视图 layout/columns。
 - 集合 ID 关系、资产缩略图、上传转块、索引重建报告。
-- 同步 tag/collection 墓碑（LWW-element set）。
+- 同步 tag/collection observed-remove dot 集合。
 - 事件 HLC（ms-counter-device），field_lww 优先 HLC。
 - 密度/快捷键/文件拖入、Tauri 全局快捷键、Peer 自动拉取、RSS、Linux CI、第二实例脚本。
 - 异步索引重建状态与 UI 轮询。
