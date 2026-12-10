@@ -553,16 +553,20 @@ export default function App() {
     }
   }
 
-  async function handleRestoreBackup(name: string) {
-    if (!window.confirm(`从备份 ${name} 恢复？仅空 vault 可用。`)) {
+  async function handleRestoreBackup(name: string, replace = false) {
+    const message = replace
+      ? `用备份 ${name} 覆盖当前 vault？\n\n会先自动创建 pre_restore 备份，但当前数据会从主库移除。`
+      : `从备份 ${name} 恢复？仅空 vault 可用。`;
+    if (!window.confirm(message)) {
       return;
     }
     setBackupBusy(true);
     setError(null);
     try {
-      const report = await restoreBackup(name);
+      const report = await restoreBackup(name, replace);
       await refresh(view);
-      setStatus(`已恢复 ${report.items} 条目 / ${report.events} 事件`);
+      const pre = report.pre_backup ? `；pre_restore=${report.pre_backup}` : "";
+      setStatus(`已恢复 ${report.items} 条目 / ${report.events} 事件${pre}`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -811,7 +815,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.27</span>
+            <span>local-first information hub · P1.28</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -999,14 +1003,24 @@ export default function App() {
                     <span title={backup.name}>
                       {backup.created_at} · {formatBytes(backup.size)}
                     </span>
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => void handleRestoreBackup(backup.name)}
-                      disabled={backupBusy}
-                    >
-                      恢复
-                    </button>
+                    <div className="backup-actions">
+                      <button
+                        type="button"
+                        className="small"
+                        onClick={() => void handleRestoreBackup(backup.name)}
+                        disabled={backupBusy}
+                      >
+                        恢复
+                      </button>
+                      <button
+                        type="button"
+                        className="small danger"
+                        onClick={() => void handleRestoreBackup(backup.name, true)}
+                        disabled={backupBusy}
+                      >
+                        覆盖
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1576,7 +1590,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.27 skeleton</span>
+        <span>LiveHub P1.28 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

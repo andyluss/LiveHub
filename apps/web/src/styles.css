@@ -1044,6 +1044,11 @@ button.small.danger {
   color: var(--muted);
 }
 
+.backup-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
 .backup-row span {
   overflow: hidden;
   text-overflow: ellipsis;

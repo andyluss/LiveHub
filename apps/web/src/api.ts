@@ -392,8 +392,16 @@ export function listBackups(): Promise<Backup[]> {
   return rpc<Backup[]>("backups.list", {});
 }
 
-export function restoreBackup(name: string): Promise<{ items: number; events: number }> {
-  return rpc<{ items: number; events: number }>("backups.restore", { name });
+export function restoreBackup(
+  name: string,
+  replace = false,
+): Promise<{
+  items: number;
+  events: number;
+  pre_backup: string | null;
+  replaced: boolean;
+}> {
+  return rpc("backups.restore", { name, replace });
 }
 
 export function getDiagnostics(): Promise<Diagnostics> {
