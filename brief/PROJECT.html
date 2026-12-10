@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="LiveHub 项目概览：架构、数据模型、检索、块模型、安全、测试、路线图与剩余缺口。"
+    />
+    <title>LiveHub 项目概览</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      try {
+        const saved = localStorage.getItem("livehub.brief.theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    </script>
+  </head>
+  <body>
+    <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+
+    <header class="site-header">
+      <a class="brand" href="GUIDE.html">
+        <span class="brand-mark">LH</span>
+        <span>LiveHub <small>Brief</small></span>
+      </a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="GUIDE.html">使用指南</a>
+        <a href="PROJECT.html" aria-current="page">项目概览</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="主题">
+        <button type="button" data-theme-choice="auto" aria-pressed="true" title="跟随系统主题">
+          <span class="icon" aria-hidden="true">◐</span><span class="label">自动</span>
+        </button>
+        <button type="button" data-theme-choice="light" aria-pressed="false" title="浅色主题">
+          <span class="icon" aria-hidden="true">☼</span><span class="label">浅色</span>
+        </button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false" title="深色主题">
+          <span class="icon" aria-hidden="true">☾</span><span class="label">深色</span>
+        </button>
+      </div>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">☰</button>
+    </header>
+
+    <div class="page-shell">
+      <aside class="sidebar" id="sidebar">
+        <p class="sidebar-label">本页目录</p>
+        <nav class="toc" aria-label="项目概览目录">
+          <a href="#overview">项目定位</a>
+          <a href="#status">当前状态</a>
+          <a href="#architecture">系统架构</a>
+          <a href="#data">数据与事件</a>
+          <a href="#search">检索与块</a>
+          <a href="#security">安全模型</a>
+          <a href="#code">代码地图</a>
+          <a href="#quality">测试与性能</a>
+          <a href="#roadmap">路线图</a>
+          <a href="#decisions">架构决策</a>
+          <a href="#gaps">剩余缺口</a>
+          <a href="#reading">深入阅读</a>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <section class="hero" id="overview">
+          <p class="eyebrow">Project Brief · P1.25</p>
+          <h1>一个能自己解释<br /><span class="gradient">为什么可信</span>的信息系统。</h1>
+          <p class="lede">
+            LiveHub 不是“又一个笔记应用”。它在本地 daemon 里把<strong>事件日志、可变投影、全文索引、审计链</strong>组合成一个可检查、
+            可导出、可替换组件的个人知识底座。Web UI 只是第一个视图。
+          </p>
+          <div class="hero-actions">
+            <a class="btn primary" href="GUIDE.html">阅读使用指南 →</a>
+            <a class="btn" href="#architecture">查看架构</a>
+          </div>
+          <div class="meta-row">
+            <span class="badge good">local-first</span>
+            <span class="badge accent">event journal + projections</span>
+            <span class="badge">MPL-2.0 core</span>
+            <span class="badge">Rust 2024</span>
+          </div>
+        </section>
+
+        <section id="status">
+          <h2><span class="num">01</span>当前状态</h2>
+          <div class="grid three">
+            <div class="card accent">
+              <span class="icon">✓</span>
+              <h3>P0–P1.25</h3>
+              <p>端到端骨架、认证、审计、检索、元数据、块、资产、桌面壳、视图、备份、基准均已落地。</p>
+            </div>
+            <div class="card">
+              <span class="icon">48</span>
+              <h3>Rust 测试</h3>
+              <p>blocks 10 · domain 9 · store 17 · index 8 · api 4；另含 E2E 与 100k 基准。</p>
+            </div>
+            <div class="card">
+              <span class="icon">16 ms</span>
+              <h3>100k 搜索</h3>
+              <p>本机 release 基准：搜索 20 条约 16ms，列表 100 条约 108ms，keyset 下一页约 14ms。</p>
+            </div>
+          </div>
+          <div class="callout warn">
+            <span class="callout-icon">!</span>
+            <p><strong>不是 MVP 完成状态。</strong>签名安装包、真实 updater、非空 vault 恢复、富块 UI、7 天自用验证仍未完成。详见 <a href="#gaps">剩余缺口</a>。</p>
+          </div>
+        </section>
+
+        <section id="architecture">
+          <h2><span class="num">02</span>系统架构</h2>
+          <p class="lead">
+            模块化单体：一个本地 daemon 持有 SQLite 与 Tantivy；Web/Tauri 只是客户端。依赖方向固定为
+            <code>server → api → app → ports → domain</code>，适配器实现端口。
+          </p>
+
+          <svg class="diagram" viewBox="0 0 960 500" role="img" aria-labelledby="arch-title arch-desc">
+            <title id="arch-title">LiveHub 架构图</title>
+            <desc id="arch-desc">React Web UI 与 Tauri 桌面壳通过 JSON-RPC/HTTP 连接 Rust daemon；daemon 使用领域服务、SQLite 事件日志与投影、Tantivy 索引、vault 资产与备份。</desc>
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--faint)" />
+              </marker>
+            </defs>
+
+            <rect class="box-accent" x="28" y="36" width="220" height="104" rx="14" />
+            <text class="label" x="138" y="72" text-anchor="middle">React Web UI</text>
+            <text class="sub" x="138" y="94" text-anchor="middle">视图 / 搜索 / 块编辑 / 审计</text>
+            <text class="sub" x="138" y="112" text-anchor="middle">Vite · TypeScript · 主题三态</text>
+
+            <rect class="box" x="28" y="176" width="220" height="96" rx="14" />
+            <text class="label" x="138" y="208" text-anchor="middle">Tauri 桌面壳</text>
+            <text class="sub" x="138" y="230" text-anchor="middle">系统 WebView · 托盘 · 自动拉起 daemon</text>
+            <text class="sub" x="138" y="248" text-anchor="middle">resources 打包 daemon/web</text>
+
+            <rect class="box-accent" x="328" y="106" width="216" height="112" rx="14" />
+            <text class="label" x="436" y="142" text-anchor="middle">JSON-RPC / HTTP API</text>
+            <text class="sub" x="436" y="164" text-anchor="middle">session token · cookie · CSRF</text>
+            <text class="sub" x="436" y="182" text-anchor="middle">错误码 · cursor · 限流边界</text>
+
+            <rect class="box" x="620" y="36" width="300" height="100" rx="14" />
+            <text class="label" x="770" y="68" text-anchor="middle">lh-app · ItemService</text>
+            <text class="sub" x="770" y="90" text-anchor="middle">命令编排 · 版本检查 · 搜索分页</text>
+            <text class="sub" x="770" y="108" text-anchor="middle">导入 / 备份 / 诊断 / 视图</text>
+
+            <rect class="box" x="620" y="176" width="140" height="92" rx="14" />
+            <text class="label" x="690" y="208" text-anchor="middle">lh-domain</text>
+            <text class="sub" x="690" y="230" text-anchor="middle">纯函数 decide/evolve</text>
+            <text class="sub" x="690" y="248" text-anchor="middle">Item / Event / Block</text>
+
+            <rect class="box" x="790" y="176" width="130" height="92" rx="14" />
+            <text class="label" x="855" y="208" text-anchor="middle">lh-ports</text>
+            <text class="sub" x="855" y="230" text-anchor="middle">ItemStore</text>
+            <text class="sub" x="855" y="248" text-anchor="middle">SearchIndex</text>
+
+            <rect class="box-accent" x="620" y="320" width="300" height="118" rx="14" />
+            <text class="label" x="770" y="352" text-anchor="middle">SQLite · vault</text>
+            <text class="sub" x="770" y="374" text-anchor="middle">events / items / relations / views</text>
+            <text class="sub" x="770" y="392" text-anchor="middle">audit chain · checkpoints · backups</text>
+            <text class="sub" x="770" y="410" text-anchor="middle">assets/ 内容哈希 · index/ Tantivy</text>
+
+            <path class="arrow" d="M 248 88 L 322 128" marker-end="url(#arrow)" />
+            <path class="arrow" d="M 248 220 L 322 188" marker-end="url(#arrow)" />
+            <path class="arrow" d="M 544 162 L 614 120" marker-end="url(#arrow)" />
+            <path class="arrow" d="M 770 136 L 770 170" marker-end="url(#arrow)" />
+            <path class="arrow" d="M 770 268 L 770 314" marker-end="url(#arrow)" />
+            <path class="arrow" d="M 620 92 L 436 128" marker-end="url(#arrow)" stroke-dasharray="4 4" />
+
+            <text class="muted" x="330" y="300">读路径：搜索 → 索引 → 结果 item → UI</text>
+            <text class="muted" x="330" y="320">写路径：命令 → 领域校验 → 事件 + 投影（原子）</text>
+          </svg>
+
+          <div class="grid two" style="margin-top: 1rem">
+            <div class="card">
+              <h3>为什么是模块化单体？</h3>
+              <p>个人/小团队不需要先拆微服务。单进程 + SQLite 事务让安装、备份、审计和调试都更简单；端口边界保留未来替换能力。</p>
+            </div>
+            <div class="card">
+              <h3>为什么事件日志？</h3>
+              <p>条目是可重建投影；审计、历史、撤销、派生关系都能从事件流重放。写入事件与更新投影在同一 SQLite 事务里。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="data">
+          <h2><span class="num">03</span>数据与事件</h2>
+          <div class="split">
+            <div>
+              <h3>事实与投影</h3>
+              <ul>
+                <li><code>events</code>：append-only，带 <code>global_seq</code>、<code>stream_seq</code>、<code>prev_hash</code>、<code>hash</code>。</li>
+                <li><code>items</code>：可变投影，用于列表/详情/导出；可从事件重放。</li>
+                <li><code>item_relations</code>：派生反链索引；写入条目时维护。</li>
+                <li><code>collections</code>、<code>saved_views</code>、<code>assets</code>、<code>audit_checkpoints</code>、<code>backups/</code>。</li>
+              </ul>
+              <h3>快照 v4</h3>
+              <p>导出包含 items + events；导入只接受空 vault。旧 v1–v3 缺省字段按空值处理。</p>
+            </div>
+            <div class="card">
+              <h3>事件链</h3>
+              <div class="code-block">
+                <div class="code-head"><span>hash chain</span></div>
+                <pre><code>hash = BLAKE3(
+  prev_hash | event_id | recorded_at | payload
+)</code></pre>
+              </div>
+              <p>审计校验重算整条链；checkpoint 把 head_hash 锚定到 vault 外部。</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>表/目录</th><th>角色</th><th>是否可重建</th></tr></thead>
+              <tbody>
+                <tr><td><code>events</code></td><td>事实来源，审计链</td><td>否</td></tr>
+                <tr><td><code>items</code></td><td>条目投影</td><td>是（重放）</td></tr>
+                <tr><td><code>item_relations</code></td><td>派生反链</td><td>是</td></tr>
+                <tr><td><code>collections</code></td><td>集合登记</td><td>部分（从条目同步）</td></tr>
+                <tr><td><code>saved_views</code></td><td>UI 配置</td><td>否（但不属事实数据）</td></tr>
+                <tr><td><code>assets/</code></td><td>内容寻址附件</td><td>否</td></tr>
+                <tr><td><code>search/</code></td><td>Tantivy 索引</td><td>是（从 SQLite 重建）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="search">
+          <h2><span class="num">04</span>检索与块</h2>
+          <div class="split">
+            <div>
+              <h3>检索管线</h3>
+              <ol>
+                <li>中文 unigram + 重叠 bigram；英文小写词。</li>
+                <li>标题 boost 2.0，正文 1.0；短语用 phrase 字段。</li>
+                <li>AND/OR/NOT、括号、<code>title:</code>/<code>body:</code>、<code>tag:</code>/<code>collection:</code>。</li>
+                <li>keyset cursor：<code>(score, segment, doc)</code> search-after。</li>
+                <li>高亮、total、has_more、next_cursor。</li>
+              </ol>
+            </div>
+            <div class="card">
+              <h3>为什么 keyset？</h3>
+              <p>offset 分页在写入/同分时容易重复或漏项。v2 cursor 把 score + segment + doc 编码成稳定位置；索引代际变化返回 <code>-32008 stale_cursor</code>。</p>
+            </div>
+          </div>
+
+          <h3>块模型</h3>
+          <div class="grid three">
+            <div class="card">
+              <h3>Stable ID</h3>
+              <p><code>lh-blocks</code> 用 ULID 标识 block；条目保存 <code>blocks_json</code>，body 由 blocks 渲染。</p>
+            </div>
+            <div class="card">
+              <h3>嵌套与 marks</h3>
+              <p>schema 支持 bullet children 与 bold/italic/code/link；当前 Web 编辑器仍会扁平化。</p>
+            </div>
+            <div class="card">
+              <h3>富块</h3>
+              <p>table/image/attachment/callout 已有 schema、校验与 Markdown 渲染；UI 尚未完全开放。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="security">
+          <h2><span class="num">05</span>安全模型</h2>
+          <div class="grid two">
+            <div class="card">
+              <h3>本地边界</h3>
+              <p>默认 <code>127.0.0.1:8787</code>；没有 TLS/OIDC/多用户 ACL。不要直接暴露公网。</p>
+            </div>
+            <div class="card">
+              <h3>认证</h3>
+              <p>Bearer token 文件权限 <code>0600</code>；Web 使用 HttpOnly/SameSite=Strict cookie；写操作需 <code>X-LiveHub-Request: 1</code>。</p>
+            </div>
+            <div class="card">
+              <h3>审计</h3>
+              <p>BLAKE3 链证明本机日志自洽；checkpoint 是校验和，不是身份签名。外部锚定需用户自己保存 JSON。</p>
+            </div>
+            <div class="card">
+              <h3>资产</h3>
+              <p>内容哈希去重，受保护下载；当前无病毒扫描、GC、ACL、随快照导出。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="code">
+          <h2><span class="num">06</span>代码地图</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>路径</th><th>职责</th></tr></thead>
+              <tbody>
+                <tr><td><code>crates/lh-domain</code></td><td>Item/Lifecycle/Command/Event/decide/evolve；纯函数，无 IO。</td></tr>
+                <tr><td><code>crates/lh-ports</code></td><td>ItemStore/SearchIndex 端口、DTO、错误码。</td></tr>
+                <tr><td><code>crates/lh-app</code></td><td>ItemService：命令编排、搜索分页、导入/备份/诊断/视图。</td></tr>
+                <tr><td><code>crates/lh-store-sqlite</code></td><td>事件日志、投影、迁移、资产、备份、审计链。</td></tr>
+                <tr><td><code>crates/lh-index-tantivy</code></td><td>中文索引、查询解析、keyset collector、高亮。</td></tr>
+                <tr><td><code>crates/lh-api</code></td><td>Axum HTTP/JSON-RPC、认证、静态资源。</td></tr>
+                <tr><td><code>crates/lh-server</code></td><td>daemon 启动、vault、索引重建。</td></tr>
+                <tr><td><code>crates/lh-blocks</code></td><td>结构化 block schema、Markdown、富块、BlockOp spike。</td></tr>
+                <tr><td><code>crates/lh-bench</code></td><td>100k 数据集与延迟基准。</td></tr>
+                <tr><td><code>apps/web</code></td><td>React + TypeScript + Vite UI。</td></tr>
+                <tr><td><code>apps/desktop</code></td><td>Tauri 2 壳、托盘、sidecar 资源。</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="code-block">
+            <div class="code-head"><span>bash · 验证</span></div>
+            <pre><code>cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm --dir apps/web build</code></pre>
+          </div>
+        </section>
+
+        <section id="quality">
+          <h2><span class="num">07</span>测试与性能</h2>
+          <div class="grid three">
+            <div class="card">
+              <h3>48 tests</h3>
+              <p>blocks 10 · domain 9 · store 17 · index 8 · api 4。</p>
+            </div>
+            <div class="card">
+              <h3>100k 数据</h3>
+              <p>批量写入 130.6s；搜索 16ms；列表 108ms；keyset 下一页 14ms（本机 release）。</p>
+            </div>
+            <div class="card">
+              <h3>10k 导入</h3>
+              <p>批量索引一次 commit，10k Markdown 约 14.2s；单条创建不适用大批量导入。</p>
+            </div>
+          </div>
+
+          <div class="callout">
+            <span class="callout-icon">i</span>
+            <p>基准是单机单次测量，不是 SLA；未覆盖 Windows/Linux、冷启动与 7 天连续使用。</p>
+          </div>
+
+          <h3>关键 E2E</h3>
+          <ul>
+            <li>创建 → 编辑 → 搜索 → 导出 → 空 vault 恢复。</li>
+            <li>keyset 分页 + stale cursor。</li>
+            <li>checkpoint 篡改检测。</li>
+            <li>标签/集合/关系/反链。</li>
+            <li>block 渲染 → 搜索 → snapshot v4。</li>
+            <li>asset 上传 → 受保护下载 → 去重。</li>
+            <li>history 重放 → undo → 再 undo。</li>
+          </ul>
+        </section>
+
+        <section id="roadmap">
+          <h2><span class="num">08</span>路线图</h2>
+          <div class="timeline">
+            <div class="timeline-item">
+              <h4>P0 · 骨架</h4>
+              <p>daemon、SQLite 事件、API、Web 壳、导出/恢复、审计。</p>
+            </div>
+            <div class="timeline-item">
+              <h4>P1.1–P1.7 · 可信检索</h4>
+              <p>审计链、Tantivy、高亮/分页、短语、keyset、查询语法、checkpoint。</p>
+            </div>
+            <div class="timeline-item">
+              <h4>P1.8–P1.13 · 组织</h4>
+              <p>标签/集合/关系/反链、tag/collection 搜索、Tauri、块编辑器、集合 CRUD。</p>
+            </div>
+            <div class="timeline-item">
+              <h4>P1.14–P1.20 · 内容与交付</h4>
+              <p>block schema/持久化、富块 spike、资产、协同选型、桌面 sidecar/托盘、发布脚手架。</p>
+            </div>
+            <div class="timeline-item">
+              <h4>P1.21–P1.25 · 收口</h4>
+              <p>保存视图、命令面板/撤销、备份/诊断、100k/10k、安装包 sidecar/签名脚手架。</p>
+            </div>
+          </div>
+          <div class="callout warn">
+            <span class="callout-icon">!</span>
+            <p>功能面覆盖较广，但 P1 MVP 退出标准仍未满足：7 天自用、真实签名安装包、updater、非空恢复、富块 UI、前端测试。</p>
+          </div>
+        </section>
+
+        <section id="decisions">
+          <h2><span class="num">09</span>架构决策</h2>
+          <div class="grid two">
+            <div class="card"><h3>0001 模块化单体</h3><p>本地 daemon 优先，保留端口替换能力。</p></div>
+            <div class="card"><h3>0002 函数式内核 + 事件日志</h3><p>decide/evolve 纯函数；事件是事实，投影可重建。</p></div>
+            <div class="card"><h3>0003 SQLite + Blob + Tantivy</h3><p>单文件备份、事务、全文检索、内容寻址附件。</p></div>
+            <div class="card"><h3>0004 WASM 扩展 + 能力安全</h3><p>扩展边界与权限模型（后续阶段实现）。</p></div>
+            <div class="card"><h3>0005 Web 优先，Tauri 先行</h3><p>UI as Data；先 Web，再桌面壳，原生渲染器独立评估。</p></div>
+            <div class="card"><h3>0006 MPL-2.0 + Apache-2.0 SDK</h3><p>核心 copyleft，SDK 宽松；待法律审阅。</p></div>
+            <div class="card"><h3>0007 本地 session 认证</h3><p>Bearer + cookie + CSRF header。</p></div>
+            <div class="card"><h3>0008 暂不引入 CRDT</h3><p>P1 单写者；BlockOp 仅顺序操作，留待 Yjs/Automerge spike。</p></div>
+          </div>
+        </section>
+
+        <section id="gaps">
+          <h2><span class="num">10</span>剩余缺口</h2>
+          <div class="grid two">
+            <div class="card">
+              <h3>必须</h3>
+              <p>真实签名/公证安装包、updater、非空 vault 恢复、资产随快照、富块 UI、集合 ID 引用、7 天自用、Windows/Linux 验证、前端测试。</p>
+            </div>
+            <div class="card">
+              <h3>应该</h3>
+              <p>表格/看板视图、搜索结果排序、facet 计数、重做/编辑器 undo、附件 GC/缩略图、全局快捷键/文件拖入。</p>
+            </div>
+            <div class="card">
+              <h3>可以</h3>
+              <p>定时/加密备份、事件订阅、RSS 示例连接器、更多主题/密度、PWA/移动。</p>
+            </div>
+            <div class="card">
+              <h3>非目标（P1）</h3>
+              <p>多用户 ACL、公网部署、CRDT 协同、移动端、AI/RAG、插件市场。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="reading">
+          <h2><span class="num">11</span>深入阅读</h2>
+          <p>这个 brief 是入口；完整设计与任务记录在仓库 docs 中。</p>
+          <div class="quick-links">
+            <a href="../docs/00-LiveHub-总体方案.md">总体方案</a>
+            <a href="../docs/api.md">API 参考</a>
+            <a href="../docs/tasks/README.md">任务索引</a>
+            <a href="../docs/tasks/23-P1-inventory.md">P1 盘点</a>
+            <a href="../docs/adr/README.md">ADR 索引</a>
+            <a href="GUIDE.html">使用指南</a>
+          </div>
+          <div class="callout">
+            <span class="callout-icon">i</span>
+            <p>若单独分发 <code>brief/</code>，这些仓库相对链接需要一起带上 <code>docs/</code>；<code>brief/</code> 自身的 CSS/JS/图片已自包含。</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>LiveHub Brief · 项目概览 · P1.25</span>
+        <span>Rust · SQLite · Tantivy · React · Tauri</span>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>

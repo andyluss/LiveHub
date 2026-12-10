@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="LiveHub 使用指南：从第一次启动、记录、搜索、块编辑到审计与备份。"
+    />
+    <title>LiveHub 使用指南</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      try {
+        const saved = localStorage.getItem("livehub.brief.theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    </script>
+  </head>
+  <body>
+    <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+
+    <header class="site-header">
+      <a class="brand" href="GUIDE.html">
+        <span class="brand-mark">LH</span>
+        <span>LiveHub <small>Brief</small></span>
+      </a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="GUIDE.html" aria-current="page">使用指南</a>
+        <a href="PROJECT.html">项目概览</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="主题">
+        <button type="button" data-theme-choice="auto" aria-pressed="true" title="跟随系统主题">
+          <span class="icon" aria-hidden="true">◐</span><span class="label">自动</span>
+        </button>
+        <button type="button" data-theme-choice="light" aria-pressed="false" title="浅色主题">
+          <span class="icon" aria-hidden="true">☼</span><span class="label">浅色</span>
+        </button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false" title="深色主题">
+          <span class="icon" aria-hidden="true">☾</span><span class="label">深色</span>
+        </button>
+      </div>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">☰</button>
+    </header>
+
+    <div class="page-shell">
+      <aside class="sidebar" id="sidebar">
+        <p class="sidebar-label">本页目录</p>
+        <nav class="toc" aria-label="使用指南目录">
+          <a href="#intro">认识 LiveHub</a>
+          <a href="#quickstart">5 分钟启动</a>
+          <a href="#tour">界面导览</a>
+          <a href="#first-item">写下第一条</a>
+          <a href="#blocks">块编辑</a>
+          <a href="#search">搜索</a>
+          <a href="#organize">标签、集合与关系</a>
+          <a href="#views">保存视图</a>
+          <a href="#assets">附件</a>
+          <a href="#history">历史与撤销</a>
+          <a href="#audit">审计与锚点</a>
+          <a href="#backup">备份与恢复</a>
+          <a href="#commands">命令面板与快捷键</a>
+          <a href="#security">数据与安全</a>
+          <a href="#troubleshooting">故障排查</a>
+          <a href="#limits">当前边界</a>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <section class="hero" id="intro">
+          <p class="eyebrow">LiveHub Guide · P1.25</p>
+          <h1>把信息留在<br /><span class="gradient">你自己的手里。</span></h1>
+          <p class="lede">
+            LiveHub 是一个 local-first、可审计的个人信息中心。它把笔记、检索、标签、关系、附件与审计链放在一个本地
+            vault 里，默认只监听 loopback，不依赖云端。
+          </p>
+          <div class="hero-actions">
+            <a class="btn primary" href="#quickstart">开始使用 →</a>
+            <a class="btn" href="PROJECT.html">看看项目怎么设计</a>
+          </div>
+          <div class="meta-row">
+            <span class="badge good">本地优先</span>
+            <span class="badge accent">BLAKE3 审计链</span>
+            <span class="badge">Rust + SQLite + Tantivy</span>
+            <span class="badge">React + Tauri</span>
+          </div>
+        </section>
+
+        <section id="quickstart">
+          <h2><span class="num">01</span>5 分钟启动</h2>
+          <p class="lead">先跑 daemon，再打开浏览器。第一次启动会在 vault 里生成 session token 与 SQLite 数据库。</p>
+
+          <div class="steps">
+            <div class="step">
+              <div>
+                <h4>准备环境</h4>
+                <p>Rust stable、Node.js 24+、pnpm 11+；首次构建需要编译 SQLite/Tantivy 依赖。</p>
+              </div>
+            </div>
+            <div class="step">
+              <div>
+                <h4>构建 Web UI</h4>
+                <p>daemon 默认从 <code>apps/web/dist</code> 提供页面。</p>
+                <div class="code-block">
+                  <div class="code-head"><span>bash</span></div>
+                  <pre><code>pnpm --dir apps/web install
+pnpm --dir apps/web build</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="step">
+              <div>
+                <h4>启动 daemon</h4>
+                <p>默认地址 <code>127.0.0.1:8787</code>，vault 默认在当前目录的 <code>vault/</code>。</p>
+                <div class="code-block">
+                  <div class="code-head"><span>bash</span></div>
+                  <pre><code>cargo run -p lh-server --bin livehubd</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="step">
+              <div>
+                <h4>打开页面</h4>
+                <p>浏览器访问 <code>http://127.0.0.1:8787</code>。看到“已连接 · N 条目 / N 事件”即可开始。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout good">
+            <span class="callout-icon">✓</span>
+            <p><strong>自定义数据目录：</strong>用 <code>LIVEHUB_VAULT=~/LiveHubData</code> 启动，数据就不会留在仓库里。</p>
+          </div>
+
+          <div class="code-block">
+            <div class="code-head"><span>bash · 自定义地址/数据目录</span></div>
+            <pre><code>LIVEHUB_VAULT=~/LiveHubData \
+LIVEHUB_WEB_DIR=./apps/web/dist \
+LIVEHUB_ADDR=127.0.0.1:8787 \
+cargo run -p lh-server --bin livehubd</code></pre>
+          </div>
+
+          <div class="callout">
+            <span class="callout-icon">i</span>
+            <p>只想调前端？运行 <code>pnpm --dir apps/web dev</code>，Vite 会把 <code>/rpc</code>、<code>/api</code>、<code>/health</code> 代理到 8787。</p>
+          </div>
+        </section>
+
+        <section id="tour">
+          <h2><span class="num">02</span>界面导览</h2>
+          <div class="split">
+            <div>
+              <p>
+                LiveHub 的主界面只有三块：左侧<strong>快速捕获</strong>，中间<strong>信息流</strong>，右侧<strong>活动/审计</strong>。
+                顶部还有主题开关和搜索框。
+              </p>
+              <ul>
+                <li><strong>快速捕获</strong>：写标题与块内容，保存为新条目；编辑时同一表单会切换为“更新条目”。</li>
+                <li><strong>信息流</strong>：按状态筛选（活跃/已归档/回收站/全部），支持搜索、排序、保存视图。</li>
+                <li><strong>活动/审计</strong>：最近事件与哈希；“校验链”重算 BLAKE3 链，“锚定”导出 checkpoint。</li>
+                <li><strong>命令面板</strong>：按 <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> 随时呼出。</li>
+              </ul>
+            </div>
+            <figure class="figure">
+              <img src="assets/livehub-ui.png" alt="LiveHub 主界面：信息流、活动审计和条目元数据" />
+              <figcaption>P1.9 主界面：条目、反链、集合与审计面板</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="first-item">
+          <h2><span class="num">03</span>写下第一条</h2>
+          <div class="grid two">
+            <div class="card">
+              <span class="icon">✎</span>
+              <h3>创建</h3>
+              <p>在左侧输入标题与内容，点“保存条目”。标题不能为空；正文可以是普通文本或块编辑内容。</p>
+            </div>
+            <div class="card">
+              <span class="icon">✎</span>
+              <h3>编辑</h3>
+              <p>在条目卡片点“编辑”，修改后保存。每次更新产生新事件与版本号，旧版本仍保留在历史里。</p>
+            </div>
+            <div class="card">
+              <span class="icon">▣</span>
+              <h3>归档 / 回收站</h3>
+              <p>归档不是删除；回收站是软删除。两者都可以恢复，不会破坏审计链。</p>
+            </div>
+            <div class="card">
+              <span class="icon">⌘</span>
+              <h3>快速捕获</h3>
+              <p>按 <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd>，选“新建条目”，光标会跳到标题。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="blocks">
+          <h2><span class="num">04</span>块编辑</h2>
+          <p>
+            内容区是 Markdown-backed 的块编辑器。每个块有类型，可以上下移动、删除、继续添加。
+            保存时先转成结构化块，再由服务端渲染为 Markdown 写入 <code>body</code>。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>块类型</th><th>Markdown</th><th>适合</th></tr></thead>
+              <tbody>
+                <tr><td>段落</td><td>纯文本</td><td>普通笔记</td></tr>
+                <tr><td>标题 1 / 2</td><td><code># </code> / <code>## </code></td><td>章节结构</td></tr>
+                <tr><td>引用</td><td><code>&gt; </code></td><td>摘录、提醒</td></tr>
+                <tr><td>列表项</td><td><code>- </code></td><td>要点</td></tr>
+                <tr><td>代码</td><td>三反引号围栏</td><td>命令、代码片段</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout warn">
+            <span class="callout-icon">!</span>
+            <p>当前编辑器仍是扁平 Markdown 块：嵌套 children 与 inline marks 已存在于 schema，但保存时会被扁平化。富块 UI 是后续工作。</p>
+          </div>
+        </section>
+
+        <section id="search">
+          <h2><span class="num">05</span>搜索</h2>
+          <p class="lead">支持中文全文检索、短语、布尔组合与字段限定。默认对空格分词做 OR；用 <code>AND</code> 收窄。</p>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>写法</th><th>含义</th><th>示例</th></tr></thead>
+              <tbody>
+                <tr><td><code>中文 检索</code></td><td>默认 OR</td><td>中文 或 检索</td></tr>
+                <tr><td><code>A AND B</code></td><td>交集</td><td><code>rust AND 审计</code></td></tr>
+                <tr><td><code>A OR B</code></td><td>并集</td><td><code>分页 OR 游标</code></td></tr>
+                <tr><td><code>A NOT B</code></td><td>排除</td><td><code>中文 AND NOT 分页</code></td></tr>
+                <tr><td><code>"..."</code></td><td>短语，要求相邻</td><td><code>"本地优先"</code></td></tr>
+                <tr><td><code>title:</code></td><td>只搜标题</td><td><code>title:审计</code></td></tr>
+                <tr><td><code>body:</code></td><td>只搜正文</td><td><code>body:checkpoint</code></td></tr>
+                <tr><td><code>tag:</code></td><td>标签精确匹配</td><td><code>tag:rust</code></td></tr>
+                <tr><td><code>collection:</code></td><td>集合精确匹配</td><td><code>collection:reading</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <h3>点 chip 直接搜</h3>
+              <p>条目上的标签/集合 chip 可点击，自动填入 <code>tag:…</code> 或 <code>collection:…</code>。</p>
+            </div>
+            <div class="card">
+              <h3>组合筛选</h3>
+              <p>列表上方的“标签筛选/集合筛选”会参与列表查询；搜索时会追加到查询表达式。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="organize">
+          <h2><span class="num">06</span>标签、集合与关系</h2>
+          <div class="grid three">
+            <div class="card">
+              <span class="icon">#</span>
+              <h3>标签</h3>
+              <p>在编辑表单用逗号分隔，例如 <code>rust, local-first</code>。标签用于检索与视图筛选。</p>
+            </div>
+            <div class="card">
+              <span class="icon">▤</span>
+              <h3>集合</h3>
+              <p>侧栏可新建集合；编辑表单的集合输入带已有集合提示。集合有稳定 ID，但条目当前仍按名称引用。</p>
+            </div>
+            <div class="card">
+              <span class="icon">↗</span>
+              <h3>关系</h3>
+              <p>编辑时选择目标条目、填写谓词（如 <code>references</code>），建立出边关系。</p>
+            </div>
+          </div>
+          <div class="callout">
+            <span class="callout-icon">↩</span>
+            <p><strong>反链：</strong>在目标条目点“反链”，可以看到“谁指向我”。反链是派生索引，写入条目时自动维护。</p>
+          </div>
+          <div class="figure">
+            <img src="assets/livehub-metadata.png" alt="条目上的标签、集合和出边关系 chip" />
+            <figcaption>标签、集合、出边关系都会显示为 chip；点击标签/集合可搜索</figcaption>
+          </div>
+        </section>
+
+        <section id="views">
+          <h2><span class="num">07</span>保存视图</h2>
+          <p>把当前状态筛选、查询、标签/集合筛选与排序保存下来，下一次一键恢复。</p>
+          <div class="steps">
+            <div class="step"><div><h4>调整条件</h4><p>选择状态、排序、标签/集合筛选，或在搜索框输入查询。</p></div></div>
+            <div class="step"><div><h4>保存</h4><p>点“保存视图”，输入名称。视图会记住 query/lifecycle/tag/collection/sort。</p></div></div>
+            <div class="step"><div><h4>应用或删除</h4><p>从“临时视图”下拉选择已保存视图；右侧“删除视图”移除它。视图不影响条目。</p></div></div>
+          </div>
+          <div class="callout">
+            <span class="callout-icon">i</span>
+            <p>当前只有列表视图；表格/看板视图和搜索结果按更新时间排序仍是后续工作。</p>
+          </div>
+        </section>
+
+        <section id="assets">
+          <h2><span class="num">08</span>附件</h2>
+          <p>编辑表单的“附件”文件选择会把文件上传到 vault 的 <code>assets/</code>，按 BLAKE3 内容哈希去重，并在正文插入链接。</p>
+          <ul>
+            <li>单文件上限 10 MB；相同内容不会重复存储。</li>
+            <li>下载走受保护端点 <code>/api/assets/{id}</code>，需要当前 session。</li>
+            <li>附件目前不随快照备份，删除条目也不会自动清理资产（后续 GC）。</li>
+          </ul>
+        </section>
+
+        <section id="history">
+          <h2><span class="num">09</span>历史与撤销</h2>
+          <p>每个条目卡片都有“历史”。点开后看到从事件日志重放出的版本列表，可以“撤销到上一版”。</p>
+          <div class="callout good">
+            <span class="callout-icon">↺</span>
+            <p>撤销不是删除历史：它会以旧内容生成一个新版本，因此可以再次撤销回来。审计链继续增长。</p>
+          </div>
+          <div class="figure">
+            <img src="assets/livehub-audit.png" alt="LiveHub 审计与事件面板" />
+            <figcaption>右侧活动面板显示事件与哈希；历史弹窗使用同一事件流</figcaption>
+          </div>
+        </section>
+
+        <section id="audit">
+          <h2><span class="num">10</span>审计与锚点</h2>
+          <p>
+            LiveHub 的每个条目事件都写入 SQLite 事件日志，并用 BLAKE3 形成哈希链。
+            “校验链”会重算链并报告 <code>prev_hash_mismatch</code> / <code>hash_mismatch</code>。
+          </p>
+          <div class="grid two">
+            <div class="card">
+              <h3>校验链</h3>
+              <p>只证明当前数据库里的链自洽；不能单独证明外部真实性。</p>
+            </div>
+            <div class="card">
+              <h3>外部锚定</h3>
+              <p>“锚定”创建 checkpoint（head_seq/head_hash/checkpoint_hash），下载 JSON 保存到 vault 外。</p>
+            </div>
+          </div>
+          <div class="callout warn">
+            <span class="callout-icon">!</span>
+            <p>checkpoint_hash 是校验和，不是签名。要证明“是谁创建的”，还需要设备密钥/签名。</p>
+          </div>
+        </section>
+
+        <section id="backup">
+          <h2><span class="num">11</span>备份与恢复</h2>
+          <p>数据主权区的“创建备份”会把快照写入 <code>vault/backups/</code>，默认保留最近 10 份。</p>
+          <div class="grid two">
+            <div class="card">
+              <h3>恢复</h3>
+              <p>在备份列表点“恢复”。当前只接受<strong>空 vault</strong>；非空 vault 会被拒绝，避免误覆盖。</p>
+            </div>
+            <div class="card">
+              <h3>诊断</h3>
+              <p>面板显示 items/events/assets/backups 与 DB 大小；更完整的诊断页仍在后续计划。</p>
+            </div>
+          </div>
+          <div class="code-block">
+            <div class="code-head"><span>bash · 导出快照</span></div>
+            <pre><code>TOKEN=$(tr -d '\n' &lt; vault/session-token)
+curl -s http://127.0.0.1:8787/api/export \
+  -H "Authorization: Bearer $TOKEN" \
+  -o snapshot.json</code></pre>
+          </div>
+        </section>
+
+        <section id="commands">
+          <h2><span class="num">12</span>命令面板与快捷键</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>操作</th><th>快捷键/入口</th></tr></thead>
+              <tbody>
+                <tr><td>命令面板</td><td><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd></td></tr>
+                <tr><td>关闭面板/弹窗</td><td><kbd>Esc</kbd></td></tr>
+                <tr><td>新建条目</td><td>命令面板 → 新建条目</td></tr>
+                <tr><td>聚焦搜索</td><td>命令面板 → 聚焦搜索</td></tr>
+                <tr><td>保存当前视图</td><td>命令面板 → 保存当前视图</td></tr>
+                <tr><td>校验链 / 锚定 / 导出</td><td>命令面板或右侧面板</td></tr>
+                <tr><td>主题</td><td>右上角 自动 / 浅色 / 深色</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>命令面板支持输入过滤；回车前先用鼠标/触控选择命令。</p>
+        </section>
+
+        <section id="security">
+          <h2><span class="num">13</span>数据与安全</h2>
+          <div class="grid two">
+            <div class="card">
+              <span class="icon">⌂</span>
+              <h3>本地 vault</h3>
+              <p>SQLite、事件、索引、资产、备份都在 vault 目录。复制/备份这个目录即可迁移。</p>
+            </div>
+            <div class="card">
+              <span class="icon">⚿</span>
+              <h3>本地认证</h3>
+              <p>Bearer token 存在 <code>vault/session-token</code>；Web 用 HttpOnly cookie，写操作要 CSRF header。</p>
+            </div>
+            <div class="card">
+              <span class="icon">◉</span>
+              <h3>只监听 loopback</h3>
+              <p>默认只服务本机；不要直接把 daemon 暴露到公网。远程访问请用反向代理/TLS。</p>
+            </div>
+            <div class="card">
+              <span class="icon">▤</span>
+              <h3>不要提交 vault</h3>
+              <p>vault 含 token/数据/索引，不应进入 git。仓库已忽略本地数据目录。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="troubleshooting">
+          <h2><span class="num">14</span>故障排查</h2>
+          <details>
+            <summary>页面空白 / 一直“正在连接”</summary>
+            <div class="details-body">
+              确认 daemon 在 <code>127.0.0.1:8787</code> 运行，且 <code>apps/web/dist</code> 存在。看 daemon 日志里是否有静态目录/端口错误。
+            </div>
+          </details>
+          <details>
+            <summary>端口 8787 被占用</summary>
+            <div class="details-body">
+              用 <code>LIVEHUB_ADDR=127.0.0.1:9000</code> 启动 daemon，并同步修改 Web 代理或 Tauri 的 <code>LIVEHUB_URL</code>。
+            </div>
+          </details>
+          <details>
+            <summary>API 返回 401 / 403</summary>
+            <div class="details-body">
+              Bearer token 是否来自正确的 vault？Web cookie 写操作是否带 <code>X-LiveHub-Request: 1</code>？跨站请求会被拒绝。
+            </div>
+          </details>
+          <details>
+            <summary>搜索 cursor 报 -32008</summary>
+            <div class="details-body">
+              索引代际已变化（写入/重建），旧 cursor 失效。重新从第一页搜索即可。
+            </div>
+          </details>
+          <details>
+            <summary>备份恢复被拒绝</summary>
+            <div class="details-body">
+              当前只接受空 vault。先备份/移走现有数据，再恢复；非空合并向导尚未实现。
+            </div>
+          </details>
+          <details>
+            <summary>桌面壳找不到 daemon</summary>
+            <div class="details-body">
+              先运行 <code>scripts/bundle-desktop.sh</code> 填充 resources，或设置 <code>LIVEHUB_DAEMON</code>/<code>LIVEHUB_URL</code>。
+            </div>
+          </details>
+        </section>
+
+        <section id="limits">
+          <h2><span class="num">15</span>当前边界</h2>
+          <p>这是 P1.25，不是最终产品。以下能力仍未完成或只完成基础版：</p>
+          <div class="grid two">
+            <div class="card">
+              <h3>编辑</h3>
+              <p>富块 UI、嵌套/marks 编辑、编辑器级 undo、表格/看板视图。</p>
+            </div>
+            <div class="card">
+              <h3>数据</h3>
+              <p>非空 vault 恢复、资产快照/GC、集合 ID 引用、定时备份。</p>
+            </div>
+            <div class="card">
+              <h3>分发</h3>
+              <p>真实签名/公证、updater、Windows/Linux 安装包验证。</p>
+            </div>
+            <div class="card">
+              <h3>协作</h3>
+              <p>P1 不引入 CRDT/OT；没有并发合并、presence、移动端。</p>
+            </div>
+          </div>
+          <div class="quick-links">
+            <a href="PROJECT.html">项目设计与路线图 →</a>
+            <a href="PROJECT.html#gaps">剩余缺口 →</a>
+            <a href="#intro">回到顶部 ↑</a>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>LiveHub Brief · 使用指南 · P1.25</span>
+        <span>本地优先 · 可审计 · 可组合</span>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
