@@ -31,6 +31,7 @@ describe("BoardView", () => {
         ]}
         busy={false}
         groupBy="lifecycle"
+        visibleColumns={["active", "archived", "trashed"]}
         onEdit={() => {}}
         onHistory={() => {}}
         onMove={() => {}}
@@ -54,6 +55,7 @@ describe("BoardView", () => {
         ]}
         busy={false}
         groupBy="tag"
+        visibleColumns={["active", "archived", "trashed"]}
         onEdit={() => {}}
         onHistory={() => {}}
         onMove={() => {}}
@@ -63,6 +65,33 @@ describe("BoardView", () => {
     expect(screen.getByRole("heading", { name: "rust" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "go" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "未分类" })).toBeInTheDocument();
+  });
+
+  it("calls onMove when a card is dropped on another lifecycle column", () => {
+    const onMove = vi.fn();
+    render(
+      <BoardView
+        items={[item({ id: "a", title: "Active item" })]}
+        busy={false}
+        groupBy="lifecycle"
+        visibleColumns={["active", "archived", "trashed"]}
+        onEdit={() => {}}
+        onHistory={() => {}}
+        onMove={onMove}
+      />,
+    );
+
+    const card = screen.getByText("Active item").closest("article")!;
+    const archived = screen.getByRole("heading", { name: "已归档" }).closest("section")!;
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      setData: (type: string, value: string) => store.set(type, value),
+      getData: (type: string) => store.get(type) ?? "",
+      effectAllowed: "move",
+    };
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.drop(archived, { dataTransfer });
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), "archived");
   });
 
   it("calls edit/history and disables edit for non-active items", () => {
@@ -76,6 +105,7 @@ describe("BoardView", () => {
         ]}
         busy={false}
         groupBy="lifecycle"
+        visibleColumns={["active", "archived", "trashed"]}
         onEdit={onEdit}
         onHistory={onHistory}
         onMove={() => {}}

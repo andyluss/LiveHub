@@ -1289,3 +1289,22 @@ button.small.danger {
 .diff-add { color: var(--green); }
 .diff-remove { color: var(--red); }
 .diff-same { color: var(--code-text); }
+
+.column-config {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.column-config label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.column-config input {
+  width: 12px;
+  height: 12px;
+}

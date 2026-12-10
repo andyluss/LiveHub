@@ -111,6 +111,22 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
+  const [visibleColumns, setVisibleColumns] = useState<("active" | "archived" | "trashed")[]>(
+    () => {
+      const saved = window.localStorage.getItem("livehub.board.columns");
+      if (!saved) return ["active", "archived", "trashed"];
+      try {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) && parsed.length > 0
+          ? parsed.filter((value) =>
+              ["active", "archived", "trashed"].includes(value),
+            )
+          : ["active", "archived", "trashed"];
+      } catch {
+        return ["active", "archived", "trashed"];
+      }
+    },
+  );
   const [groupBy, setGroupBy] = useState<BoardGroupBy>(() =>
     window.localStorage.getItem("livehub.board.group") === "tag"
       ? "tag"
@@ -179,6 +195,13 @@ export default function App() {
   useEffect(() => {
     window.localStorage.setItem("livehub.board.group", groupBy);
   }, [groupBy]);
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      "livehub.board.columns",
+      JSON.stringify(visibleColumns),
+    );
+  }, [visibleColumns]);
 
   useEffect(() => {
     void refresh(view);
@@ -1285,6 +1308,30 @@ export default function App() {
               </button>
             </div>
             {layout === "board" ? (
+              <>
+                <span className="column-config">
+                  列：
+                  {(["active", "archived", "trashed"] as const).map((column) => (
+                    <label key={column}>
+                      <input
+                        type="checkbox"
+                        checked={visibleColumns.includes(column)}
+                        onChange={(event) => {
+                          setVisibleColumns((previous) => {
+                            const next = event.target.checked
+                              ? [...new Set([...previous, column])]
+                              : previous.filter((value) => value !== column);
+                            return next.length > 0 ? next : previous;
+                          });
+                        }}
+                      />
+                      {column === "active" ? "活跃" : column === "archived" ? "归档" : "回收站"}
+                    </label>
+                  ))}
+                </span>
+              </>
+            ) : null}
+            {layout === "board" ? (
               <label>
                 分组
                 <select
@@ -1394,6 +1441,7 @@ export default function App() {
                 items={displayItems.map(({ item }) => item)}
                 busy={busy}
                 groupBy={groupBy}
+                visibleColumns={visibleColumns}
                 onEdit={startEdit}
                 onHistory={(item) => void handleOpenHistory(item)}
                 onMove={(item, lifecycle) => {

@@ -19,14 +19,21 @@ type Props = {
   items: Item[];
   busy: boolean;
   groupBy: BoardGroupBy;
+  visibleColumns: Lifecycle[];
   onEdit: (item: Item) => void;
   onHistory: (item: Item) => void;
   onMove: (item: Item, lifecycle: Lifecycle) => void;
 };
 
-function buildColumns(items: Item[], groupBy: BoardGroupBy): Column[] {
+function buildColumns(
+  items: Item[],
+  groupBy: BoardGroupBy,
+  visibleColumns: Lifecycle[],
+): Column[] {
   if (groupBy === "lifecycle") {
-    return LIFECYCLE_COLUMNS.map((column) => ({
+    return LIFECYCLE_COLUMNS.filter((column) =>
+      visibleColumns.includes(column.id),
+    ).map((column) => ({
       ...column,
       lifecycle: column.id,
       items: items.filter((item) => item.lifecycle === column.id),
@@ -57,11 +64,12 @@ export default function BoardView({
   items,
   busy,
   groupBy,
+  visibleColumns,
   onEdit,
   onHistory,
   onMove,
 }: Props) {
-  const columns = buildColumns(items, groupBy);
+  const columns = buildColumns(items, groupBy, visibleColumns);
   return (
     <div className={`board board-${groupBy}`} aria-label="看板">
       {columns.map((column) => (
