@@ -30,10 +30,12 @@ import {
   applySyncPack,
   exportEncryptedBundle,
   exportSyncPack,
+  fetchRss,
   getSyncStatus,
   importAssetBundle,
   importSnapshot,
   inspectBackup,
+  pullSync,
   rotateSessionKey,
   itemHistory,
   listBacklinks,
@@ -91,6 +93,41 @@ const LIFECYCLE_LABELS: Record<Lifecycle, string> = {
   trashed: "回收站",
 };
 
+type Shortcuts = {
+  palette: string;
+  newItem: string;
+  search: string;
+  theme: string;
+};
+
+const DEFAULT_SHORTCUTS: Shortcuts = {
+  palette: "mod+k",
+  newItem: "mod+shift+n",
+  search: "mod+f",
+  theme: "mod+shift+t",
+};
+
+function loadShortcuts(): Shortcuts {
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem("livehub.shortcuts") ?? "{}",
+    ) as Partial<Shortcuts>;
+    return { ...DEFAULT_SHORTCUTS, ...saved };
+  } catch {
+    return DEFAULT_SHORTCUTS;
+  }
+}
+
+function matchesShortcut(event: KeyboardEvent, spec: string): boolean {
+  const parts = spec.toLowerCase().split("+").map((part) => part.trim());
+  const key = parts.at(-1) ?? "";
+  const mod = event.metaKey || event.ctrlKey;
+  if (parts.includes("mod") !== mod) return false;
+  if (parts.includes("shift") !== event.shiftKey) return false;
+  if (parts.includes("alt") !== event.altKey) return false;
+  return event.key.toLowerCase() === key;
+}
+
 function initialTheme(): Theme {
   const stored = window.localStorage.getItem("livehub.theme");
   return stored === "light" ? "light" : "dark";
@@ -119,6 +156,15 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncReport, setSyncReport] = useState<import("./api").SyncApplyReport | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [peerUrl, setPeerUrl] = useState(
+    () => window.localStorage.getItem("livehub.sync.peer") ?? "",
+  );
+  const [peerToken, setPeerToken] = useState(
+    () => window.localStorage.getItem("livehub.sync.token") ?? "",
+  );
+  const [autoSync, setAutoSync] = useState(
+    () => window.localStorage.getItem("livehub.sync.auto") === "1",
+  );
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
@@ -178,10 +224,22 @@ export default function App() {
   const [status, setStatus] = useState("正在连接本地 daemon…");
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [density, setDensity] = useState<"comfortable" | "compact">(
+    window.localStorage.getItem("livehub.density") === "compact"
+      ? "compact"
+      : "comfortable",
+  );
+  const [shortcuts, setShortcuts] = useState<Shortcuts>(loadShortcuts);
+  const [dragActive, setDragActive] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(
+    () => window.localStorage.getItem("livehub.auto_refresh") === "1",
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   const markdownInput = useRef<HTMLInputElement>(null);
   const bundleInput = useRef<HTMLInputElement>(null);
   const syncPackInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -189,20 +247,53 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.dataset.density = density;
+    window.localStorage.setItem("livehub.density", density);
+  }, [density]);
+
+  useEffect(() => {
+    window.localStorage.setItem("livehub.shortcuts", JSON.stringify(shortcuts));
+  }, [shortcuts]);
+
+  useEffect(() => {
+    window.localStorage.setItem("livehub.sync.peer", peerUrl);
+    window.localStorage.setItem("livehub.sync.token", peerToken);
+    window.localStorage.setItem("livehub.sync.auto", autoSync ? "1" : "0");
+  }, [peerUrl, peerToken, autoSync]);
+
+  useEffect(() => {
+    window.localStorage.setItem("livehub.auto_refresh", autoRefresh ? "1" : "0");
+    if (!autoRefresh) return;
+    const timer = window.setInterval(() => void refresh(view), 30_000);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, view]);
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setPaletteOpen((open) => !open);
-        setPaletteQuery("");
-      }
       if (event.key === "Escape") {
         setPaletteOpen(false);
         setHistoryItem(null);
+        return;
+      }
+      if (matchesShortcut(event, shortcuts.palette)) {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+        setPaletteQuery("");
+      } else if (matchesShortcut(event, shortcuts.newItem)) {
+        event.preventDefault();
+        cancelEdit();
+        window.setTimeout(() => titleInput.current?.focus(), 0);
+      } else if (matchesShortcut(event, shortcuts.search)) {
+        event.preventDefault();
+        searchInput.current?.focus();
+      } else if (matchesShortcut(event, shortcuts.theme)) {
+        event.preventDefault();
+        setTheme((current) => (current === "dark" ? "light" : "dark"));
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [shortcuts]);
 
   useEffect(() => {
     window.localStorage.setItem("livehub.layout", layout);
@@ -693,12 +784,29 @@ export default function App() {
     }
   }
 
-  async function handleImportMarkdown(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    if (files.length === 0) {
-      return;
+  async function handleFetchRss() {
+    const url = window.prompt("RSS/Atom URL");
+    if (!url) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { entries } = await fetchRss(url);
+      if (entries.length === 0) {
+        setStatus("RSS 没有条目");
+        return;
+      }
+      const result = await bulkImportItems(entries);
+      await refresh(view);
+      setStatus(`RSS 导入 ${result.imported} 条`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBusy(false);
     }
+  }
+
+  async function importMarkdownFiles(files: File[]) {
+    if (files.length === 0) return;
     setImportingMarkdown(true);
     setError(null);
     try {
@@ -723,6 +831,12 @@ export default function App() {
     } finally {
       setImportingMarkdown(false);
     }
+  }
+
+  async function handleImportMarkdown(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    await importMarkdownFiles(files);
   }
 
   async function handleRebuildSearch() {
@@ -848,6 +962,40 @@ export default function App() {
       setBundleImporting(false);
     }
   }
+
+  async function handlePullSync() {
+    if (!peerUrl || !peerToken) {
+      setError("需要 peer URL 与 token");
+      return;
+    }
+    setSyncBusy(true);
+    setError(null);
+    try {
+      const report = await pullSync(peerUrl, peerToken);
+      setSyncReport(report);
+      await refresh(view);
+      setStatus(`已从 peer 拉取：${report.applied_streams} stream`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!autoSync || !peerUrl || !peerToken) return;
+    const timer = window.setInterval(() => {
+      void pullSync(peerUrl, peerToken)
+        .then(async (report) => {
+          if (report.applied_streams > 0) {
+            await refresh(view);
+            setStatus(`自动同步：应用 ${report.applied_streams} stream`);
+          }
+        })
+        .catch((err) => setError(asMessage(err)));
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autoSync, peerUrl, peerToken, view]);
 
   async function handleExportSyncPack() {
     setSyncBusy(true);
@@ -1088,18 +1236,52 @@ export default function App() {
   ];
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${dragActive ? " drag-active" : ""}`}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) {
+          event.preventDefault();
+          setDragActive(true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget === event.target) setDragActive(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragActive(false);
+        const files = Array.from(event.dataTransfer.files).filter((file) =>
+          /\.(md|markdown|txt)$/i.test(file.name),
+        );
+        if (files.length > 0) void importMarkdownFiles(files);
+      }}
+    >
+      {dragActive ? (
+        <div className="drop-overlay">
+          松开以导入 Markdown / 文本文件
+        </div>
+      ) : null}
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.37</span>
+            <span>local-first information hub · P1.63</span>
           </div>
         </div>
         <div className="topbar-meta">
           <span className="pill">{stats.items} 条目</span>
           <span className="pill">{stats.events} 事件</span>
+          <select
+            aria-label="密度"
+            value={density}
+            onChange={(event) =>
+              setDensity(event.target.value as "comfortable" | "compact")
+            }
+          >
+            <option value="comfortable">舒适</option>
+            <option value="compact">紧凑</option>
+          </select>
           <button
             type="button"
             className="ghost"
@@ -1108,6 +1290,39 @@ export default function App() {
           >
             {theme === "dark" ? "浅色" : "深色"}
           </button>
+          <details className="shortcut-settings">
+            <summary className="ghost">快捷键</summary>
+            <div className="shortcut-panel">
+              {(
+                [
+                  ["palette", "命令面板"],
+                  ["newItem", "新建条目"],
+                  ["search", "搜索"],
+                  ["theme", "切换主题"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    value={shortcuts[key]}
+                    onChange={(event) =>
+                      setShortcuts((previous) => ({
+                        ...previous,
+                        [key]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+              <button
+                type="button"
+                className="small"
+                onClick={() => setShortcuts(DEFAULT_SHORTCUTS)}
+              >
+                恢复默认
+              </button>
+            </div>
+          </details>
         </div>
       </header>
 
@@ -1132,6 +1347,7 @@ export default function App() {
             <label htmlFor="title">标题</label>
             <input
               id="title"
+              ref={titleInput}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="今天要记住什么？"
@@ -1289,6 +1505,38 @@ export default function App() {
                 设备 {syncStatus.device_id.slice(0, 8)} · head {syncStatus.head_seq}
               </span>
             ) : null}
+            <details className="peer-settings">
+              <summary className="small">Peer 同步</summary>
+              <div className="peer-panel">
+                <input
+                  value={peerUrl}
+                  onChange={(event) => setPeerUrl(event.target.value)}
+                  placeholder="http://127.0.0.1:8787"
+                />
+                <input
+                  value={peerToken}
+                  onChange={(event) => setPeerToken(event.target.value)}
+                  placeholder="peer token"
+                  type="password"
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={autoSync}
+                    onChange={(event) => setAutoSync(event.target.checked)}
+                  />
+                  每 60 秒自动拉取
+                </label>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => void handlePullSync()}
+                  disabled={syncBusy}
+                >
+                  {syncBusy ? "拉取中…" : "立即拉取"}
+                </button>
+              </div>
+            </details>
             <button
               type="button"
               onClick={() => bundleInput.current?.click()}
@@ -1324,6 +1572,17 @@ export default function App() {
             >
               {importingMarkdown ? "导入中…" : "导入 Markdown"}
             </button>
+            <button type="button" className="small" onClick={() => void handleFetchRss()} disabled={busy}>
+              RSS
+            </button>
+            <label className="small">
+              <input
+                type="checkbox"
+                checked={autoRefresh}
+                onChange={(event) => setAutoRefresh(event.target.checked)}
+              />{" "}
+              30s 刷新
+            </label>
             <input
               ref={markdownInput}
               type="file"
@@ -1441,6 +1700,7 @@ export default function App() {
               </label>
               <input
                 id="search"
+                ref={searchInput}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={'搜索… 支持 AND/OR/NOT、title:、tag:、"短语"'}

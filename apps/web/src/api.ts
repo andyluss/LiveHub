@@ -262,6 +262,10 @@ export function rebuildSearch(): Promise<{ items: number; duration_ms: number }>
   return rpc<{ items: number; duration_ms: number }>("search.rebuild", {});
 }
 
+export function fetchRss(url: string): Promise<{ entries: { title: string; body: string }[] }> {
+  return rpc<{ entries: { title: string; body: string }[] }>("connectors.rss", { url });
+}
+
 export function getFacets(lifecycle?: Lifecycle): Promise<Facets> {
   return rpc<Facets>("items.facets", { lifecycle });
 }
@@ -520,6 +524,20 @@ export function applySyncPack(
 ): Promise<SyncApplyReport> {
   return rpc<SyncApplyReport>("sync.apply_pack", {
     pack,
+    conflict_policy: conflictPolicy,
+  });
+}
+
+export function pullSync(
+  peerUrl: string,
+  token: string,
+  since = 0,
+  conflictPolicy: "skip" | "theirs" | "fields" | "lww" | "field_lww" = "fields",
+): Promise<SyncApplyReport> {
+  return rpc<SyncApplyReport>("sync.pull", {
+    peer_url: peerUrl,
+    token,
+    since,
     conflict_policy: conflictPolicy,
   });
 }

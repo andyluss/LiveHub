@@ -537,6 +537,28 @@ fn dispatch<S: ItemStore>(
             let stats: Stats = state.service.stats().map_err(map_app_error)?;
             to_value(stats)
         }
+        "connectors.rss" => {
+            let params: RssParams = parse_params(params)?;
+            let url = params.url.trim();
+            if !(url.starts_with("http://") || url.starts_with("https://")) {
+                return Err(RpcError::invalid_params("rss url must be http(s)"));
+            }
+            let response = ureq::get(url).call().map_err(|err| {
+                RpcError::new(
+                    -32012,
+                    "rss fetch failed",
+                    Some(json!({ "detail": err.to_string() })),
+                )
+            })?;
+            let body = response.into_body().read_to_string().map_err(|err| {
+                RpcError::new(
+                    -32012,
+                    "rss read failed",
+                    Some(json!({ "detail": err.to_string() })),
+                )
+            })?;
+            Ok(json!({ "entries": parse_rss(&body) }))
+        }
         "search.rebuild" => {
             let report = state
                 .service
@@ -1012,6 +1034,42 @@ fn parse_sync_policy(policy: Option<&str>) -> lh_ports::SyncConflictPolicy {
         Some("field_lww") => lh_ports::SyncConflictPolicy::FieldLww,
         _ => lh_ports::SyncConflictPolicy::Skip,
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct RssParams {
+    url: String,
+}
+
+fn parse_rss(xml: &str) -> Vec<serde_json::Value> {
+    let mut entries = Vec::new();
+    for item in xml.split("<item").skip(1).take(50) {
+        let title = xml_tag(item, "title").unwrap_or_else(|| "Untitled".to_owned());
+        let link = xml_tag(item, "link").unwrap_or_default();
+        let description = xml_tag(item, "description").unwrap_or_default();
+        let body = if description.is_empty() {
+            link.clone()
+        } else {
+            format!("{description}\n\n{link}")
+        };
+        entries.push(json!({ "title": title, "body": body }));
+    }
+    entries
+}
+
+fn xml_tag(fragment: &str, tag: &str) -> Option<String> {
+    let start = fragment.find(&format!("<{tag}>"))? + tag.len() + 2;
+    let end = fragment[start..].find(&format!("</{tag}>"))? + start;
+    Some(
+        fragment[start..end]
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .trim()
+            .to_owned(),
+    )
 }
 
 #[derive(Debug, Deserialize)]

@@ -1424,3 +1424,78 @@ button.small.danger {
   border: 1px solid var(--border);
   background: var(--surface-2);
 }
+
+html[data-density="compact"] {
+  font-size: 14px;
+}
+
+html[data-density="comfortable"] {
+  font-size: 16px;
+}
+
+.shortcut-settings {
+  position: relative;
+}
+
+.shortcut-settings summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.shortcut-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 30;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.shortcut-panel label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+}
+
+.shortcut-panel input {
+  width: 9rem;
+  font-size: 0.7rem;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border: 3px dashed var(--accent);
+  color: var(--text);
+  font-size: 1.1rem;
+  pointer-events: none;
+}
+
+.peer-settings {
+  position: relative;
+}
+
+.peer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 260px;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  margin-top: 0.35rem;
+}
