@@ -127,6 +127,15 @@ pub struct RestoreManifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncStatus {
+    pub device_id: String,
+    pub items: i64,
+    pub events: i64,
+    pub head_seq: i64,
+    pub head_hash: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventSyncPlan {
     pub backup_events: usize,
     pub current_events: usize,
@@ -153,6 +162,7 @@ pub enum SyncConflictPolicy {
     Skip,
     Theirs,
     Fields,
+    Lww,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -423,9 +433,15 @@ pub trait ItemStore: Send + Sync {
     fn merge_backup(&self, name: &str, conflict: MergeConflict) -> Result<MergeReport, StoreError>;
     fn inspect_backup(&self, name: &str) -> Result<RestoreManifest, StoreError>;
     fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, StoreError>;
+    fn sync_status(&self) -> Result<SyncStatus, StoreError>;
     fn sync_apply(
         &self,
         name: &str,
+        policy: SyncConflictPolicy,
+    ) -> Result<SyncApplyReport, StoreError>;
+    fn sync_apply_snapshot(
+        &self,
+        snapshot: &Snapshot,
         policy: SyncConflictPolicy,
     ) -> Result<SyncApplyReport, StoreError>;
     fn clear_data(&self) -> Result<(), StoreError>;

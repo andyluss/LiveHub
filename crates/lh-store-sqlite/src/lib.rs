@@ -12,7 +12,7 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport, SyncConflictPolicy,
+    SyncApplyReport, SyncConflictPolicy, SyncStatus,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -25,6 +25,7 @@ const MAX_AUDIT_ERRORS: usize = 50;
 #[derive(Debug, Clone)]
 pub struct SqliteStore {
     path: PathBuf,
+    device_id: String,
 }
 
 impl SqliteStore {
@@ -140,7 +141,8 @@ impl SqliteStore {
         )
         .map_err(db_error)?;
 
-        let store = Self { path };
+        let device_id = load_or_create_device_id(&path);
+        let store = Self { path, device_id };
         store.sync_derived_indexes()?;
         Ok(store)
     }
@@ -1099,6 +1101,18 @@ impl ItemStore for SqliteStore {
         })
     }
 
+    fn sync_status(&self) -> Result<SyncStatus, StoreError> {
+        let stats = self.stats()?;
+        let (head_seq, head_hash) = self.current_head()?;
+        Ok(SyncStatus {
+            device_id: self.device_id.clone(),
+            items: stats.items,
+            events: stats.events,
+            head_seq,
+            head_hash,
+        })
+    }
+
     fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, StoreError> {
         if name.contains('/') || name.contains('\\') || name.contains("..") {
             return Err(StoreError::InvalidSnapshot(
@@ -1185,7 +1199,14 @@ impl ItemStore for SqliteStore {
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         let snapshot: Snapshot =
             serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
+        self.sync_apply_snapshot(&snapshot, policy)
+    }
 
+    fn sync_apply_snapshot(
+        &self,
+        snapshot: &Snapshot,
+        policy: SyncConflictPolicy,
+    ) -> Result<SyncApplyReport, StoreError> {
         let conn = self.connect()?;
         let mut stmt = conn
             .prepare(
@@ -1228,7 +1249,8 @@ impl ItemStore for SqliteStore {
         }
         let items: std::collections::HashMap<String, Item> = snapshot
             .items
-            .into_iter()
+            .iter()
+            .cloned()
             .map(|item| (item.id.clone(), item))
             .collect();
 
@@ -1275,6 +1297,14 @@ impl ItemStore for SqliteStore {
                 });
                 let merged = if policy == SyncConflictPolicy::Theirs {
                     Some(item.clone())
+                } else if policy == SyncConflictPolicy::Lww {
+                    if item.updated_at > current_item.updated_at {
+                        Some(item.clone())
+                    } else {
+                        resolved_conflicts += 1;
+                        skipped_events += events.len();
+                        continue;
+                    }
                 } else if common > 0 {
                     let base_events: Option<Vec<ItemEvent>> = events[..common]
                         .iter()
@@ -2113,6 +2143,22 @@ fn collect_asset_ids(text: &str, out: &mut std::collections::HashSet<String>) {
     }
 }
 
+fn load_or_create_device_id(db_path: &std::path::Path) -> String {
+    let directory = db_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let path = directory.join("device-id");
+    if let Ok(value) = std::fs::read_to_string(&path) {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_owned();
+        }
+    }
+    let id = ulid::Ulid::new().to_string();
+    let _ = std::fs::write(&path, format!("{id}\n"));
+    id
+}
+
 fn preview_body(body: &str) -> String {
     body.chars().take(2_000).collect()
 }
@@ -2596,6 +2642,19 @@ mod tests {
             "Other"
         );
 
+        let lww = target
+            .sync_apply(&backup.name, SyncConflictPolicy::Lww)
+            .expect("lww");
+        assert_eq!(lww.resolved_conflicts, 1);
+        assert_eq!(
+            target
+                .get_item(&different.id)
+                .expect("get")
+                .expect("exists")
+                .title,
+            "Other"
+        );
+
         let resolved = target
             .sync_apply(&backup.name, SyncConflictPolicy::Theirs)
             .expect("theirs");
@@ -2608,6 +2667,26 @@ mod tests {
                 .title,
             "A"
         );
+        assert!(target.verify_audit().expect("audit").valid);
+    }
+
+    #[test]
+    fn sync_apply_snapshot_accepts_remote_snapshot() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("Remote A", "01JTESTITEM000000000000070");
+        source.append_event(&a_event, &a).expect("a");
+        let snapshot = source
+            .export_snapshot("2026-12-09T08:00:00Z")
+            .expect("snapshot");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let report = target
+            .sync_apply_snapshot(&snapshot, SyncConflictPolicy::Skip)
+            .expect("apply snapshot");
+        assert_eq!(report.applied_streams, 1);
+        assert_eq!(target.stats().expect("stats").items, 1);
         assert!(target.verify_audit().expect("audit").valid);
     }
 
@@ -2732,6 +2811,21 @@ mod tests {
                 .expect("exists")
                 .title,
             "ours"
+        );
+    }
+
+    #[test]
+    fn device_id_is_stable_across_reopen() {
+        let dir = tempdir().expect("temp dir");
+        let path = dir.path().join("vault.sqlite");
+        let first = SqliteStore::open(&path).expect("open");
+        let status = first.sync_status().expect("status");
+        assert!(!status.device_id.is_empty());
+        drop(first);
+        let second = SqliteStore::open(&path).expect("reopen");
+        assert_eq!(
+            second.sync_status().expect("status").device_id,
+            status.device_id
         );
     }
 

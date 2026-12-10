@@ -594,6 +594,7 @@ fn dispatch<S: ItemStore>(
             let policy = match params.conflict_policy.as_deref() {
                 Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
                 Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
+                Some("lww") => lh_ports::SyncConflictPolicy::Lww,
                 _ => lh_ports::SyncConflictPolicy::Skip,
             };
             let report = state
@@ -611,6 +612,24 @@ fn dispatch<S: ItemStore>(
                 )
             })?;
             Ok(json!({ "rotated": true }))
+        }
+        "sync.status" => {
+            let status = state.service.sync_status().map_err(map_app_error)?;
+            to_value(status)
+        }
+        "sync.apply_snapshot" => {
+            let params: SyncSnapshotParams = parse_params(params)?;
+            let policy = match params.conflict_policy.as_deref() {
+                Some("theirs") => lh_ports::SyncConflictPolicy::Theirs,
+                Some("fields") | Some("merge") => lh_ports::SyncConflictPolicy::Fields,
+                Some("lww") => lh_ports::SyncConflictPolicy::Lww,
+                _ => lh_ports::SyncConflictPolicy::Skip,
+            };
+            let report = state
+                .service
+                .sync_apply_snapshot(&params.snapshot, policy)
+                .map_err(map_app_error)?;
+            to_value(report)
         }
         "sync.plan" => {
             let params: BackupRestoreParams = parse_params(params)?;
@@ -887,6 +906,12 @@ struct BackupParams {
 #[derive(Debug, Deserialize)]
 struct SyncApplyParams {
     name: String,
+    conflict_policy: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncSnapshotParams {
+    snapshot: lh_ports::Snapshot,
     conflict_policy: Option<String>,
 }
 
