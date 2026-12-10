@@ -144,7 +144,7 @@ X-LiveHub-Request: 1
 | `backups.list` | `{}` | `Backup[]` |
 | `backups.inspect` | `{name}` | `RestoreManifest`（含 changes/plan_token） |
 | `sync.plan` | `{name}` | `EventSyncPlan` |
-| `sync.apply` | `{name}` | `{applied_streams, applied_events, skipped_events}` |
+| `sync.apply` | `{name}` | `{applied_streams, applied_events, skipped_streams, conflicted_streams, skipped_events}` |
 | `backups.restore` | `{name, replace?, merge?, overwrite_conflicts?, plan_token?}` | `{items, events, added, updated, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 

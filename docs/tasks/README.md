@@ -49,6 +49,8 @@
 | P1.40 | [P1.40：看板列配置与拖拽测试](43-P1.40-board-columns-drag-test.md) | 已完成 |
 | P1.41 | [P1.41：流式资产 bundle](44-P1.41-streaming-bundle.md) | chunked |
 | P1.42 | [P1.42：新 stream 事件级同步](45-P1.42-sync-apply.md) | 已完成（新 stream） |
+| P1.43 | [P1.43：已有 stream 前缀合并](46-P1.43-existing-stream-merge.md) | 已完成（prefix） |
+| P1.44 | [P1.44：Block diff 与删除详情](47-P1.44-block-diff-removed-details.md) | 已完成 |
 
 ## 约定
 
