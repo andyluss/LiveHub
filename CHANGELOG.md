@@ -85,6 +85,7 @@
 - SSE 实时刷新（15s tick）。
 - 冲突逐字段 ours/theirs 合并。
 - 服务端后台同步调度（LIVEHUB_SYNC_INTERVAL_SECS，pull+push）。
+- items.list 支持 collection_id。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

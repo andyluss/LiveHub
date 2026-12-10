@@ -248,6 +248,7 @@ export function listItems(options: {
   lifecycle?: Lifecycle;
   tag?: string;
   collection?: string;
+  collectionId?: string;
   sort?: string;
   limit?: number;
 }): Promise<Item[]> {
@@ -255,6 +256,7 @@ export function listItems(options: {
     lifecycle: options.lifecycle,
     tag: options.tag,
     collection: options.collection,
+    collection_id: options.collectionId,
     sort: options.sort,
     limit: options.limit ?? 100,
   });

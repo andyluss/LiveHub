@@ -465,6 +465,25 @@ impl<S: ItemStore + 'static> ItemService<S> {
         Ok(items)
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn list_filtered_by_collection_id(
+        &self,
+        lifecycle: Option<Lifecycle>,
+        tag: Option<&str>,
+        collection_id: Option<&str>,
+        sort: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<Item>, AppError> {
+        let collection_name = match collection_id {
+            Some(id) => self
+                .store
+                .collection_by_id(id)?
+                .map(|collection| collection.name),
+            None => None,
+        };
+        self.list_filtered(lifecycle, tag, collection_name.as_deref(), sort, limit)
+    }
+
     pub fn history(&self, id: &str) -> Result<Vec<ItemVersion>, AppError> {
         Ok(self.store.item_history(id)?)
     }

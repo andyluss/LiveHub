@@ -492,10 +492,13 @@ fn dispatch<S: ItemStore + 'static>(
             let lifecycle = parse_lifecycle(params.lifecycle)?;
             let items = state
                 .service
-                .list_filtered(
+                .list_filtered_by_collection_id(
                     lifecycle,
                     params.tag.as_deref(),
-                    params.collection.as_deref(),
+                    params
+                        .collection_id
+                        .as_deref()
+                        .or(params.collection.as_deref()),
                     params.sort.as_deref(),
                     params.limit,
                 )
@@ -1102,6 +1105,7 @@ struct ListParams {
     lifecycle: Option<String>,
     tag: Option<String>,
     collection: Option<String>,
+    collection_id: Option<String>,
     sort: Option<String>,
     limit: Option<usize>,
 }

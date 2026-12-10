@@ -83,7 +83,8 @@ X-LiveHub-Request: 1
 | `items.trash` | `{id, expected_version}` | `Item` |
 | `items.restore` | `{id, expected_version}` | `Item` |
 | `items.get` | `{id}` | `Item` |
-| `items.list` | `{lifecycle?, tag?, collection?, sort?, limit?}` | `Item[]` |
+| `items.list` | `{lifecycle?, tag?, collection?, collection_id?, sort?, limit?}` | `Item[]` |
+| 旧 `items.list` | `{lifecycle?, tag?, collection?, sort?, limit?}` | `Item[]` |
 | `items.search` | `{query, lifecycle?, limit?}` | `Item[]` |
 | `items.search_page` | `{query, lifecycle?, cursor?, offset?, limit?}` | `SearchPageResult` |
 | `items.history` | `{id}` | `ItemVersion[]` |

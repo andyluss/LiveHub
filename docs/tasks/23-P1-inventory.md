@@ -205,3 +205,9 @@
 
 已交付：LIVEHUB_SYNC_INTERVAL_SECS 定时 pull + push peer。  
 未做：自动 push、jitter、并发保护、后台任务状态。
+
+
+### 集合 ID 过滤（P1.75）
+
+已交付：items.list collection_id，内部解析 ID→名称。  
+未做：Item.collections 纯 ID 投影、collection_id: 搜索语法。
