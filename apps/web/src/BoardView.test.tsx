@@ -30,8 +30,10 @@ describe("BoardView", () => {
           item({ id: "c", title: "Trashed item", lifecycle: "trashed" }),
         ]}
         busy={false}
+        groupBy="lifecycle"
         onEdit={() => {}}
         onHistory={() => {}}
+        onMove={() => {}}
       />,
     );
 
@@ -40,6 +42,27 @@ describe("BoardView", () => {
     expect(screen.getByRole("heading", { name: "回收站" })).toBeInTheDocument();
     expect(screen.getByText("Active item")).toBeInTheDocument();
     expect(screen.getByText("Archived item")).toBeInTheDocument();
+  });
+
+  it("can group the board by tag", () => {
+    render(
+      <BoardView
+        items={[
+          item({ id: "a", title: "Rust item", tags: ["rust"] }),
+          item({ id: "b", title: "Go item", tags: ["go"] }),
+          item({ id: "c", title: "Untagged item" }),
+        ]}
+        busy={false}
+        groupBy="tag"
+        onEdit={() => {}}
+        onHistory={() => {}}
+        onMove={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "rust" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "go" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "未分类" })).toBeInTheDocument();
   });
 
   it("calls edit/history and disables edit for non-active items", () => {
@@ -52,8 +75,10 @@ describe("BoardView", () => {
           item({ id: "b", title: "Archived item", lifecycle: "archived" }),
         ]}
         busy={false}
+        groupBy="lifecycle"
         onEdit={onEdit}
         onHistory={onHistory}
+        onMove={() => {}}
       />,
     );
 

@@ -1177,6 +1177,7 @@ button.small.danger {
 
 .board-column {
   min-width: 240px;
+  transition: border-color 120ms ease, background 120ms ease;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-2) 60%, transparent);
@@ -1202,6 +1203,7 @@ button.small.danger {
 }
 
 .board-card {
+  cursor: grab;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -1243,6 +1245,14 @@ button.small.danger {
 .board-actions {
   display: flex;
   gap: 0.3rem;
+}
+
+.board-column.draggable-column:has(.board-card:active) {
+  border-color: var(--accent);
+}
+
+.board-column.draggable-column:hover {
+  background: color-mix(in srgb, var(--accent-soft) 35%, var(--surface-2));
 }
 
 @media (max-width: 900px) {

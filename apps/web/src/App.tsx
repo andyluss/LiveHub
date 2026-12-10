@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import BlockEditor from "./BlockEditor";
-import BoardView from "./BoardView";
+import BoardView, { type BoardGroupBy } from "./BoardView";
 import { toBlockDocument } from "./blocks";
 import {
   archiveItem,
@@ -110,6 +110,13 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
+  const [groupBy, setGroupBy] = useState<BoardGroupBy>(() =>
+    window.localStorage.getItem("livehub.board.group") === "tag"
+      ? "tag"
+      : window.localStorage.getItem("livehub.board.group") === "collection"
+        ? "collection"
+        : "lifecycle",
+  );
   const [layout, setLayout] = useState<"list" | "table" | "board">(() => {
     const saved = window.localStorage.getItem("livehub.layout");
     return saved === "table" || saved === "board" ? saved : "list";
@@ -167,6 +174,10 @@ export default function App() {
   useEffect(() => {
     window.localStorage.setItem("livehub.layout", layout);
   }, [layout]);
+
+  useEffect(() => {
+    window.localStorage.setItem("livehub.board.group", groupBy);
+  }, [groupBy]);
 
   useEffect(() => {
     void refresh(view);
@@ -888,7 +899,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.36</span>
+            <span>local-first information hub · P1.37</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1272,6 +1283,19 @@ export default function App() {
                 看板
               </button>
             </div>
+            {layout === "board" ? (
+              <label>
+                分组
+                <select
+                  value={groupBy}
+                  onChange={(event) => setGroupBy(event.target.value as BoardGroupBy)}
+                >
+                  <option value="lifecycle">状态</option>
+                  <option value="tag">标签</option>
+                  <option value="collection">集合</option>
+                </select>
+              </label>
+            ) : null}
             <input
               value={filterTag}
               onChange={(event) => {
@@ -1368,8 +1392,22 @@ export default function App() {
               <BoardView
                 items={displayItems.map(({ item }) => item)}
                 busy={busy}
+                groupBy={groupBy}
                 onEdit={startEdit}
                 onHistory={(item) => void handleOpenHistory(item)}
+                onMove={(item, lifecycle) => {
+                  const action =
+                    lifecycle === "active"
+                      ? "restore"
+                      : lifecycle === "archived"
+                        ? "archive"
+                        : "trash";
+                  if (action === "archive" && item.lifecycle !== "active") {
+                    setStatus("只有活跃条目可以归档");
+                    return;
+                  }
+                  void handleLifecycle(item, action);
+                }}
               />
             ) : (
               <>
@@ -1821,7 +1859,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.36 skeleton</span>
+        <span>LiveHub P1.37 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
