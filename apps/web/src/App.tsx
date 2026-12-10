@@ -2466,9 +2466,23 @@ export default function App() {
               <p className="hint">
                 冲突：
                 {syncReport.conflicts.slice(0, 10).map((conflict) => (
-                  <span key={conflict.stream_id} className="conflict-row">
-                    {conflict.title}（{conflict.fields.join(", ")}）
-                  </span>
+                  <details key={conflict.stream_id} className="conflict-row">
+                    <summary>
+                      {conflict.title}（{conflict.fields.join(", ")}）
+                    </summary>
+                    <div className="conflict-values">
+                      <div>
+                        <strong>当前</strong>
+                        <span>{conflict.current_title ?? "（缺失）"}</span>
+                        <pre>{conflict.current_body ?? ""}</pre>
+                      </div>
+                      <div>
+                        <strong>备份</strong>
+                        <span>{conflict.backup_title}</span>
+                        <pre>{conflict.backup_body}</pre>
+                      </div>
+                    </div>
+                  </details>
                 ))}
                 {syncReport.conflicts.length > 10 ? " …" : ""}
                 ；可改用 conflict_policy=theirs 或 field_lww 重新导入。

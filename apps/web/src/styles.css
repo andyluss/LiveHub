@@ -1506,3 +1506,28 @@ html[data-density="comfortable"] {
   font-size: 0.72rem;
   padding: 0.15rem 0;
 }
+
+.conflict-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.conflict-values > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem;
+}
+
+.conflict-values pre {
+  margin: 0;
+  max-height: 8rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.66rem;
+  color: var(--muted);
+}

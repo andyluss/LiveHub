@@ -1548,12 +1548,20 @@ impl ItemStore for SqliteStore {
                             stream_id: stream_id.clone(),
                             title: item.title.clone(),
                             fields: conflict_fields(&current_item, item),
+                            current_title: Some(current_item.title.clone()),
+                            backup_title: item.title.clone(),
+                            current_body: Some(preview_body(&current_item.body)),
+                            backup_body: preview_body(&item.body),
                         });
                     } else {
                         conflicts.push(SyncConflict {
                             stream_id: stream_id.clone(),
                             title: stream_id.clone(),
                             fields: vec!["missing".to_owned()],
+                            current_title: None,
+                            backup_title: String::new(),
+                            current_body: None,
+                            backup_body: String::new(),
                         });
                     }
                     skipped_events += events.len();
@@ -1567,6 +1575,10 @@ impl ItemStore for SqliteStore {
                         stream_id: stream_id.clone(),
                         title: stream_id.clone(),
                         fields: vec!["missing".to_owned()],
+                        current_title: None,
+                        backup_title: String::new(),
+                        current_body: None,
+                        backup_body: String::new(),
                     });
                     skipped_events += events.len();
                     continue;
@@ -1660,6 +1672,10 @@ impl ItemStore for SqliteStore {
                         stream_id: stream_id.clone(),
                         title: item.title.clone(),
                         fields: conflict_fields(&current_item, item),
+                        current_title: Some(current_item.title.clone()),
+                        backup_title: item.title.clone(),
+                        current_body: Some(preview_body(&current_item.body)),
+                        backup_body: preview_body(&item.body),
                     });
                     skipped_events += events.len();
                     continue;

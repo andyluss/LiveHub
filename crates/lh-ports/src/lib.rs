@@ -187,6 +187,10 @@ pub struct SyncConflict {
     pub stream_id: String,
     pub title: String,
     pub fields: Vec<String>,
+    pub current_title: Option<String>,
+    pub backup_title: String,
+    pub current_body: Option<String>,
+    pub backup_body: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
