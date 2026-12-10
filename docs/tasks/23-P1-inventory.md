@@ -203,5 +203,5 @@
 
 ### E2 后台调度（P1.74）
 
-已交付：LIVEHUB_SYNC_INTERVAL_SECS 定时 pull peer。  
+已交付：LIVEHUB_SYNC_INTERVAL_SECS 定时 pull + push peer。  
 未做：自动 push、jitter、并发保护、后台任务状态。

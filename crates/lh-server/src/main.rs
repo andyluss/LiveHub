@@ -156,6 +156,15 @@ fn spawn_sync_scheduler(addr: SocketAddr, token: String, interval: u64) {
                     Ok(report) => tracing::info!(peer = %id, %report, "peer pull"),
                     Err(error) => tracing::warn!(peer = %id, %error, "peer pull failed"),
                 }
+                match rpc_call(
+                    addr,
+                    &token,
+                    "sync.push_peer",
+                    serde_json::json!({ "id": id }),
+                ) {
+                    Ok(report) => tracing::info!(peer = %id, %report, "peer push"),
+                    Err(error) => tracing::warn!(peer = %id, %error, "peer push failed"),
+                }
             }
         }
     });
