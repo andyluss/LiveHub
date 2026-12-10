@@ -1308,3 +1308,9 @@ button.small.danger {
   width: 12px;
   height: 12px;
 }
+
+.sync-meta {
+  color: var(--muted);
+  font-size: 0.68rem;
+  align-self: center;
+}

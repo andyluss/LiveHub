@@ -25,7 +25,10 @@ import {
   gcAssets,
   getDiagnostics,
   getStats,
+  applySyncPack,
   exportEncryptedBundle,
+  exportSyncPack,
+  getSyncStatus,
   importAssetBundle,
   importSnapshot,
   inspectBackup,
@@ -55,6 +58,8 @@ import {
   type Collection,
   type Diagnostics,
   type Item,
+  type SyncPack,
+  type SyncStatus,
   type RestoreManifest,
   type ItemRelation,
   type Lifecycle,
@@ -107,6 +112,9 @@ export default function App() {
   const [bundleImporting, setBundleImporting] = useState(false);
   const [manifest, setManifest] = useState<RestoreManifest | null>(null);
   const [manifestBusy, setManifestBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const [syncReport, setSyncReport] = useState<import("./api").SyncApplyReport | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
@@ -168,6 +176,7 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const markdownInput = useRef<HTMLInputElement>(null);
   const bundleInput = useRef<HTMLInputElement>(null);
+  const syncPackInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -219,6 +228,7 @@ export default function App() {
         nextViews,
         nextBackups,
         nextDiagnostics,
+        nextSyncStatus,
       ] = await Promise.all([
           listItems({
             lifecycle: currentView === "all" ? undefined : currentView,
@@ -233,6 +243,7 @@ export default function App() {
           listViews(),
           listBackups(),
           getDiagnostics(),
+          getSyncStatus().catch(() => null),
         ]);
       setItems(nextItems);
       setEvents(nextEvents);
@@ -241,6 +252,7 @@ export default function App() {
       setViews(nextViews);
       setBackups(nextBackups);
       setDiagnostics(nextDiagnostics);
+      setSyncStatus(nextSyncStatus);
       setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
@@ -778,6 +790,49 @@ export default function App() {
     }
   }
 
+  async function handleExportSyncPack() {
+    setSyncBusy(true);
+    setError(null);
+    try {
+      const pack = await exportSyncPack(0);
+      const blob = new Blob([JSON.stringify(pack, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `livehub-sync-${pack.from_seq}-${pack.to_seq}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setStatus(`已导出同步包 ${pack.from_seq}..${pack.to_seq}`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function handleImportSyncPack(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setSyncBusy(true);
+    setError(null);
+    try {
+      const pack = JSON.parse(await file.text()) as SyncPack;
+      const report = await applySyncPack(pack, "fields");
+      setSyncReport(report);
+      await refresh(view);
+      setStatus(
+        `同步完成：应用 ${report.applied_streams} stream / 冲突 ${report.conflicted_streams}`,
+      );
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   async function handleRotateSessionKey() {
     if (
       !window.confirm(
@@ -1138,6 +1193,32 @@ export default function App() {
             >
               轮换会话密钥
             </button>
+            <button
+              type="button"
+              onClick={() => void handleExportSyncPack()}
+              disabled={syncBusy}
+            >
+              导出同步包
+            </button>
+            <button
+              type="button"
+              onClick={() => syncPackInput.current?.click()}
+              disabled={syncBusy}
+            >
+              导入同步包
+            </button>
+            <input
+              ref={syncPackInput}
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => void handleImportSyncPack(event)}
+              hidden
+            />
+            {syncStatus ? (
+              <span className="sync-meta">
+                设备 {syncStatus.device_id.slice(0, 8)} · head {syncStatus.head_seq}
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => bundleInput.current?.click()}
@@ -1787,6 +1868,35 @@ export default function App() {
                     <kbd>{command.key}</kbd>
                   </button>
                 ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {syncReport ? (
+        <div className="modal-backdrop" onClick={() => setSyncReport(null)}>
+          <div className="modal manifest" onClick={(event) => event.stopPropagation()}>
+            <p className="eyebrow">Sync report</p>
+            <h3>同步结果</h3>
+            <div className="manifest-grid">
+              <div><span>应用 stream</span><strong>{syncReport.applied_streams}</strong></div>
+              <div><span>应用事件</span><strong>{syncReport.applied_events}</strong></div>
+              <div><span>冲突 stream</span><strong>{syncReport.conflicted_streams}</strong></div>
+              <div><span>已解决</span><strong>{syncReport.resolved_conflicts}</strong></div>
+              <div><span>跳过 stream</span><strong>{syncReport.skipped_streams}</strong></div>
+              <div><span>跳过事件</span><strong>{syncReport.skipped_events}</strong></div>
+            </div>
+            {syncReport.conflicted_streams > 0 ? (
+              <p className="hint">
+                存在冲突 stream；可改用 conflict_policy=theirs 或 field_lww 重新导入。
+              </p>
+            ) : (
+              <p className="hint">同步完成，没有未解决冲突。</p>
+            )}
+            <div className="modal-actions">
+              <button type="button" className="primary" onClick={() => setSyncReport(null)}>
+                关闭
+              </button>
             </div>
           </div>
         </div>

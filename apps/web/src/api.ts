@@ -458,6 +458,49 @@ export async function exportEncryptedBundle(passphrase: string): Promise<Blob> {
   return response.blob();
 }
 
+export type SyncStatus = {
+  device_id: string;
+  items: number;
+  events: number;
+  head_seq: number;
+  head_hash: string;
+};
+
+export type SyncPack = {
+  device_id: string;
+  from_seq: number;
+  to_seq: number;
+  items: Item[];
+  events: unknown[];
+};
+
+export type SyncApplyReport = {
+  applied_streams: number;
+  applied_events: number;
+  skipped_streams: number;
+  conflicted_streams: number;
+  resolved_conflicts: number;
+  skipped_events: number;
+};
+
+export function getSyncStatus(): Promise<SyncStatus> {
+  return rpc<SyncStatus>("sync.status", {});
+}
+
+export function exportSyncPack(since = 0): Promise<SyncPack> {
+  return rpc<SyncPack>("sync.pack", { since });
+}
+
+export function applySyncPack(
+  pack: SyncPack,
+  conflictPolicy: "skip" | "theirs" | "fields" | "lww" | "field_lww" = "fields",
+): Promise<SyncApplyReport> {
+  return rpc<SyncApplyReport>("sync.apply_pack", {
+    pack,
+    conflict_policy: conflictPolicy,
+  });
+}
+
 export function rotateSessionKey(): Promise<{ rotated: boolean }> {
   return rpc("auth.rotate");
 }
