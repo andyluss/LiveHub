@@ -392,6 +392,8 @@ export type RestoreChange = {
   title_changed: boolean;
   body_changed: boolean;
   changed_fields: string[];
+  current_body: string | null;
+  backup_body: string | null;
 };
 
 export type RestoreManifest = {
@@ -407,6 +409,8 @@ export type RestoreManifest = {
   new_titles: string[];
   existing_titles: string[];
   changes: RestoreChange[];
+  removed_items: number;
+  removed_titles: string[];
   plan_token: string;
 };
 

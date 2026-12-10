@@ -93,6 +93,8 @@ pub struct RestoreChange {
     pub title_changed: bool,
     pub body_changed: bool,
     pub changed_fields: Vec<String>,
+    pub current_body: Option<String>,
+    pub backup_body: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +111,8 @@ pub struct RestoreManifest {
     pub new_titles: Vec<String>,
     pub existing_titles: Vec<String>,
     pub changes: Vec<RestoreChange>,
+    pub removed_items: usize,
+    pub removed_titles: Vec<String>,
     pub plan_token: String,
 }
 

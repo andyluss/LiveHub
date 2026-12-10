@@ -1260,3 +1260,32 @@ button.small.danger {
     grid-template-columns: repeat(3, minmax(220px, 1fr));
   }
 }
+
+.diff-details-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+  font-size: 0.72rem;
+}
+
+.diff-details-list > strong {
+  color: var(--text);
+}
+
+.diff-view {
+  margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.55rem;
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.55;
+}
+
+.diff-add { color: var(--green); }
+.diff-remove { color: var(--red); }
+.diff-same { color: var(--code-text); }

@@ -984,6 +984,8 @@ impl ItemStore for SqliteStore {
                     title_changed: false,
                     body_changed: false,
                     changed_fields: Vec::new(),
+                    current_body: None,
+                    backup_body: Some(preview_body(&item.body)),
                 });
                 continue;
             };
@@ -1025,7 +1027,22 @@ impl ItemStore for SqliteStore {
                 title_changed: current_item.title != item.title,
                 body_changed: current_item.body != item.body,
                 changed_fields,
+                current_body: Some(preview_body(&current_item.body)),
+                backup_body: Some(preview_body(&item.body)),
             });
+        }
+
+        let snapshot_ids: std::collections::HashSet<&str> =
+            snapshot.items.iter().map(|item| item.id.as_str()).collect();
+        let mut removed_titles = Vec::new();
+        let mut removed_items = 0usize;
+        for item in current.values() {
+            if !snapshot_ids.contains(item.id.as_str()) {
+                removed_items += 1;
+                if removed_titles.len() < 50 {
+                    removed_titles.push(item.title.clone());
+                }
+            }
         }
 
         let (head_seq, head_hash) = self.current_head()?;
@@ -1062,6 +1079,8 @@ impl ItemStore for SqliteStore {
             new_titles,
             existing_titles,
             changes,
+            removed_items,
+            removed_titles,
             plan_token: hasher.finalize().to_hex().to_string(),
         })
     }
@@ -1765,6 +1784,10 @@ fn collect_asset_ids(text: &str, out: &mut std::collections::HashSet<String>) {
             index += 1;
         }
     }
+}
+
+fn preview_body(body: &str) -> String {
+    body.chars().take(2_000).collect()
 }
 
 fn now_rfc3339() -> String {

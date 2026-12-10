@@ -9,6 +9,7 @@ import {
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
 import { toBlockDocument } from "./blocks";
+import { lineDiff } from "./diff";
 import {
   archiveItem,
   bulkImportItems,
@@ -1692,6 +1693,15 @@ export default function App() {
               <div><span>新增</span><strong>{manifest.new_items}</strong></div>
               <div><span>已存在</span><strong>{manifest.existing_items}</strong></div>
             </div>
+            {manifest.removed_items > 0 ? (
+              <div className="manifest-list">
+                <strong>覆盖会移除（{manifest.removed_items}）</strong>
+                <span>
+                  {manifest.removed_titles.join("、")}
+                  {manifest.removed_items > manifest.removed_titles.length ? " …" : ""}
+                </span>
+              </div>
+            ) : null}
             {manifest.changes.filter((change) => change.kind !== "same").length > 0 ? (
               <div className="manifest-list">
                 <strong>内容变化</strong>
@@ -1705,6 +1715,30 @@ export default function App() {
                         ? " · 新增"
                         : ` · ${change.changed_fields.join(", ")}`}
                     </span>
+                  ))}
+              </div>
+            ) : null}
+            {manifest.changes.filter((change) => change.body_changed).length > 0 ? (
+              <div className="diff-details-list">
+                <strong>正文 diff</strong>
+                {manifest.changes
+                  .filter((change) => change.body_changed)
+                  .slice(0, 8)
+                  .map((change) => (
+                    <details key={`diff-${change.id}`}>
+                      <summary>{change.title}</summary>
+                      <pre className="diff-view">
+                        {lineDiff(change.current_body ?? "", change.backup_body ?? "").map(
+                          (line, index) => (
+                            <span className={`diff-${line.kind}`} key={`${line.kind}-${index}`}>
+                              {line.kind === "add" ? "+ " : line.kind === "remove" ? "- " : "  "}
+                              {line.text}
+                              {"\n"}
+                            </span>
+                          ),
+                        )}
+                      </pre>
+                    </details>
                   ))}
               </div>
             ) : null}
