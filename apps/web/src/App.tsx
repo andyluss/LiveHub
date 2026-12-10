@@ -360,7 +360,7 @@ export default function App() {
       setDiagnostics(nextDiagnostics);
       setSyncStatus(nextSyncStatus);
       setFacets(nextFacets);
-      setSyncPeers(nextPeers);
+      setSyncPeers(Array.isArray(nextPeers) ? nextPeers : []);
       setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
