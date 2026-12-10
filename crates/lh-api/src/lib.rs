@@ -535,6 +535,7 @@ fn dispatch<S: ItemStore>(
                     params.replace,
                     params.merge,
                     params.overwrite_conflicts,
+                    params.plan_token.as_deref(),
                 )
                 .map_err(map_app_error)?;
             to_value(report)
@@ -692,6 +693,11 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::InvalidAsset => RpcError::invalid_params("invalid asset"),
         AppError::InvalidView => RpcError::invalid_params("invalid saved view"),
         AppError::NoHistory => RpcError::invalid_params("item has no previous version"),
+        AppError::StaleManifest => RpcError::new(
+            -32009,
+            "restore preview is stale; inspect the backup again",
+            Some(json!({ "kind": "stale_manifest" })),
+        ),
         AppError::EmptyDecision => RpcError::internal("domain decision produced no events"),
         AppError::InvalidCursor => RpcError::invalid_params("invalid search cursor"),
         AppError::StaleCursor => RpcError::new(
@@ -792,6 +798,7 @@ struct BackupRestoreParams {
     merge: bool,
     #[serde(default)]
     overwrite_conflicts: bool,
+    plan_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1085,6 +1092,7 @@ fn api_error(error: AppError) -> Response {
         | AppError::InvalidAsset
         | AppError::InvalidView
         | AppError::NoHistory
+        | AppError::StaleManifest
         | AppError::InvalidCursor => StatusCode::BAD_REQUEST,
         AppError::StaleCursor => StatusCode::CONFLICT,
         AppError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,

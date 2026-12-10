@@ -77,6 +77,25 @@ pub struct Backup {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreChangeKind {
+    New,
+    Same,
+    Changed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoreChange {
+    pub id: String,
+    pub title: String,
+    pub current_title: Option<String>,
+    pub kind: RestoreChangeKind,
+    pub title_changed: bool,
+    pub body_changed: bool,
+    pub changed_fields: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestoreManifest {
     pub name: String,
     pub created_at: String,
@@ -89,6 +108,8 @@ pub struct RestoreManifest {
     pub existing_items: usize,
     pub new_titles: Vec<String>,
     pub existing_titles: Vec<String>,
+    pub changes: Vec<RestoreChange>,
+    pub plan_token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

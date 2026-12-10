@@ -10,8 +10,8 @@ use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
     Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeConflict,
-    MergeReport, RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset,
-    Stats, StoreError, StoredEvent,
+    MergeReport, RestoreChange, RestoreChangeKind, RestoreManifest, SNAPSHOT_SCHEMA_VERSION,
+    SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -272,6 +272,19 @@ impl SqliteStore {
             .map_err(db_error)?;
         let rows = stmt.query_map([], row_to_item).map_err(db_error)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn current_head(&self) -> Result<(i64, String), StoreError> {
+        let conn = self.connect()?;
+        let head: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT global_seq, hash FROM events ORDER BY global_seq DESC LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(db_error)?;
+        Ok(head.unwrap_or((0, "genesis".to_owned())))
     }
 
     fn all_snapshot_assets(&self) -> Result<Vec<SnapshotAsset>, StoreError> {
@@ -947,33 +960,93 @@ impl ItemStore for SqliteStore {
         let snapshot: Snapshot =
             serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
 
-        let conn = self.connect()?;
-        let mut stmt = conn
-            .prepare("SELECT id, title FROM items")
-            .map_err(db_error)?;
-        let current: std::collections::HashMap<String, String> = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .map_err(db_error)?
-            .collect::<rusqlite::Result<_>>()
-            .map_err(db_error)?;
-        drop(stmt);
-
+        let current: std::collections::HashMap<String, Item> = self
+            .all_items()?
+            .into_iter()
+            .map(|item| (item.id.clone(), item))
+            .collect();
         let mut new_titles = Vec::new();
         let mut existing_titles = Vec::new();
         let mut new_items = 0usize;
         let mut existing_items = 0usize;
+        let mut changes = Vec::new();
         for item in &snapshot.items {
-            if let Some(title) = current.get(&item.id) {
-                existing_items += 1;
-                if existing_titles.len() < 50 {
-                    existing_titles.push(title.clone());
-                }
-            } else {
+            let Some(current_item) = current.get(&item.id) else {
                 new_items += 1;
                 if new_titles.len() < 50 {
                     new_titles.push(item.title.clone());
                 }
+                changes.push(RestoreChange {
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                    current_title: None,
+                    kind: RestoreChangeKind::New,
+                    title_changed: false,
+                    body_changed: false,
+                    changed_fields: Vec::new(),
+                });
+                continue;
+            };
+            existing_items += 1;
+            if existing_titles.len() < 50 {
+                existing_titles.push(current_item.title.clone());
             }
+            let mut changed_fields = Vec::new();
+            if current_item.title != item.title {
+                changed_fields.push("title".to_owned());
+            }
+            if current_item.body != item.body {
+                changed_fields.push("body".to_owned());
+            }
+            if current_item.tags != item.tags {
+                changed_fields.push("tags".to_owned());
+            }
+            if current_item.collections != item.collections {
+                changed_fields.push("collections".to_owned());
+            }
+            if current_item.relations != item.relations {
+                changed_fields.push("relations".to_owned());
+            }
+            if current_item.blocks != item.blocks {
+                changed_fields.push("blocks".to_owned());
+            }
+            if current_item.lifecycle != item.lifecycle {
+                changed_fields.push("lifecycle".to_owned());
+            }
+            changes.push(RestoreChange {
+                id: item.id.clone(),
+                title: item.title.clone(),
+                current_title: Some(current_item.title.clone()),
+                kind: if changed_fields.is_empty() {
+                    RestoreChangeKind::Same
+                } else {
+                    RestoreChangeKind::Changed
+                },
+                title_changed: current_item.title != item.title,
+                body_changed: current_item.body != item.body,
+                changed_fields,
+            });
+        }
+
+        let (head_seq, head_hash) = self.current_head()?;
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(name.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(snapshot.exported_at.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(head_seq.to_string().as_bytes());
+        hasher.update(b"\0");
+        hasher.update(head_hash.as_bytes());
+        for item in &snapshot.items {
+            hasher.update(b"\0");
+            hasher.update(item.id.as_bytes());
+            hasher.update(item.version.to_string().as_bytes());
+            hasher.update(item.updated_at.as_bytes());
+        }
+        for asset in &snapshot.assets {
+            hasher.update(b"\0");
+            hasher.update(asset.id.as_bytes());
+            hasher.update(asset.size.to_string().as_bytes());
         }
 
         Ok(RestoreManifest {
@@ -988,6 +1061,8 @@ impl ItemStore for SqliteStore {
             existing_items,
             new_titles,
             existing_titles,
+            changes,
+            plan_token: hasher.finalize().to_hex().to_string(),
         })
     }
 
@@ -1964,6 +2039,14 @@ mod tests {
         assert_eq!(manifest.new_items, 2);
         assert_eq!(manifest.existing_items, 0);
         assert_eq!(manifest.asset_bytes, 0);
+        assert_eq!(manifest.changes.len(), 2);
+        assert!(
+            manifest
+                .changes
+                .iter()
+                .all(|change| change.kind == RestoreChangeKind::New)
+        );
+        assert!(!manifest.plan_token.is_empty());
 
         let report = target
             .merge_backup(&backup.name, MergeConflict::Skip)
@@ -1975,6 +2058,16 @@ mod tests {
         let after = target.inspect_backup(&backup.name).expect("manifest after");
         assert_eq!(after.new_items, 0);
         assert_eq!(after.existing_items, 2);
+        assert!(
+            after
+                .changes
+                .iter()
+                .all(|change| change.kind == RestoreChangeKind::Same)
+        );
+        let (extra, extra_event) = make_item("D", "01JTESTITEM000000000000023");
+        target.append_event(&extra_event, &extra).expect("d");
+        let stale = target.inspect_backup(&backup.name).expect("stale manifest");
+        assert_ne!(after.plan_token, stale.plan_token);
         let again = target
             .merge_backup(&backup.name, MergeConflict::Skip)
             .expect("merge again");

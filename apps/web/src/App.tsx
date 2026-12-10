@@ -576,6 +576,7 @@ export default function App() {
     replace = false,
     merge = false,
     overwriteConflicts = false,
+    planToken?: string,
   ) {
     const message = replace
       ? `用备份 ${name} 覆盖当前 vault？\n\n会先自动创建 pre_restore 备份，但当前数据会从主库移除。`
@@ -590,7 +591,13 @@ export default function App() {
     setBackupBusy(true);
     setError(null);
     try {
-      const report = await restoreBackup(name, replace, merge, overwriteConflicts);
+      const report = await restoreBackup(
+        name,
+        replace,
+        merge,
+        overwriteConflicts,
+        planToken,
+      );
       await refresh(view);
       const pre = report.pre_backup ? `；pre_restore=${report.pre_backup}` : "";
       setStatus(
@@ -859,7 +866,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.34</span>
+            <span>local-first information hub · P1.35</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1611,6 +1618,22 @@ export default function App() {
               <div><span>新增</span><strong>{manifest.new_items}</strong></div>
               <div><span>已存在</span><strong>{manifest.existing_items}</strong></div>
             </div>
+            {manifest.changes.filter((change) => change.kind !== "same").length > 0 ? (
+              <div className="manifest-list">
+                <strong>内容变化</strong>
+                {manifest.changes
+                  .filter((change) => change.kind !== "same")
+                  .slice(0, 20)
+                  .map((change) => (
+                    <span key={change.id}>
+                      {change.title}
+                      {change.kind === "new"
+                        ? " · 新增"
+                        : ` · ${change.changed_fields.join(", ")}`}
+                    </span>
+                  ))}
+              </div>
+            ) : null}
             {manifest.new_titles.length > 0 ? (
               <div className="manifest-list">
                 <strong>将新增</strong>
@@ -1631,7 +1654,15 @@ export default function App() {
                 type="button"
                 className="small"
                 onClick={() => {
-                  if (manifest) void handleRestoreBackup(manifest.name);
+                  if (manifest) {
+                    void handleRestoreBackup(
+                      manifest.name,
+                      false,
+                      false,
+                      false,
+                      manifest.plan_token,
+                    );
+                  }
                   setManifest(null);
                 }}
                 disabled={backupBusy}
@@ -1642,7 +1673,15 @@ export default function App() {
                 type="button"
                 className="small"
                 onClick={() => {
-                  if (manifest) void handleRestoreBackup(manifest.name, false, true);
+                  if (manifest) {
+                    void handleRestoreBackup(
+                      manifest.name,
+                      false,
+                      true,
+                      false,
+                      manifest.plan_token,
+                    );
+                  }
                   setManifest(null);
                 }}
                 disabled={backupBusy}
@@ -1653,7 +1692,15 @@ export default function App() {
                 type="button"
                 className="small"
                 onClick={() => {
-                  if (manifest) void handleRestoreBackup(manifest.name, false, true, true);
+                  if (manifest) {
+                    void handleRestoreBackup(
+                      manifest.name,
+                      false,
+                      true,
+                      true,
+                      manifest.plan_token,
+                    );
+                  }
                   setManifest(null);
                 }}
                 disabled={backupBusy || manifest.existing_items === 0}
@@ -1664,7 +1711,15 @@ export default function App() {
                 type="button"
                 className="primary"
                 onClick={() => {
-                  if (manifest) void handleRestoreBackup(manifest.name, true);
+                  if (manifest) {
+                    void handleRestoreBackup(
+                      manifest.name,
+                      true,
+                      false,
+                      false,
+                      manifest.plan_token,
+                    );
+                  }
                   setManifest(null);
                 }}
                 disabled={backupBusy}
@@ -1730,7 +1785,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.34 skeleton</span>
+        <span>LiveHub P1.35 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

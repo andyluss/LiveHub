@@ -41,6 +41,8 @@ pub enum AppError {
     InvalidAsset,
     #[error("invalid saved view")]
     InvalidView,
+    #[error("restore preview is stale")]
+    StaleManifest,
     #[error("item has no previous version")]
     NoHistory,
     #[error("domain decision produced no events")]
@@ -696,7 +698,14 @@ impl<S: ItemStore> ItemService<S> {
         replace: bool,
         merge: bool,
         overwrite_conflicts: bool,
+        plan_token: Option<&str>,
     ) -> Result<RestoreBackupReport, AppError> {
+        if let Some(token) = plan_token {
+            let manifest = self.store.inspect_backup(name)?;
+            if manifest.plan_token != token {
+                return Err(AppError::StaleManifest);
+            }
+        }
         let stats = self.store.stats()?;
         let non_empty = stats.items > 0 || stats.events > 0;
         let pre_backup = if non_empty && (replace || merge) {

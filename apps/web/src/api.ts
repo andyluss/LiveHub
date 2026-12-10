@@ -384,6 +384,16 @@ export function listBacklinks(itemId: string): Promise<Backlink[]> {
   return rpc<Backlink[]>("relations.backlinks", { item_id: itemId });
 }
 
+export type RestoreChange = {
+  id: string;
+  title: string;
+  current_title: string | null;
+  kind: "new" | "same" | "changed";
+  title_changed: boolean;
+  body_changed: boolean;
+  changed_fields: string[];
+};
+
 export type RestoreManifest = {
   name: string;
   created_at: string;
@@ -396,6 +406,8 @@ export type RestoreManifest = {
   existing_items: number;
   new_titles: string[];
   existing_titles: string[];
+  changes: RestoreChange[];
+  plan_token: string;
 };
 
 export function inspectBackup(name: string): Promise<RestoreManifest> {
@@ -415,6 +427,7 @@ export function restoreBackup(
   replace = false,
   merge = false,
   overwriteConflicts = false,
+  planToken?: string,
 ): Promise<{
   items: number;
   events: number;
@@ -425,7 +438,13 @@ export function restoreBackup(
   replaced: boolean;
   merged: boolean;
 }> {
-  return rpc("backups.restore", { name, replace, merge, overwrite_conflicts: overwriteConflicts });
+  return rpc("backups.restore", {
+    name,
+    replace,
+    merge,
+    overwrite_conflicts: overwriteConflicts,
+    plan_token: planToken,
+  });
 }
 
 export function getDiagnostics(): Promise<Diagnostics> {
