@@ -81,7 +81,7 @@
 
 完成后再进入 A。
 
-## 6. 风险
+风险：
 
 | 风险 | 缓解 |
 |---|---|
@@ -107,3 +107,9 @@
 
 已交付：tag/collection 历史 add/remove 重建、墓碑合并、remove tie 胜出。  
 未做：HLC/向量时钟、严格 OR-Set、逐字段设备 ID tie-break。
+
+
+### E1 同步正确性（P1.62 完成）
+
+已交付：墓碑集合、事件 HLC、远端时钟观察、field_lww 使用 HLC。  
+未做：严格 OR-Set（observed-remove unique dots）、完整向量时钟。

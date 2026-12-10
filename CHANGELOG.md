@@ -72,6 +72,7 @@
 - 检索/视图：facets、搜索排序、保存视图 layout/columns。
 - 集合 ID 关系、资产缩略图、上传转块、索引重建报告。
 - 同步 tag/collection 墓碑（LWW-element set）。
+- 事件 HLC（ms-counter-device），field_lww 优先 HLC。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

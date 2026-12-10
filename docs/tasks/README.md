@@ -67,7 +67,8 @@
 | P1.58 | [P1.58：结构化富块编辑器](61-P1.58-rich-block-editor.md) | 已完成 |
 | P1.59 | [P1.59：搜索 facet 与视图布局](62-P1.59-search-facets-views.md) | 已完成 |
 | P1.60 | [P1.60：集合 ID/缩略图/附件块/索引重建](63-P1.60-data-model-assets.md) | 已完成 |
-| P1.61 | [P1.61：同步 tag/collection 墓碑](64-P1.61-sync-tombstones.md) | 部分完成（HLC 未做） |
+| P1.61 | [P1.61：同步 tag/collection 墓碑](64-P1.61-sync-tombstones.md) | 已完成（LWW-element set） |
+| P1.62 | [P1.62：事件 HLC](65-P1.62-hlc.md) | 已完成 |
 
 ## 约定
 
