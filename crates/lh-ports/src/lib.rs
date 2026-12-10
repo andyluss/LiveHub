@@ -307,6 +307,7 @@ pub trait ItemStore: Send + Sync {
     ) -> Result<Asset, StoreError>;
     fn get_asset(&self, id: &str) -> Result<Option<(Asset, Vec<u8>)>, StoreError>;
     fn list_assets(&self, limit: usize) -> Result<Vec<Asset>, StoreError>;
+    fn gc_assets(&self) -> Result<usize, StoreError>;
     fn create_view(&self, view: &SavedView) -> Result<(), StoreError>;
     fn list_views(&self) -> Result<Vec<SavedView>, StoreError>;
     fn item_history(&self, id: &str) -> Result<Vec<ItemVersion>, StoreError>;

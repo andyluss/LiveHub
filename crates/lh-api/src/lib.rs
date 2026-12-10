@@ -560,6 +560,10 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(asset_json(&asset))
         }
+        "assets.gc" => {
+            let removed = state.service.gc_assets().map_err(map_app_error)?;
+            to_value(json!({ "removed": removed }))
+        }
         "assets.list" => {
             let params: LimitParams = parse_params(params)?;
             let assets = state

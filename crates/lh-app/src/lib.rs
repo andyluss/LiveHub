@@ -364,6 +364,10 @@ impl<S: ItemStore> ItemService<S> {
         Ok(self.store.list_assets(clamp_limit(limit))?)
     }
 
+    pub fn gc_assets(&self) -> Result<usize, AppError> {
+        Ok(self.store.gc_assets()?)
+    }
+
     pub fn list(
         &self,
         lifecycle: Option<Lifecycle>,

@@ -729,6 +729,43 @@ impl ItemStore for SqliteStore {
             .map(|(_, item)| item))
     }
 
+    fn gc_assets(&self) -> Result<usize, StoreError> {
+        let mut referenced = std::collections::HashSet::new();
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare("SELECT body, blocks_json FROM items")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?;
+        for row in rows {
+            let (body, blocks) = row.map_err(db_error)?;
+            collect_asset_ids(&body, &mut referenced);
+            collect_asset_ids(&blocks, &mut referenced);
+        }
+        drop(stmt);
+        let mut stmt = conn.prepare("SELECT id FROM assets").map_err(db_error)?;
+        let ids: Vec<String> = stmt
+            .query_map([], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+        drop(stmt);
+        let mut removed = 0usize;
+        for id in ids {
+            if referenced.contains(&id) {
+                continue;
+            }
+            conn.execute("DELETE FROM assets WHERE id = ?1", params![id])
+                .map_err(db_error)?;
+            let _ = std::fs::remove_file(self.assets_dir().join(&id));
+            removed += 1;
+        }
+        Ok(removed)
+    }
+
     fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError> {
         let snapshot = self.export_snapshot(now)?;
         let dir = self.backups_dir();
@@ -1345,6 +1382,23 @@ fn escape_like(input: &str) -> String {
     out
 }
 
+fn collect_asset_ids(text: &str, out: &mut std::collections::HashSet<String>) {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index + 64 <= bytes.len() {
+        if bytes[index].is_ascii_hexdigit()
+            && bytes[index..index + 64]
+                .iter()
+                .all(|byte| byte.is_ascii_hexdigit())
+        {
+            out.insert(text[index..index + 64].to_owned());
+            index += 64;
+        } else {
+            index += 1;
+        }
+    }
+}
+
 fn now_rfc3339() -> String {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
@@ -1633,6 +1687,31 @@ mod tests {
             .expect("exists");
         assert_eq!(first.title, "History");
         assert_eq!(first.body, "hello world");
+    }
+
+    #[test]
+    fn gc_removes_only_unreferenced_assets() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("vault.sqlite")).expect("open");
+        let kept = store
+            .put_asset("kept.txt", "text/plain", b"kept", "2026-12-09T07:00:00Z")
+            .expect("kept");
+        let orphan = store
+            .put_asset(
+                "orphan.txt",
+                "text/plain",
+                b"orphan",
+                "2026-12-09T07:00:00Z",
+            )
+            .expect("orphan");
+        let (mut item, event) = make_item("GC", "01JTESTITEM000000000000011");
+        item.body = format!("[kept](/api/assets/{})", kept.id);
+        store.append_event(&event, &item).expect("append");
+
+        let removed = store.gc_assets().expect("gc");
+        assert_eq!(removed, 1);
+        assert!(store.get_asset(&kept.id).expect("kept").is_some());
+        assert!(store.get_asset(&orphan.id).expect("orphan").is_none());
     }
 
     #[test]
