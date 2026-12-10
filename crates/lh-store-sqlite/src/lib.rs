@@ -8,8 +8,8 @@
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, SNAPSHOT_SCHEMA_VERSION,
-    SavedView, Snapshot, Stats, StoreError, StoredEvent,
+    Backup, Collection, Diagnostics, ImportReport, ItemStore, ItemVersion, MergeReport,
+    SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, Stats, StoreError, StoredEvent,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -764,6 +764,31 @@ impl ItemStore for SqliteStore {
             removed += 1;
         }
         Ok(removed)
+    }
+
+    fn merge_backup(&self, name: &str) -> Result<MergeReport, StoreError> {
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            return Err(StoreError::InvalidSnapshot(
+                "invalid backup name".to_owned(),
+            ));
+        }
+        let bytes = std::fs::read(self.backups_dir().join(name))
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let snapshot: Snapshot =
+            serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
+        let mut added = 0usize;
+        let mut skipped = 0usize;
+        for item in snapshot.items {
+            if self.get_item(&item.id)?.is_some() {
+                skipped += 1;
+                continue;
+            }
+            self.append_event(&ItemEvent::Created { item: item.clone() }, &item)?;
+            added += 1;
+        }
+        self.rebuild_relation_index()?;
+        self.ensure_collections_from_items()?;
+        Ok(MergeReport { added, skipped })
     }
 
     fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError> {
@@ -1704,6 +1729,38 @@ mod tests {
             .expect("exists");
         assert_eq!(first.title, "History");
         assert_eq!(first.body, "hello world");
+    }
+
+    #[test]
+    fn merge_backup_adds_missing_items_and_skips_existing() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000020");
+        source.append_event(&a_event, &a).expect("a");
+        let (b, b_event) = make_item("B", "01JTESTITEM000000000000021");
+        source.append_event(&b_event, &b).expect("b");
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (c, c_event) = make_item("C", "01JTESTITEM000000000000022");
+        target.append_event(&c_event, &c).expect("c");
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let report = target.merge_backup(&backup.name).expect("merge");
+        assert_eq!(report.added, 2);
+        assert_eq!(report.skipped, 0);
+        assert_eq!(target.stats().expect("stats").items, 3);
+        let again = target.merge_backup(&backup.name).expect("merge again");
+        assert_eq!(again.added, 0);
+        assert_eq!(again.skipped, 2);
     }
 
     #[test]

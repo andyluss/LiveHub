@@ -65,6 +65,12 @@ pub struct Backup {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MergeReport {
+    pub added: usize,
+    pub skipped: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostics {
     pub items: i64,
     pub events: i64,
@@ -315,6 +321,7 @@ pub trait ItemStore: Send + Sync {
     fn create_backup(&self, now: &str, keep: usize) -> Result<Backup, StoreError>;
     fn list_backups(&self) -> Result<Vec<Backup>, StoreError>;
     fn restore_backup(&self, name: &str) -> Result<ImportReport, StoreError>;
+    fn merge_backup(&self, name: &str) -> Result<MergeReport, StoreError>;
     fn clear_data(&self) -> Result<(), StoreError>;
     fn diagnostics(&self) -> Result<Diagnostics, StoreError>;
     fn update_view(&self, view: &SavedView) -> Result<bool, StoreError>;

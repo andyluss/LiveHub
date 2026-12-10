@@ -63,8 +63,11 @@ pub struct MetadataUpdate {
 pub struct RestoreBackupReport {
     pub items: usize,
     pub events: usize,
+    pub added: usize,
+    pub skipped: usize,
     pub pre_backup: Option<String>,
     pub replaced: bool,
+    pub merged: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -686,14 +689,31 @@ impl<S: ItemStore> ItemService<S> {
         &self,
         name: &str,
         replace: bool,
+        merge: bool,
     ) -> Result<RestoreBackupReport, AppError> {
         let stats = self.store.stats()?;
-        let mut pre_backup = None;
+        let non_empty = stats.items > 0 || stats.events > 0;
+        let pre_backup = if non_empty && (replace || merge) {
+            Some(self.store.create_backup(&now_rfc3339(), 10)?.name)
+        } else {
+            None
+        };
+
+        if merge && non_empty {
+            let report = self.store.merge_backup(name)?;
+            self.rebuild_search()?;
+            return Ok(RestoreBackupReport {
+                items: 0,
+                events: 0,
+                added: report.added,
+                skipped: report.skipped,
+                pre_backup,
+                replaced: false,
+                merged: true,
+            });
+        }
+
         if replace {
-            if stats.items > 0 || stats.events > 0 {
-                let backup = self.store.create_backup(&now_rfc3339(), 10)?;
-                pre_backup = Some(backup.name);
-            }
             self.store.clear_data()?;
         }
         let report = self.store.restore_backup(name)?;
@@ -701,8 +721,11 @@ impl<S: ItemStore> ItemService<S> {
         Ok(RestoreBackupReport {
             items: report.items,
             events: report.events,
+            added: 0,
+            skipped: 0,
             pre_backup,
             replaced: replace,
+            merged: false,
         })
     }
 
