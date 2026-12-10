@@ -588,12 +588,14 @@ export function pullSync(
   token: string,
   since = 0,
   conflictPolicy: "skip" | "theirs" | "fields" | "lww" | "field_lww" = "fields",
+  peerId?: string,
 ): Promise<SyncApplyReport> {
   return rpc<SyncApplyReport>("sync.pull", {
     peer_url: peerUrl,
     token,
     since,
     conflict_policy: conflictPolicy,
+    peer_id: peerId,
   });
 }
 

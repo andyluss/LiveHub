@@ -172,6 +172,10 @@ export default function App() {
   const [autoSync, setAutoSync] = useState(
     () => window.localStorage.getItem("livehub.sync.auto") === "1",
   );
+  const [autoPush, setAutoPush] = useState(
+    () => window.localStorage.getItem("livehub.sync.push") === "1",
+  );
+  const [selectedPeerId, setSelectedPeerId] = useState("");
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [views, setViews] = useState<SavedView[]>([]);
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
@@ -266,7 +270,8 @@ export default function App() {
     window.localStorage.setItem("livehub.sync.peer", peerUrl);
     window.localStorage.setItem("livehub.sync.token", peerToken);
     window.localStorage.setItem("livehub.sync.auto", autoSync ? "1" : "0");
-  }, [peerUrl, peerToken, autoSync]);
+    window.localStorage.setItem("livehub.sync.push", autoPush ? "1" : "0");
+  }, [peerUrl, peerToken, autoSync, autoPush]);
 
   useEffect(() => {
     window.localStorage.setItem("livehub.auto_refresh", autoRefresh ? "1" : "0");
@@ -991,7 +996,8 @@ export default function App() {
     if (!name.trim()) return;
     setSyncBusy(true);
     try {
-      await saveSyncPeer({ name: name.trim(), url: peerUrl, token: peerToken });
+      const saved = await saveSyncPeer({ name: name.trim(), url: peerUrl, token: peerToken });
+      setSelectedPeerId(saved.id);
       setSyncPeers(await listSyncPeers());
       setStatus("已保存 peer");
     } catch (err) {
@@ -1033,7 +1039,7 @@ export default function App() {
     setSyncBusy(true);
     setError(null);
     try {
-      const report = await pullSync(peerUrl, peerToken);
+      const report = await pullSync(peerUrl, peerToken, 0, "fields", selectedPeerId || undefined);
       setSyncReport(report);
       await refresh(view);
       setStatus(`已从 peer 拉取：${report.applied_streams} stream`);
@@ -1055,7 +1061,7 @@ export default function App() {
     };
     const run = async () => {
       try {
-        const report = await pullSync(peerUrl, peerToken);
+        const report = await pullSync(peerUrl, peerToken, 0, "fields", selectedPeerId || undefined);
         if (cancelled) return;
         failures = 0;
         if (report.applied_streams > 0) {
@@ -1077,6 +1083,40 @@ export default function App() {
       window.clearTimeout(timer);
     };
   }, [autoSync, peerUrl, peerToken, view]);
+
+  useEffect(() => {
+    if (!autoPush || !selectedPeerId) return;
+    let cancelled = false;
+    let failures = 0;
+    let timer = 0;
+    const run = async () => {
+      try {
+        const report = await pushSyncPeer(selectedPeerId);
+        if (cancelled) return;
+        failures = 0;
+        if (report.applied_streams > 0) {
+          await refresh(view);
+          setStatus(`自动推送：${report.applied_streams} stream`);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        failures += 1;
+        setError(`自动推送失败：${asMessage(err)}`);
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(
+            run,
+            Math.min(300_000, 60_000 * 2 ** failures),
+          );
+        }
+      }
+    };
+    timer = window.setTimeout(run, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [autoPush, selectedPeerId, view]);
 
   async function handleExportSyncPack() {
     setSyncBusy(true);
@@ -1605,6 +1645,7 @@ export default function App() {
                     value=""
                     onChange={(event) => {
                       const peer = syncPeers.find((value) => value.id === event.target.value);
+                      setSelectedPeerId(event.target.value);
                       if (peer) {
                         setPeerUrl(peer.url);
                         setPeerToken(peer.token);
@@ -1650,6 +1691,14 @@ export default function App() {
                     onChange={(event) => setAutoSync(event.target.checked)}
                   />
                   每 60 秒自动拉取
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={autoPush}
+                    onChange={(event) => setAutoPush(event.target.checked)}
+                  />
+                  每 60 秒自动推送
                 </label>
                 <button
                   type="button"

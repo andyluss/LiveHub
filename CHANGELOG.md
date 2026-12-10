@@ -81,6 +81,7 @@
 - peer 推送（sync.push_peer）。
 - 桌面 CI 编译门。
 - 自动同步失败指数退避。
+- 自动推送（每 60s，失败退避）。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
