@@ -405,7 +405,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .create_with_blocks(params.title, params.body.unwrap_or_default(), params.blocks)
                 .map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.import_bulk" => {
             let params: BulkImportParams = parse_params(params)?;
@@ -437,12 +437,12 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .restore_version(&params.id, params.version)
                 .map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.undo" => {
             let params: GetParams = parse_params(params)?;
             let item = state.service.undo(&params.id).map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.update" => {
             let params: UpdateParams = parse_params(params)?;
@@ -461,7 +461,7 @@ fn dispatch<S: ItemStore + 'static>(
                     params.expected_version,
                 )
                 .map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.archive" => {
             let params: LifecycleParams = parse_params(params)?;
@@ -469,7 +469,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .archive(&params.id, params.expected_version)
                 .map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.trash" => {
             let params: LifecycleParams = parse_params(params)?;
@@ -477,7 +477,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .trash(&params.id, params.expected_version)
                 .map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.restore" => {
             let params: LifecycleParams = parse_params(params)?;
@@ -485,7 +485,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .restore(&params.id, params.expected_version)
                 .map_err(map_app_error)?;
-            to_value(item)
+            item_json(&state.service, &item)
         }
         "items.list" => {
             let params: ListParams = parse_params(params)?;
@@ -516,7 +516,11 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .search(&params.query, lifecycle, params.limit)
                 .map_err(map_app_error)?;
-            to_value(items)
+            let values: Result<Vec<Value>, RpcError> = items
+                .iter()
+                .map(|item| item_json(&state.service, item))
+                .collect();
+            to_value(values?)
         }
         "items.facets" => {
             let params: FacetsParams = parse_params(params)?;
