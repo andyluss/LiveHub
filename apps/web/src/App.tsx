@@ -26,7 +26,8 @@ import {
   getDiagnostics,
   getFacets,
   getStats,
-  rebuildSearch,
+  getRebuildStatus,
+  startRebuildSearch,
   applySyncPack,
   exportEncryptedBundle,
   exportSyncPack,
@@ -843,8 +844,17 @@ export default function App() {
     setRebuildBusy(true);
     setError(null);
     try {
-      const report = await rebuildSearch();
-      setStatus(`索引重建完成：${report.items} 条 / ${report.duration_ms}ms`);
+      let status = await startRebuildSearch();
+      while (status.running) {
+        setStatus(`索引重建中：${status.progress}%`);
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        status = await getRebuildStatus();
+      }
+      if (status.error) {
+        setError(`索引重建失败：${status.error}`);
+      } else {
+        setStatus(`索引重建完成：${status.total} 条`);
+      }
     } catch (err) {
       setError(asMessage(err));
     } finally {

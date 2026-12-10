@@ -116,13 +116,32 @@ pub struct SearchPageResult {
 pub struct ItemService<S: ItemStore> {
     store: Arc<S>,
     search: Option<Arc<dyn SearchIndex>>,
+    rebuild: Arc<std::sync::Mutex<RebuildState>>,
 }
 
-impl<S: ItemStore> ItemService<S> {
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RebuildStatus {
+    pub running: bool,
+    pub total: usize,
+    pub done: usize,
+    pub progress: u8,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct RebuildState {
+    running: bool,
+    total: usize,
+    done: usize,
+    error: Option<String>,
+}
+
+impl<S: ItemStore + 'static> ItemService<S> {
     pub fn new(store: S) -> Self {
         Self {
             store: Arc::new(store),
             search: None,
+            rebuild: Arc::new(std::sync::Mutex::new(RebuildState::default())),
         }
     }
 
@@ -130,6 +149,7 @@ impl<S: ItemStore> ItemService<S> {
         Self {
             store: Arc::new(store),
             search: Some(search),
+            rebuild: Arc::new(std::sync::Mutex::new(RebuildState::default())),
         }
     }
 
@@ -932,6 +952,79 @@ impl<S: ItemStore> ItemService<S> {
         let report = self.store.import_snapshot(snapshot)?;
         self.rebuild_search()?;
         Ok(report)
+    }
+
+    pub fn start_rebuild(&self) -> RebuildStatus {
+        let mut state = self
+            .rebuild
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.running {
+            return RebuildStatus {
+                running: true,
+                total: state.total,
+                done: state.done,
+                progress: (state.done * 100).checked_div(state.total).unwrap_or(0) as u8,
+                error: state.error.clone(),
+            };
+        }
+        state.running = true;
+        state.total = 0;
+        state.done = 0;
+        state.error = None;
+        drop(state);
+
+        let store = Arc::clone(&self.store);
+        let search = self.search.clone();
+        let shared = Arc::clone(&self.rebuild);
+        std::thread::spawn(move || {
+            let result = (|| -> Result<usize, String> {
+                let items = store
+                    .list_items(None, usize::MAX)
+                    .map_err(|error| error.to_string())?;
+                if let Some(search) = &search {
+                    search.rebuild(&items).map_err(|error| error.to_string())?;
+                }
+                Ok(items.len())
+            })();
+            let mut state = shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            state.running = false;
+            match result {
+                Ok(total) => {
+                    state.total = total;
+                    state.done = total;
+                }
+                Err(error) => state.error = Some(error),
+            }
+        });
+
+        RebuildStatus {
+            running: true,
+            total: 0,
+            done: 0,
+            progress: 0,
+            error: None,
+        }
+    }
+
+    pub fn rebuild_status(&self) -> RebuildStatus {
+        let state = self
+            .rebuild
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        RebuildStatus {
+            running: state.running,
+            total: state.total,
+            done: state.done,
+            progress: if state.running {
+                0
+            } else {
+                (state.done * 100).checked_div(state.total).unwrap_or(100) as u8
+            },
+            error: state.error.clone(),
+        }
     }
 
     pub fn rebuild_search(&self) -> Result<(), AppError> {

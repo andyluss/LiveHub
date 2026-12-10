@@ -258,6 +258,22 @@ export function listItems(options: {
   });
 }
 
+export type RebuildStatus = {
+  running: boolean;
+  total: number;
+  done: number;
+  progress: number;
+  error: string | null;
+};
+
+export function startRebuildSearch(): Promise<RebuildStatus> {
+  return rpc<RebuildStatus>("search.rebuild_async", {});
+}
+
+export function getRebuildStatus(): Promise<RebuildStatus> {
+  return rpc<RebuildStatus>("search.rebuild_status", {});
+}
+
 export function rebuildSearch(): Promise<{ items: number; duration_ms: number }> {
   return rpc<{ items: number; duration_ms: number }>("search.rebuild", {});
 }

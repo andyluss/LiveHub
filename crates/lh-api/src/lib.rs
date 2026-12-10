@@ -369,7 +369,7 @@ where
     }
 }
 
-fn dispatch<S: ItemStore>(
+fn dispatch<S: ItemStore + 'static>(
     state: &ApiState<S>,
     method: &str,
     params: Option<Value>,
@@ -565,6 +565,14 @@ fn dispatch<S: ItemStore>(
                 .rebuild_search_report()
                 .map_err(map_app_error)?;
             to_value(report)
+        }
+        "search.rebuild_async" => {
+            let status = state.service.start_rebuild();
+            to_value(status)
+        }
+        "search.rebuild_status" => {
+            let status = state.service.rebuild_status();
+            to_value(status)
         }
         "audit.verify" => {
             let report: AuditVerification = state.service.verify_audit().map_err(map_app_error)?;
