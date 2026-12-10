@@ -32,6 +32,9 @@ import {
   exportEncryptedBundle,
   exportSyncPack,
   fetchRss,
+  listSyncPeers,
+  saveSyncPeer,
+  deleteSyncPeer,
   getSyncStatus,
   importAssetBundle,
   importSnapshot,
@@ -65,6 +68,7 @@ import {
   type Facets,
   type Item,
   type SyncPack,
+  type SyncPeer,
   type SyncStatus,
   type RestoreManifest,
   type ItemRelation,
@@ -156,6 +160,7 @@ export default function App() {
   const [manifestBusy, setManifestBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncReport, setSyncReport] = useState<import("./api").SyncApplyReport | null>(null);
+  const [syncPeers, setSyncPeers] = useState<SyncPeer[]>([]);
   const [syncBusy, setSyncBusy] = useState(false);
   const [peerUrl, setPeerUrl] = useState(
     () => window.localStorage.getItem("livehub.sync.peer") ?? "",
@@ -327,6 +332,7 @@ export default function App() {
         nextDiagnostics,
         nextSyncStatus,
         nextFacets,
+        nextPeers,
       ] = await Promise.all([
           listItems({
             lifecycle: currentView === "all" ? undefined : currentView,
@@ -343,6 +349,7 @@ export default function App() {
           getDiagnostics(),
           getSyncStatus().catch(() => null),
           getFacets(currentView === "all" ? undefined : currentView).catch(() => null),
+          listSyncPeers().catch(() => []),
         ]);
       setItems(nextItems);
       setEvents(nextEvents);
@@ -353,6 +360,7 @@ export default function App() {
       setDiagnostics(nextDiagnostics);
       setSyncStatus(nextSyncStatus);
       setFacets(nextFacets);
+      setSyncPeers(nextPeers);
       setBacklinksByItem({});
       clearSearchState();
       setAuditReport(null);
@@ -973,6 +981,35 @@ export default function App() {
     }
   }
 
+  async function handleSavePeer() {
+    if (!peerUrl || !peerToken) {
+      setError("需要 peer URL 与 token");
+      return;
+    }
+    const name = window.prompt("Peer 名称", "peer") ?? "";
+    if (!name.trim()) return;
+    setSyncBusy(true);
+    try {
+      await saveSyncPeer({ name: name.trim(), url: peerUrl, token: peerToken });
+      setSyncPeers(await listSyncPeers());
+      setStatus("已保存 peer");
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function handleDeletePeer(id: string) {
+    if (!window.confirm("删除这个 peer？")) return;
+    try {
+      await deleteSyncPeer(id);
+      setSyncPeers(await listSyncPeers());
+    } catch (err) {
+      setError(asMessage(err));
+    }
+  }
+
   async function handlePullSync() {
     if (!peerUrl || !peerToken) {
       setError("需要 peer URL 与 token");
@@ -1529,6 +1566,40 @@ export default function App() {
                   placeholder="peer token"
                   type="password"
                 />
+                {syncPeers.length > 0 ? (
+                  <select
+                    value=""
+                    onChange={(event) => {
+                      const peer = syncPeers.find((value) => value.id === event.target.value);
+                      if (peer) {
+                        setPeerUrl(peer.url);
+                        setPeerToken(peer.token);
+                      }
+                    }}
+                  >
+                    <option value="">选择已保存 peer</option>
+                    {syncPeers.map((peer) => (
+                      <option key={peer.id} value={peer.id}>
+                        {peer.name} · {peer.url}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <button type="button" className="small" onClick={() => void handleSavePeer()}>
+                  保存当前 peer
+                </button>
+                {syncPeers.map((peer) => (
+                  <span className="sync-meta" key={peer.id}>
+                    {peer.name} · cursor {peer.since_seq}
+                    <button
+                      type="button"
+                      className="small danger"
+                      onClick={() => void handleDeletePeer(peer.id)}
+                    >
+                      删除
+                    </button>
+                  </span>
+                ))}
                 <label>
                   <input
                     type="checkbox"

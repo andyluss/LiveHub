@@ -156,4 +156,4 @@
 ### E2 peer 表（P1.66 部分）
 
 已交付：sync_peers 表、cursor/last_sync、peer API。  
-未做：UI peer 列表、ack、双向 push、失败 last_error 写入。
+未做：ack、双向 push、失败 last_error 写入。

@@ -546,6 +546,38 @@ export function applySyncPack(
   });
 }
 
+export type SyncPeer = {
+  id: string;
+  name: string;
+  url: string;
+  token: string;
+  since_seq: number;
+  enabled: boolean;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export function listSyncPeers(): Promise<SyncPeer[]> {
+  return rpc<SyncPeer[]>("sync.peers.list", {});
+}
+
+export function saveSyncPeer(input: {
+  id?: string;
+  name: string;
+  url: string;
+  token: string;
+  since_seq?: number;
+  enabled?: boolean;
+}): Promise<SyncPeer> {
+  return rpc<SyncPeer>("sync.peers.save", input);
+}
+
+export function deleteSyncPeer(id: string): Promise<{ deleted: boolean }> {
+  return rpc<{ deleted: boolean }>("sync.peers.delete", { id });
+}
+
 export function pullSync(
   peerUrl: string,
   token: string,
