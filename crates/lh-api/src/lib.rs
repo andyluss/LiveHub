@@ -10,13 +10,16 @@
 #![forbid(unsafe_code)]
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
+use flate2::Compression;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use lh_app::{AppError, ItemService, MetadataUpdate};
 use lh_blocks::BlockDocument;
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
@@ -26,6 +29,7 @@ use lh_ports::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
@@ -94,7 +98,12 @@ where
                 .post(upload_asset::<S>)
                 .layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
-        .route("/api/assets/bundle", get(export_asset_bundle::<S>))
+        .route(
+            "/api/assets/bundle",
+            get(export_asset_bundle::<S>)
+                .post(import_asset_bundle::<S>)
+                .layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
         .route("/api/assets/{id}", get(get_asset::<S>))
         .route("/api/audit/checkpoint", post(create_checkpoint::<S>))
         .route("/api/audit/checkpoints", get(list_checkpoints::<S>))
@@ -951,7 +960,10 @@ where
     }
 }
 
-async fn export_asset_bundle<S>(State(state): State<ApiState<S>>) -> Response
+async fn export_asset_bundle<S>(
+    State(state): State<ApiState<S>>,
+    Query(query): Query<BundleQuery>,
+) -> Response
 where
     S: ItemStore + 'static,
 {
@@ -984,20 +996,115 @@ where
     files.push(("manifest.json".to_owned(), manifest));
 
     let bytes = build_tar(&files);
+    let (content_type, filename, body) = if query.gzip == Some(1) {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        if encoder.write_all(&bytes).is_err() {
+            return api_error(AppError::InvalidAsset);
+        }
+        let compressed = match encoder.finish() {
+            Ok(bytes) => bytes,
+            Err(_) => return api_error(AppError::InvalidAsset),
+        };
+        ("application/gzip", "livehub-assets.tar.gz", compressed)
+    } else {
+        ("application/x-tar", "livehub-assets.tar", bytes)
+    };
     (
         [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/x-tar"),
-            ),
+            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
             (
                 header::CONTENT_DISPOSITION,
-                HeaderValue::from_static("attachment; filename=\"livehub-assets.tar\""),
+                HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+                    .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
             ),
         ],
-        Bytes::from(bytes),
+        Bytes::from(body),
     )
         .into_response()
+}
+
+async fn import_asset_bundle<S>(State(state): State<ApiState<S>>, body: Bytes) -> Response
+where
+    S: ItemStore + 'static,
+{
+    let raw = if body.starts_with(&[0x1f, 0x8b]) {
+        let mut decoder = GzDecoder::new(&body[..]);
+        let mut out = Vec::new();
+        if decoder.read_to_end(&mut out).is_err() {
+            return api_error(AppError::InvalidAsset);
+        }
+        out
+    } else {
+        body.to_vec()
+    };
+    let files = match parse_tar(&raw) {
+        Ok(files) => files,
+        Err(_) => return api_error(AppError::InvalidAsset),
+    };
+    let manifest: serde_json::Value = files
+        .iter()
+        .find(|(name, _)| name == "manifest.json")
+        .and_then(|(_, bytes)| serde_json::from_slice(bytes).ok())
+        .unwrap_or_else(|| json!({ "assets": [] }));
+    let assets = manifest
+        .get("assets")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut imported = 0usize;
+    for (name, data) in &files {
+        let Some(id) = name.strip_prefix("assets/") else {
+            continue;
+        };
+        let meta = assets
+            .iter()
+            .find(|asset| asset.get("id").and_then(|value| value.as_str()) == Some(id));
+        let asset_name = meta
+            .and_then(|asset| asset.get("name"))
+            .and_then(|value| value.as_str())
+            .unwrap_or(id);
+        let mime = meta
+            .and_then(|asset| asset.get("mime"))
+            .and_then(|value| value.as_str())
+            .unwrap_or("application/octet-stream");
+        match state.service.upload_asset(asset_name, mime, data) {
+            Ok(asset) if asset.id == id => imported += 1,
+            _ => return api_error(AppError::InvalidAsset),
+        }
+    }
+    Json(json!({ "imported": imported })).into_response()
+}
+
+fn parse_tar(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut files = Vec::new();
+    let mut offset = 0usize;
+    while offset + 512 <= bytes.len() {
+        let header = &bytes[offset..offset + 512];
+        if header.iter().all(|byte| *byte == 0) {
+            break;
+        }
+        let name_end = header[..100]
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(100);
+        let name = String::from_utf8_lossy(&header[..name_end]).to_string();
+        let size_text = String::from_utf8_lossy(&header[124..136]);
+        let size = usize::from_str_radix(size_text.trim_matches(char::from(0)).trim(), 8)
+            .map_err(|_| "invalid tar size".to_owned())?;
+        offset += 512;
+        if offset + size > bytes.len() {
+            return Err("truncated tar".to_owned());
+        }
+        files.push((name, bytes[offset..offset + size].to_vec()));
+        offset += size;
+        offset += (512 - (size % 512)) % 512;
+    }
+    Ok(files)
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct BundleQuery {
+    gzip: Option<u8>,
 }
 
 fn build_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {

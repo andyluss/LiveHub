@@ -414,6 +414,23 @@ export function inspectBackup(name: string): Promise<RestoreManifest> {
   return rpc<RestoreManifest>("backups.inspect", { name });
 }
 
+export async function importAssetBundle(file: File): Promise<{ imported: number }> {
+  await ensureSession();
+  const compressed = /\.(gz|tgz)$/i.test(file.name);
+  const response = await fetch("/api/assets/bundle", {
+    method: "POST",
+    headers: {
+      "content-type": compressed ? "application/gzip" : "application/x-tar",
+      "X-LiveHub-Request": "1",
+    },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`bundle import failed: ${response.status} ${response.statusText}`);
+  }
+  return (await response.json()) as { imported: number };
+}
+
 export function createBackup(keep = 10): Promise<Backup> {
   return rpc<Backup>("backups.create", { keep });
 }

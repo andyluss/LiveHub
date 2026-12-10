@@ -24,6 +24,7 @@ import {
   gcAssets,
   getDiagnostics,
   getStats,
+  importAssetBundle,
   importSnapshot,
   inspectBackup,
   itemHistory,
@@ -100,6 +101,7 @@ export default function App() {
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [gcBusy, setGcBusy] = useState(false);
+  const [bundleImporting, setBundleImporting] = useState(false);
   const [manifest, setManifest] = useState<RestoreManifest | null>(null);
   const [manifestBusy, setManifestBusy] = useState(false);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
@@ -139,6 +141,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const fileInput = useRef<HTMLInputElement>(null);
   const markdownInput = useRef<HTMLInputElement>(null);
+  const bundleInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -712,6 +715,25 @@ export default function App() {
     }
   }
 
+  async function handleImportAssetBundle(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setBundleImporting(true);
+    setError(null);
+    try {
+      const result = await importAssetBundle(file);
+      await refresh(view);
+      setStatus(`已导入 ${result.imported} 个资产`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setBundleImporting(false);
+    }
+  }
+
   async function handleExportAssetBundle() {
     setBusy(true);
     setError(null);
@@ -866,7 +888,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.35</span>
+            <span>local-first information hub · P1.36</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1014,6 +1036,20 @@ export default function App() {
             >
               导出资产包
             </button>
+            <button
+              type="button"
+              onClick={() => bundleInput.current?.click()}
+              disabled={bundleImporting}
+            >
+              {bundleImporting ? "导入中…" : "导入资产包"}
+            </button>
+            <input
+              ref={bundleInput}
+              type="file"
+              accept=".tar,.tar.gz,.tgz,application/x-tar,application/gzip"
+              onChange={(event) => void handleImportAssetBundle(event)}
+              hidden
+            />
             <button
               type="button"
               onClick={() => fileInput.current?.click()}
@@ -1785,7 +1821,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.35 skeleton</span>
+        <span>LiveHub P1.36 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>
