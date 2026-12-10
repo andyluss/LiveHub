@@ -113,3 +113,29 @@
 
 已交付：墓碑集合、事件 HLC、远端时钟观察、field_lww 使用 HLC。  
 未做：严格 OR-Set（observed-remove unique dots）、完整向量时钟。
+
+
+### D 桌面体验（P1.63 部分）
+
+已交付：密度、快捷键配置、文件拖入、30s 刷新。  
+未做：Tauri 原生全局快捷键、快速捕获窗口。
+
+### E2 同步操作/UI（P1.63 部分）
+
+已交付：Peer URL/token、60s 自动拉取、立即拉取、同步报告。  
+未做：peer 表/ack/退避/双向 push、逐字段冲突选择。
+
+### F 发布（P1.63 部分）
+
+已交付：desktop.yml Linux matrix、WebKitGTK 依赖。  
+未做：真实签名/公证、Tauri updater、Windows 安装验证。
+
+### G 验收（P1.63 部分）
+
+已交付：`scripts/e2e-second-instance.sh` + CI。  
+未做：7 天自用、Win/Linux 性能指标。
+
+### H 可选（P1.63 部分）
+
+已交付：RSS preview/import、30s 刷新。  
+未做：SSE/WebSocket 事件订阅。
