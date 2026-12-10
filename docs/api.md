@@ -144,7 +144,7 @@ X-LiveHub-Request: 1
 | `backups.list` | `{}` | `Backup[]` |
 | `backups.inspect` | `{name}` | `RestoreManifest`（含 changes/plan_token） |
 | `sync.plan` | `{name}` | `EventSyncPlan` |
-| `sync.apply` | `{name}` | `{applied_streams, applied_events, skipped_streams, conflicted_streams, skipped_events}` |
+| `sync.apply` | `{name, conflict_policy?}` | `{applied_streams, applied_events, skipped_streams, conflicted_streams, resolved_conflicts, skipped_events}` |
 | `backups.restore` | `{name, replace?, merge?, overwrite_conflicts?, plan_token?}` | `{items, events, added, updated, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 
@@ -184,7 +184,7 @@ X-LiveHub-Request: 1
 | `POST` | `/api/audit/checkpoint/verify` | 校验 checkpoint |
 | `GET` | `/api/assets` | 资产列表 |
 | `POST` | `/api/assets` | 上传资产 |
-| `GET` | `/api/assets/bundle?gzip=1&stream=1&encrypt=1` | 下载资产 tar/gzip/age 包 |
+| `GET` | `/api/assets/bundle?gzip=1&stream=1&encrypt=1&disk=1` | 下载资产 tar/gzip/age/disk 包 |
 | `POST` | `/api/assets/bundle` | 导入资产 tar/gzip/age 包 |
 | `GET` | `/api/assets/{id}` | 下载资产 |
 
