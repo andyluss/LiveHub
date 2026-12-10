@@ -148,7 +148,7 @@ X-LiveHub-Request: 1
 | `auth.rotate` | `{}` | `{rotated:true}` |
 | `sync.status` | `{}` | `{device_id,items,events,head_seq,head_hash}` |
 | `sync.pack` | `{since?}` | `{device_id,from_seq,to_seq,items,events}` |
-| `sync.apply_pack` | `{pack, conflict_policy?}` | `SyncApplyReport` |
+| `sync.apply_pack` | `{pack, conflict_policy?, field_choices?}` | `SyncApplyReport` |
 | `sync.peers.list` | `{}` | `SyncPeer[]` |
 | `sync.peers.save` | `{id?,name,url,token,since_seq?,enabled?}` | `SyncPeer` |
 | `sync.peers.delete` | `{id}` | `{deleted:true}` |

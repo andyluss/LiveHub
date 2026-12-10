@@ -2,7 +2,7 @@
 
 LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信息操作系统”。
 
-当前仓库是 **P1.72**（P1 功能面覆盖较广，但尚未达到 MVP 退出标准）：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产、协同选型 spike 与发布流水线脚手架。
+当前仓库是 **P1.73**（P1 功能面覆盖较广，但尚未达到 MVP 退出标准）：Rust daemon + SQLite 事件日志/投影 + JSON-RPC + React Web 壳 + Tauri 桌面壳；已加入本地认证/生命周期、审计/checkpoint、Tantivy 检索、标签/集合/关系、集合 CRUD、tag/collection 搜索、块编辑器、结构化 block 持久化、附件资产、协同选型 spike 与发布流水线脚手架。
 
 ![LiveHub P1.9 反链与集合](docs/assets/livehub-p1.9.png)
 
@@ -92,6 +92,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **自动同步退避**：失败 60→120→240→300s。
 - **自动推送**：选中 peer 后每 60s push。
 - **SSE 实时刷新**：15s tick，EventSource 刷新当前视图。
+- **逐字段 ours/theirs**：冲突面板选择字段并应用到 pack。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
@@ -194,7 +195,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：Rust 68 个 + 前端 12 个（Vitest）+ 2 个 Playwright E2E。
+当前测试：Rust 69 个 + 前端 12 个（Vitest）+ 2 个 Playwright E2E。
 
 ## 仓库规范
 

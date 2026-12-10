@@ -193,3 +193,9 @@
 
 已交付：/api/events/stream 15s tick + UI EventSource。  
 未做：事件级增量、last-event-id、断线补发。
+
+
+### E2 逐字段 ours/theirs（P1.73）
+
+已交付：field_choices、冲突面板逐字段选择、应用选择。  
+未做：pull 冲突手工解决、base 值展示、全部选择快捷键。
