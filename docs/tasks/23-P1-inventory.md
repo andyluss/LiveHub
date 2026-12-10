@@ -217,3 +217,9 @@
 
 已交付：query 中 collection_id: 解析为名称。  
 未做：索引字段 ID 化、UI 提示。
+
+
+### collection_ids 响应（P1.77）
+
+已交付：items.list 返回 collection_ids，名称兼容。  
+未做：get/search 全量、纯 ID 投影。

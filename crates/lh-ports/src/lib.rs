@@ -494,6 +494,7 @@ pub trait ItemStore: Send + Sync {
     fn sync_pack(&self, since: i64) -> Result<SyncPack, StoreError>;
     fn list_sync_peers(&self) -> Result<Vec<SyncPeer>, StoreError>;
     fn get_sync_peer(&self, id: &str) -> Result<Option<SyncPeer>, StoreError>;
+    fn collection_ids(&self, item_id: &str) -> Result<Vec<String>, StoreError>;
     fn save_sync_peer(&self, peer: &SyncPeer) -> Result<(), StoreError>;
     fn delete_sync_peer(&self, id: &str) -> Result<bool, StoreError>;
     fn update_sync_peer_progress(

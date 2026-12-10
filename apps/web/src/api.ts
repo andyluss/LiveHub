@@ -55,6 +55,7 @@ export type Item = {
   collections: string[];
   relations: ItemRelation[];
   blocks: BlockDocument;
+  collection_ids?: string[];
 };
 
 export type AuditEvent = {

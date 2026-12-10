@@ -466,6 +466,10 @@ impl<S: ItemStore + 'static> ItemService<S> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub fn collection_ids(&self, item_id: &str) -> Result<Vec<String>, AppError> {
+        Ok(self.store.collection_ids(item_id)?)
+    }
+
     pub fn list_filtered_by_collection_id(
         &self,
         lifecycle: Option<Lifecycle>,

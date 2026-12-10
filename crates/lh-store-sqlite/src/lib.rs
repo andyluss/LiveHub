@@ -1270,6 +1270,21 @@ impl ItemStore for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
     }
 
+    fn collection_ids(&self, item_id: &str) -> Result<Vec<String>, StoreError> {
+        let conn = self.connect()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT collection_id FROM item_collections
+                 WHERE item_id = ?1 ORDER BY collection_id",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![item_id], |row| row.get(0))
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<String>>>()
+            .map_err(db_error)
+    }
+
     fn get_sync_peer(&self, id: &str) -> Result<Option<SyncPeer>, StoreError> {
         Ok(self
             .list_sync_peers()?

@@ -503,7 +503,22 @@ fn dispatch<S: ItemStore + 'static>(
                     params.limit,
                 )
                 .map_err(map_app_error)?;
-            to_value(items)
+            let values: Result<Vec<Value>, RpcError> = items
+                .into_iter()
+                .map(|item| {
+                    let mut value = serde_json::to_value(&item)
+                        .map_err(|err| RpcError::invalid_params(err.to_string()))?;
+                    let ids = state
+                        .service
+                        .collection_ids(&item.id)
+                        .map_err(map_app_error)?;
+                    if let Some(object) = value.as_object_mut() {
+                        object.insert("collection_ids".to_owned(), json!(ids));
+                    }
+                    Ok(value)
+                })
+                .collect();
+            to_value(values?)
         }
         "items.search" => {
             let params: SearchParams = parse_params(params)?;
