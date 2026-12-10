@@ -43,6 +43,8 @@
 | P1.34 | [P1.34：合并冲突策略](37-P1.34-merge-conflicts.md) | 已完成 |
 | P1.35 | [P1.35：内容级 diff 与 plan token](38-P1.35-content-diff-plan-token.md) | 已完成 |
 | P1.36 | [P1.36：资产包导入与 gzip](39-P1.36-bundle-import-gzip.md) | 已完成 |
+| P1.37 | [P1.37：看板拖拽与 group_by](40-P1.37-board-drag-groupby.md) | 已完成 |
+| P1.38 | [P1.38：事件级同步/冲突检查](41-P1.38-event-sync-plan.md) | spike 完成 |
 
 ## 约定
 

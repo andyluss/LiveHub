@@ -143,6 +143,7 @@ X-LiveHub-Request: 1
 | `backups.create` | `{keep?}` | `Backup` |
 | `backups.list` | `{}` | `Backup[]` |
 | `backups.inspect` | `{name}` | `RestoreManifest`（含 changes/plan_token） |
+| `sync.plan` | `{name}` | `EventSyncPlan` |
 | `backups.restore` | `{name, replace?, merge?, overwrite_conflicts?, plan_token?}` | `{items, events, added, updated, skipped, replaced, merged, pre_backup}` |
 | `diagnostics.get` | `{}` | `Diagnostics` |
 
