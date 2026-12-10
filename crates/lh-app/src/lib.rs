@@ -15,6 +15,7 @@ use lh_ports::{
     CheckpointVerification, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore,
     ItemVersion, MergeConflict, RestoreManifest, SavedView, SearchCursor, SearchError,
     SearchHighlight, SearchIndex, SearchPage as PortSearchPage, Snapshot, Stats, StoreError,
+    SyncApplyReport,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -694,6 +695,12 @@ impl<S: ItemStore> ItemService<S> {
 
     pub fn sync_plan(&self, name: &str) -> Result<EventSyncPlan, AppError> {
         Ok(self.store.sync_plan(name)?)
+    }
+
+    pub fn sync_apply(&self, name: &str) -> Result<SyncApplyReport, AppError> {
+        let report = self.store.sync_apply(name)?;
+        self.rebuild_search()?;
+        Ok(report)
     }
 
     pub fn restore_backup(

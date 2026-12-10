@@ -9,7 +9,7 @@
 
 #![forbid(unsafe_code)]
 
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
@@ -20,6 +20,7 @@ use base64::Engine;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
+use futures_util::stream;
 use lh_app::{AppError, ItemService, MetadataUpdate};
 use lh_blocks::BlockDocument;
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
@@ -535,6 +536,14 @@ fn dispatch<S: ItemStore>(
                 .map_err(map_app_error)?;
             to_value(manifest)
         }
+        "sync.apply" => {
+            let params: BackupRestoreParams = parse_params(params)?;
+            let report = state
+                .service
+                .sync_apply(&params.name)
+                .map_err(map_app_error)?;
+            to_value(report)
+        }
         "sync.plan" => {
             let params: BackupRestoreParams = parse_params(params)?;
             let plan = state
@@ -1017,18 +1026,23 @@ where
     } else {
         ("application/x-tar", "livehub-assets.tar", bytes)
     };
-    (
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (
-                header::CONTENT_DISPOSITION,
-                HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
-                    .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
-            ),
-        ],
-        Bytes::from(body),
-    )
-        .into_response()
+    let headers = [
+        (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
+        (
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+                .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+        ),
+    ];
+    if query.stream == Some(1) {
+        let chunks: Vec<Result<Bytes, std::convert::Infallible>> = body
+            .chunks(64 * 1024)
+            .map(|chunk| Ok(Bytes::copy_from_slice(chunk)))
+            .collect();
+        (headers, Body::from_stream(stream::iter(chunks))).into_response()
+    } else {
+        (headers, Bytes::from(body)).into_response()
+    }
 }
 
 async fn import_asset_bundle<S>(State(state): State<ApiState<S>>, body: Bytes) -> Response
@@ -1113,6 +1127,7 @@ fn parse_tar(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
 #[derive(Debug, Default, Deserialize)]
 struct BundleQuery {
     gzip: Option<u8>,
+    stream: Option<u8>,
 }
 
 fn build_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {

@@ -12,6 +12,7 @@ use lh_ports::{
     Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
     MergeConflict, MergeReport, RestoreChange, RestoreChangeKind, RestoreManifest,
     SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
+    SyncApplyReport,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1097,7 +1098,7 @@ impl ItemStore for SqliteStore {
             serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
         let conn = self.connect()?;
         let mut stmt = conn
-            .prepare("SELECT event_id, hash FROM events")
+            .prepare("SELECT event_id, payload_json FROM events")
             .map_err(db_error)?;
         let current_events: std::collections::HashMap<String, String> = stmt
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -1112,9 +1113,9 @@ impl ItemStore for SqliteStore {
         for event in &snapshot.events {
             match current_events.get(&event.event_id) {
                 None => missing_events += 1,
-                Some(hash) => {
+                Some(payload) => {
                     duplicate_events += 1;
-                    if hash != &event.hash {
+                    if payload != &event.payload_json {
                         conflicting_events += 1;
                     }
                 }
@@ -1154,6 +1155,133 @@ impl ItemStore for SqliteStore {
             conflicting_events,
             missing_items,
             conflicting_items,
+        })
+    }
+
+    fn sync_apply(&self, name: &str) -> Result<SyncApplyReport, StoreError> {
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            return Err(StoreError::InvalidSnapshot(
+                "invalid backup name".to_owned(),
+            ));
+        }
+        let bytes = std::fs::read(self.backups_dir().join(name))
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let snapshot: Snapshot =
+            serde_json::from_slice(&bytes).map_err(|e| StoreError::Serialization(e.to_string()))?;
+
+        let conn = self.connect()?;
+        let current_streams: std::collections::HashSet<String> = conn
+            .prepare("SELECT DISTINCT stream_id FROM events")
+            .map_err(db_error)?
+            .query_map([], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)?;
+        let current_event_ids: std::collections::HashSet<String> = conn
+            .prepare("SELECT event_id FROM events")
+            .map_err(db_error)?
+            .query_map([], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)?;
+        drop(conn);
+
+        let mut streams: std::collections::BTreeMap<String, Vec<StoredEvent>> =
+            std::collections::BTreeMap::new();
+        for event in &snapshot.events {
+            streams
+                .entry(event.stream_id.clone())
+                .or_default()
+                .push(event.clone());
+        }
+        let items: std::collections::HashMap<String, Item> = snapshot
+            .items
+            .into_iter()
+            .map(|item| (item.id.clone(), item))
+            .collect();
+
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        let mut applied_streams = 0usize;
+        let mut applied_events = 0usize;
+        let mut skipped_events = 0usize;
+        for (stream_id, events) in streams {
+            if current_streams.contains(&stream_id) {
+                skipped_events += events.len();
+                continue;
+            }
+            let Some(item) = items.get(&stream_id) else {
+                skipped_events += events.len();
+                continue;
+            };
+            for event in &events {
+                if current_event_ids.contains(&event.event_id) {
+                    skipped_events += 1;
+                    continue;
+                }
+                let prev_hash: String = tx
+                    .query_row(
+                        "SELECT hash FROM events ORDER BY global_seq DESC LIMIT 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(db_error)?
+                    .unwrap_or_else(|| "genesis".to_owned());
+                let hash = event_hash(
+                    &prev_hash,
+                    &event.event_id,
+                    &event.payload_json,
+                    &event.recorded_at,
+                );
+                tx.execute(
+                    "INSERT INTO events
+                        (event_id, stream_id, stream_seq, event_type, payload_json,
+                         recorded_at, prev_hash, hash)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        event.event_id,
+                        event.stream_id,
+                        event.stream_seq,
+                        event.event_type,
+                        event.payload_json,
+                        event.recorded_at,
+                        prev_hash,
+                        hash
+                    ],
+                )
+                .map_err(db_error)?;
+                applied_events += 1;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO items
+                    (id, title, body, created_at, updated_at, version, lifecycle,
+                     tags_json, collections_json, relations_json, blocks_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    item.id,
+                    item.title,
+                    item.body,
+                    item.created_at,
+                    item.updated_at,
+                    item.version as i64,
+                    item.lifecycle.as_str(),
+                    serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_owned()),
+                    serde_json::to_string(&item.collections).unwrap_or_else(|_| "[]".to_owned()),
+                    serde_json::to_string(&item.relations).unwrap_or_else(|_| "[]".to_owned()),
+                    serde_json::to_string(&item.blocks).unwrap_or_else(|_| "{}".to_owned())
+                ],
+            )
+            .map_err(db_error)?;
+            applied_streams += 1;
+        }
+        tx.commit().map_err(db_error)?;
+        self.rebuild_relation_index()?;
+        self.ensure_collections_from_items()?;
+        Ok(SyncApplyReport {
+            applied_streams,
+            applied_events,
+            skipped_events,
         })
     }
 
@@ -2173,6 +2301,39 @@ mod tests {
         assert_eq!(again.added, 0);
         assert_eq!(again.updated, 0);
         assert_eq!(again.skipped, 2);
+    }
+
+    #[test]
+    fn sync_apply_rehashes_missing_streams() {
+        let source_dir = tempdir().expect("source dir");
+        let source = SqliteStore::open(source_dir.path().join("source.sqlite")).expect("source");
+        let (a, a_event) = make_item("A", "01JTESTITEM000000000000040");
+        source.append_event(&a_event, &a).expect("a");
+        let (b, b_event) = make_item("B", "01JTESTITEM000000000000041");
+        source.append_event(&b_event, &b).expect("b");
+        let backup = source
+            .create_backup("2026-12-09T08:00:00Z", 10)
+            .expect("backup");
+
+        let target_dir = tempdir().expect("target dir");
+        let target = SqliteStore::open(target_dir.path().join("target.sqlite")).expect("target");
+        let (c, c_event) = make_item("C", "01JTESTITEM000000000000042");
+        target.append_event(&c_event, &c).expect("c");
+        std::fs::create_dir_all(target.backups_dir()).expect("backup dir");
+        std::fs::copy(
+            source.backups_dir().join(&backup.name),
+            target.backups_dir().join(&backup.name),
+        )
+        .expect("copy");
+
+        let report = target.sync_apply(&backup.name).expect("sync apply");
+        assert_eq!(report.applied_streams, 2);
+        assert_eq!(report.applied_events, 2);
+        assert_eq!(target.stats().expect("stats").items, 3);
+        assert!(target.verify_audit().expect("audit").valid);
+        let plan = target.sync_plan(&backup.name).expect("plan");
+        assert_eq!(plan.missing_events, 0);
+        assert_eq!(plan.conflicting_events, 0);
     }
 
     #[test]
