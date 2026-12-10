@@ -31,6 +31,7 @@ import {
   listItems,
   listViews,
   restoreBackup,
+  restoreItemVersion,
   undoItem,
   uploadAsset,
   renameCollection,
@@ -486,6 +487,28 @@ export default function App() {
     }
   }
 
+  async function handleRestoreVersion(version: number) {
+    if (!historyItem) {
+      return;
+    }
+    if (!window.confirm(`恢复到 v${version}？当前内容会作为一个新版本保留。`)) {
+      return;
+    }
+    setHistoryBusy(true);
+    setError(null);
+    try {
+      await restoreItemVersion(historyItem.id, version);
+      await refresh(view);
+      setHistoryItem(null);
+      setHistoryVersions([]);
+      setStatus(`已恢复到 v${version}`);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
   async function handleUndo() {
     if (!historyItem) {
       return;
@@ -788,7 +811,7 @@ export default function App() {
           <div className="brand-mark">LH</div>
           <div>
             <strong>LiveHub</strong>
-            <span>local-first information hub · P1.26</span>
+            <span>local-first information hub · P1.27</span>
           </div>
         </div>
         <div className="topbar-meta">
@@ -1515,6 +1538,18 @@ export default function App() {
                       <span className="mono">v{version.version}</span>
                       <span>{version.title}</span>
                       <time>{version.updated_at}</time>
+                      <button
+                        type="button"
+                        className="small"
+                        onClick={() => void handleRestoreVersion(version.version)}
+                        disabled={
+                          historyBusy ||
+                          !historyItem ||
+                          version.version === historyItem.version
+                        }
+                      >
+                        恢复
+                      </button>
                     </li>
                   ))}
               </ol>
@@ -1541,7 +1576,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.26 skeleton</span>
+        <span>LiveHub P1.27 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
     </div>

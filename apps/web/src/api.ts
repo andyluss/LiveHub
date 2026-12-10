@@ -313,6 +313,10 @@ export function undoItem(id: string): Promise<Item> {
   return rpc<Item>("items.undo", { id });
 }
 
+export function restoreItemVersion(id: string, version: number): Promise<Item> {
+  return rpc<Item>("items.restore_version", { id, version });
+}
+
 export function archiveItem(id: string, expectedVersion: number): Promise<Item> {
   return rpc<Item>("items.archive", { id, expected_version: expectedVersion });
 }

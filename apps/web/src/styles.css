@@ -1010,7 +1010,8 @@ button.small.danger {
 
 .modal.history li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
   gap: 0.5rem;
   font-size: 0.75rem;
 }
