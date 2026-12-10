@@ -68,7 +68,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - **age 加密资产包**：`?encrypt=1` + 口令导入/导出。
 - **磁盘级 bundle**：`?disk=1` 临时文件流式 tar。
 - **Playwright 拖拽 E2E**：mock RPC + 看板拖拽。
-- **发散 stream 策略**：`conflict_policy=skip|theirs`。
+- **发散 stream 策略**：`conflict_policy=skip|theirs|fields`，fields 做三方字段合并。
 - **keyset 分页**：cursor 使用 `(score, segment, doc)` search-after，并按索引代际校验；索引变化后旧 cursor 返回 `-32008`，UI 提示重新搜索。
 - **索引可重建**：索引位于 `vault/search/`，可从 SQLite 重建；`LIVEHUB_REBUILD_SEARCH=1` 可强制重建。
 - **Web UI**：主题切换、键盘焦点、响应式布局。
@@ -171,7 +171,7 @@ cargo test --workspace
 pnpm --dir apps/web build
 ```
 
-当前测试：Rust 56 个 + 前端 9 个（Vitest）+ 1 个 Playwright E2E。
+当前测试：Rust 58 个 + 前端 9 个（Vitest）+ 1 个 Playwright E2E。
 
 ## 仓库规范
 
