@@ -63,6 +63,7 @@
 - age 加密资产包导出/导入。
 - 磁盘级 bundle、Playwright 拖拽 E2E、sync 发散冲突 skip/theirs/fields。
 - 会话密钥轮换、真实 daemon Playwright E2E、多端同步现状记录。
+- 设备 ID/sync.status、远程 sync.apply_snapshot、LWW 策略。
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 

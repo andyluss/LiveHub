@@ -58,6 +58,8 @@
 | P1.49 | [P1.49：会话密钥轮换](52-P1.49-session-key-rotation.md) | 已完成 |
 | P1.50 | [P1.50：真实 daemon Playwright E2E](53-P1.50-real-daemon-e2e.md) | 已完成 |
 | P1.51 | [P1.51：多端同步现状](54-P1.51-multi-device-sync-status.md) | 非 CRDT |
+| P1.52 | [P1.52：设备 ID 与 sync.status](55-P1.52-device-id-sync-status.md) | 已完成 |
+| P1.53 | [P1.53：远程 sync snapshot 与 LWW](56-P1.53-remote-sync-lww.md) | 已完成 |
 
 ## 约定
 
