@@ -697,7 +697,7 @@ fn dispatch<S: ItemStore + 'static>(
                 ));
             }
             let pack = state.service.sync_pack(0).map_err(map_app_error)?;
-            let response = ureq::post(&format!("{url}/rpc"))
+            let response = match ureq::post(&format!("{url}/rpc"))
                 .header("Authorization", &format!("Bearer {}", peer.token))
                 .header("X-LiveHub-Request", "1")
                 .send_json(json!({
@@ -705,14 +705,22 @@ fn dispatch<S: ItemStore + 'static>(
                     "id": "sync-push",
                     "method": "sync.apply_pack",
                     "params": { "pack": pack, "conflict_policy": "fields" }
-                }))
-                .map_err(|err| {
-                    RpcError::new(
+                })) {
+                Ok(response) => response,
+                Err(err) => {
+                    let _ = state.service.update_sync_peer_progress(
+                        &peer.id,
+                        peer.since_seq,
+                        &now_rfc3339(),
+                        Some(&err.to_string()),
+                    );
+                    return Err(RpcError::new(
                         -32013,
                         "sync push failed",
                         Some(json!({ "detail": err.to_string() })),
-                    )
-                })?;
+                    ));
+                }
+            };
             let body: Value = response.into_body().read_json().map_err(|err| {
                 RpcError::new(
                     -32013,
@@ -740,7 +748,7 @@ fn dispatch<S: ItemStore + 'static>(
                     "peer_url must be loopback http://127.0.0.1 or http://localhost",
                 ));
             }
-            let response = ureq::post(&format!("{peer}/rpc"))
+            let response = match ureq::post(&format!("{peer}/rpc"))
                 .header("Authorization", &format!("Bearer {}", params.token))
                 .header("X-LiveHub-Request", "1")
                 .send_json(json!({
@@ -748,14 +756,24 @@ fn dispatch<S: ItemStore + 'static>(
                     "id": "sync-pull",
                     "method": "sync.pack",
                     "params": { "since": params.since.unwrap_or(0) }
-                }))
-                .map_err(|err| {
-                    RpcError::new(
+                })) {
+                Ok(response) => response,
+                Err(err) => {
+                    if let Some(peer_id) = params.peer_id.as_deref() {
+                        let _ = state.service.update_sync_peer_progress(
+                            peer_id,
+                            params.since.unwrap_or(0),
+                            &now_rfc3339(),
+                            Some(&err.to_string()),
+                        );
+                    }
+                    return Err(RpcError::new(
                         -32011,
                         "sync pull failed",
                         Some(json!({ "detail": err.to_string() })),
-                    )
-                })?;
+                    ));
+                }
+            };
             let body: Value = response.into_body().read_json().map_err(|err| {
                 RpcError::new(
                     -32011,

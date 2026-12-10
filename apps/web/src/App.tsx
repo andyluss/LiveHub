@@ -1606,6 +1606,7 @@ export default function App() {
                 {syncPeers.map((peer) => (
                   <span className="sync-meta" key={peer.id}>
                     {peer.name} · cursor {peer.since_seq}
+                    {peer.last_error ? ` · ${peer.last_error}` : ""}
                     <button
                       type="button"
                       className="small"
