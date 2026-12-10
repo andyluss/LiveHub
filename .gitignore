@@ -20,3 +20,5 @@ apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
 apps/desktop/src-tauri/resources/binaries/
 apps/desktop/src-tauri/resources/web/
+apps/web/test-results/
+apps/web/playwright-report/
