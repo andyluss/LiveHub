@@ -1,8 +1,42 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
-import { Button, Input, Text, XStack, YStack, useTheme } from "tamagui";
+import { Button, Dialog, Input, Text, XStack, YStack, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
 export { config } from "./tamagui.config";
+
+export function Modal({
+  open,
+  onOpenChange,
+  children,
+  className,
+  ariaLabel,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+}) {
+  const theme = useTheme();
+  return (
+    <Dialog modal open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="modal-backdrop" />
+        <Dialog.Content
+          className={className ? `modal ${className}` : "modal"}
+          aria-label={ariaLabel}
+          style={{
+            backgroundColor: theme.background?.val,
+            borderColor: theme["border-color"]?.val,
+            borderWidth: 1,
+          }}
+        >
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog>
+  );
+}
 
 export function StatPill({ value, label }: { value: number; label: string }) {
   return (

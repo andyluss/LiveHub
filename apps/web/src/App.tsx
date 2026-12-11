@@ -11,6 +11,7 @@ import BoardView, { type BoardGroupBy } from "./BoardView";
 import {
   Brand,
   EmptyState,
+  Modal,
   SearchBar,
   StatPill,
   UiButton,
@@ -2486,38 +2487,41 @@ export default function App() {
         </aside>
       </div>
 
-      {paletteOpen ? (
-        <div className="modal-backdrop" onClick={() => setPaletteOpen(false)}>
-          <div className="modal palette" onClick={(event) => event.stopPropagation()}>
-            <input
-              autoFocus
-              value={paletteQuery}
-              onChange={(event) => setPaletteQuery(event.target.value)}
-              placeholder="输入命令… (Esc 关闭)"
-              aria-label="命令面板"
-            />
-            <div className="palette-list">
-              {paletteCommands
-                .filter((command) =>
-                  command.label.toLowerCase().includes(paletteQuery.toLowerCase()),
-                )
-                .map((command) => (
-                  <button
-                    type="button"
-                    key={command.label}
-                    onClick={() => {
-                      setPaletteOpen(false);
-                      command.run();
-                    }}
-                  >
-                    <span>{command.label}</span>
-                    <kbd>{command.key}</kbd>
-                  </button>
-                ))}
-            </div>
-          </div>
+      <Modal
+        open={paletteOpen}
+        onOpenChange={(open) => {
+          if (!open) setPaletteOpen(false);
+        }}
+        className="palette"
+        ariaLabel="命令面板"
+      >
+        <input
+          autoFocus
+          value={paletteQuery}
+          onChange={(event) => setPaletteQuery(event.target.value)}
+          placeholder="输入命令… (Esc 关闭)"
+          aria-label="命令面板"
+        />
+        <div className="palette-list">
+          {paletteCommands
+            .filter((command) =>
+              command.label.toLowerCase().includes(paletteQuery.toLowerCase()),
+            )
+            .map((command) => (
+              <button
+                type="button"
+                key={command.label}
+                onClick={() => {
+                  setPaletteOpen(false);
+                  command.run();
+                }}
+              >
+                <span>{command.label}</span>
+                <kbd>{command.key}</kbd>
+              </button>
+            ))}
         </div>
-      ) : null}
+      </Modal>
 
       {syncReport ? (
         <div className="modal-backdrop" onClick={() => setSyncReport(null)}>
