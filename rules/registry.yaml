@@ -1,4 +1,4 @@
-version: 0.3.0
+version: 0.4.0
 schema_version: 1
 updated: 2026-12-11
 rules:
@@ -91,7 +91,7 @@ rules:
     owner: engineering
     review_by: 2027-03-11
   - id: R-ENG-003
-    file: L2-engineering/R-ENG-003-docs-changelog.md
+    file: L2-engineering/R-ENG-003-docs-language.md
     layer: L2
     strength: MUST
     enforcement: review
@@ -126,6 +126,14 @@ rules:
     review_by: 2027-03-11
     checks:
       - "node scripts/check-rules.mjs"
+  - id: R-ENG-007
+    file: L2-engineering/R-ENG-007-changelog.md
+    layer: L2
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
   - id: R-PROD-001
     file: L3-product/R-PROD-001-lifecycle.md
     layer: L3
