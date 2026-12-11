@@ -1,7 +1,7 @@
-# LiveHub 规则中心
+# LiveHub 规则体系中心
 
 > 状态：Accepted（2026-12-11，版本 0.1.0）  
-> 方案：[00-规则体系方案.md](00-规则体系方案.md) · 机器清单：[registry.yaml](registry.yaml)
+> 方案：[00-规则体系方案.md](00-规则体系方案.md) · 演进：[01-规则体系演进方案.md](01-规则体系演进方案.md) · 机器清单：[registry.yaml](registry.yaml)
 
 本目录是 LiveHub 的规约中心。开始任务先读本文件，再按任务类型读对应层规则；`AGENTS.md` 只保留高频入口。
 
