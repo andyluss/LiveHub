@@ -49,18 +49,18 @@ node scripts/check-rules.mjs
 常用类型：`feat`、`fix`、`docs`、`refactor`、`test`、`perf`、`build`、`ci`、`chore`。
 常用 scope：`domain`、`ports`、`app`、`store`、`search`、`api`、`server`、`web`、`docs`、`ci`。
 
-示例（提交信息保留英文是合适的）：
+示例：
 
 ```text
-feat(api): add local session authentication
-fix(store): keep item projection atomic with event append
-docs(adr): record SQLite and search storage decision
+feat(api): 增加本地 session 认证
+fix(store): 事件追加与投影保持同一事务
+docs(adr): 记录 SQLite 与搜索存储决策
 ```
 
 规则：
 
 - 一个提交只做一件逻辑上的事。
-- summary 使用祈使语气、小写开头、不加句号。
+- type/scope 保持英文小写；summary 使用中文，不加句号。
 - 在 footer 引用 issue（如 `Closes #12`）。
 - 每个提交都用 `git commit -s` 签名（DCO）。签名即表示你同意
   [Developer Certificate of Origin 1.1](https://developercertificate.org/)。
