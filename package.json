@@ -4,5 +4,8 @@
   "packageManager": "pnpm@11.24.0",
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
   }
 }
