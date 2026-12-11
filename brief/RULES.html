@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="LiveHub 规则体系可视化：分层、规则族、执行门禁与演进路线。" />
+<title>LiveHub 规则体系</title>
+<link rel="stylesheet" href="styles.css" />
+<script>try{const saved=localStorage.getItem("livehub.brief.theme");if(saved==="light"||saved==="dark")document.documentElement.dataset.theme=saved;}catch(_){}</script>
+<style>
+.rules-hero .hero-actions { margin-top: 1.2rem; }
+.rule-metrics { margin-top: 2rem; }
+.rule-metrics .card { min-height: 135px; }
+.rule-metrics .icon { font-size: 1.1rem; }
+.rule-samples { font-family: var(--font-mono); font-size: 0.72rem; color: var(--faint); line-height: 1.7; }
+.rule-family { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; background: var(--surface); }
+.family-parent { display: flex; align-items: baseline; gap: 0.7rem; padding: 0.85rem 1rem; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); text-decoration: none; font-weight: 650; }
+.family-parent code { color: var(--accent); }
+.family-children { display: grid; gap: 0.55rem; margin: 0.7rem 0 0 1.4rem; border-left: 2px solid var(--border); padding-left: 1rem; }
+.family-child { display: flex; align-items: baseline; gap: 0.7rem; padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; background: var(--surface-2); }
+.family-child:hover { border-color: var(--accent); }
+.family-child code { color: var(--accent); }
+.rule-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin: 1rem 0 0.75rem; }
+.rule-toolbar input { flex: 1 1 220px; min-width: 0; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.rule-filters { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.rule-filters button { border: 1px solid var(--border); border-radius: 999px; padding: 0.35rem 0.65rem; background: var(--surface); color: var(--muted); cursor: pointer; font: inherit; font-size: 0.75rem; }
+.rule-filters button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rules-table td { vertical-align: middle; }
+.rules-table tr.hidden { display: none; }
+.rule-pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.rule-pipeline .step { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.8rem; background: var(--surface-2); }
+.rule-pipeline .step strong { display: block; color: var(--text); }
+.rule-pipeline .step span { color: var(--muted); font-size: 0.78rem; }
+@media (max-width: 760px) { .rule-pipeline { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+<header class="site-header">
+  <a class="brand" href="GUIDE.html"><span class="brand-mark">LH</span><span>LiveHub <small>Brief</small></span></a>
+  <nav class="top-nav" aria-label="主导航">
+    <a href="GUIDE.html">使用指南</a>
+    <a href="PROJECT.html">项目概览</a>
+    <a href="RULES.html" aria-current="page">规则体系</a>
+  </nav>
+  <div class="theme-switch" role="group" aria-label="主题">
+    <button type="button" data-theme-choice="auto" aria-pressed="true" title="跟随系统主题"><span class="icon" aria-hidden="true">◐</span><span class="label">自动</span></button>
+    <button type="button" data-theme-choice="light" aria-pressed="false" title="浅色主题"><span class="icon" aria-hidden="true">☼</span><span class="label">浅色</span></button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false" title="深色主题"><span class="icon" aria-hidden="true">☾</span><span class="label">深色</span></button>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">☰</button>
+</header>
+<div class="page-shell">
+  <aside class="sidebar" id="sidebar">
+    <p class="sidebar-label">本页目录</p>
+    <nav class="toc" aria-label="规则体系目录">
+      <a href="#overview">规则体系</a>
+      <a href="#numbers">核心数字</a>
+      <a href="#layers">规则分层</a>
+      <a href="#family">文档规则族</a>
+      <a href="#index">规则索引</a>
+      <a href="#gates">执行门禁</a>
+      <a href="#evolution">演进方式</a>
+      <a href="#reading">使用与阅读</a>
+    </nav>
+  </aside>
+  <main class="content">
+    <section class="hero rules-hero" id="overview">
+      <p class="eyebrow">Rules Brief · v0.5.0 / registry schema 1</p>
+      <h1>规则不是文档附件，<br /><span class="gradient">是交付的一部分。</span></h1>
+      <p class="lede">LiveHub 把安全、架构、工程、产品、发布和 AI 协作收进同一套可验证、可演进、可例外的规则中心。规则可上 CI 的已上 CI；不能自动化的，进入评审与发布清单。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#index">查看规则索引 →</a>
+        <a class="btn" href="../rules/README.md">规则中心原文</a>
+        <a class="btn" href="../rules/01-规则体系演进方案.md">演进方案</a>
+      </div>
+      <div class="meta-row">
+        <span class="badge good">MUST 25</span>
+        <span class="badge accent">CI 硬门 3</span>
+        <span class="badge">review 23</span>
+        <span class="badge">L0–L5</span>
+      </div>
+    </section>
+
+    <section id="numbers">
+      <h2><span class="num">01</span>核心数字</h2>
+      <div class="grid three rule-metrics">
+        <div class="card accent"><span class="icon">26</span><h3>条规则</h3><p>覆盖宪章、架构、工程、产品、运营、AI 协作。</p></div>
+        <div class="card"><span class="icon">3</span><h3>CI 硬门</h3><p>质量门禁、注册表校验、全仓库链接检查。</p></div>
+        <div class="card"><span class="icon">25</span><h3>MUST</h3><p>其余进入评审/发布清单；例外必须有时限。</p></div>
+      </div>
+      <div class="callout good">
+        <span class="callout-icon">✓</span>
+        <p>规则可被机器读取：<code>rules/registry.yaml</code> + <code>pnpm rules:check</code>。README 索引由生成器维护。</p>
+      </div>
+    </section>
+
+    <section id="layers">
+      <h2><span class="num">02</span>规则分层</h2>
+      <div class="grid three">
+<div class="card">
+  <span class="icon">L0</span>
+  <h3>宪章层 · 4</h3>
+  <p>安全、数据、许可、审计底线；违反后不可用进度换。</p>
+  <p class="rule-samples">R-CONST-001, R-CONST-002, R-CONST-003, R-CONST-004</p>
+</div>
+<div class="card">
+  <span class="icon">L1</span>
+  <h3>架构层 · 4</h3>
+  <p>依赖方向、schema 兼容、ViewSpec 与数据所有权。</p>
+  <p class="rule-samples">R-ARCH-001, R-ARCH-002, R-ARCH-003, R-ARCH-004</p>
+</div>
+<div class="card">
+  <span class="icon">L2</span>
+  <h3>工程层 · 8</h3>
+  <p>质量门禁、提交、文档、依赖、规则注册表本身。</p>
+  <p class="rule-samples">R-ENG-001, R-ENG-002, R-ENG-003, R-ENG-004, R-ENG-005, R-ENG-006, R-ENG-007, R-ENG-008</p>
+</div>
+<div class="card">
+  <span class="icon">L3</span>
+  <h3>产品层 · 4</h3>
+  <p>生命周期、同步冲突、UI 可访问性、搜索语义。</p>
+  <p class="rule-samples">R-PROD-001, R-PROD-002, R-PROD-003, R-PROD-004</p>
+</div>
+<div class="card">
+  <span class="icon">L4</span>
+  <h3>运营层 · 4</h3>
+  <p>发布、恢复演练、安全披露、事故复盘。</p>
+  <p class="rule-samples">R-OPS-001, R-OPS-002, R-OPS-003, R-OPS-004</p>
+</div>
+<div class="card">
+  <span class="icon">L5</span>
+  <h3>AI 协作层 · 2</h3>
+  <p>AI 证据、推送边界、提交表与规则阅读。</p>
+  <p class="rule-samples">R-AI-001, R-AI-002</p>
+</div>
+      </div>
+      <div class="callout">
+        <span class="callout-icon">i</span>
+        <p>优先级：法律/安全义务 &gt; L0 &gt; Accepted ADR &gt; L1 &gt; L2–L5 &gt; 任务文档 &gt; 本地风格。冲突时停下来记录，不静默绕过。</p>
+      </div>
+    </section>
+
+    <section id="family">
+      <h2><span class="num">03</span>文档规则族</h2>
+      <p class="lead">一条总则 + 可独立演进的子规则。未来文档相关规则挂到 R-ENG-003，不另起无关顶层规则。</p>
+      <div class="rule-family"><a class="family-parent" href="../rules/L2-engineering/R-ENG-003-documentation.md"><code>R-ENG-003</code><span>文档规则总则（文档规则族）</span></a><div class="family-children"><a class="family-child" href="../rules/L2-engineering/R-ENG-006-doc-links.md"><code>R-ENG-006</code><span>全仓库 Markdown 文档链接必须可解析</span></a><a class="family-child" href="../rules/L2-engineering/R-ENG-007-changelog.md"><code>R-ENG-007</code><span>用户可见变更必须更新 CHANGELOG</span></a><a class="family-child" href="../rules/L2-engineering/R-ENG-008-docs-structure.md"><code>R-ENG-008</code><span>文档结构、更新与引用链</span></a></div></div>
+      <p class="hint">规则族由 registry 的 <code>family</code> 字段表达；检查器禁止两层以上嵌套。</p>
+    </section>
+
+    <section id="index">
+      <h2><span class="num">04</span>规则索引</h2>
+      <p class="lead">按层、执行方式或关键词过滤。点击 ID 查看规则原文。</p>
+      <div class="rule-toolbar">
+        <input id="rule-search" type="search" placeholder="搜索规则 ID / 标题…" aria-label="搜索规则" />
+        <div class="rule-filters" id="layer-filters" aria-label="按层过滤">
+          <button type="button" class="active" data-layer="all">全部层</button>
+          <button type="button" data-layer="L0">L0</button><button type="button" data-layer="L1">L1</button><button type="button" data-layer="L2">L2</button><button type="button" data-layer="L3">L3</button><button type="button" data-layer="L4">L4</button><button type="button" data-layer="L5">L5</button>
+        </div>
+        <div class="rule-filters" id="enforcement-filters" aria-label="按执行方式过滤">
+          <button type="button" class="active" data-enforcement="all">全部执行</button>
+          <button type="button" data-enforcement="ci">CI</button>
+          <button type="button" data-enforcement="review">review</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="rules-table">
+          <thead><tr><th>ID</th><th>规则</th><th>层</th><th>强度</th><th>执行</th></tr></thead>
+          <tbody>
+<tr data-layer="L0" data-enforcement="review" data-search="r-const-001 默认只监听 loopback l0">
+  <td><a href="../rules/L0-constitution/R-CONST-001-loopback-only.md"><code>R-CONST-001</code></a></td>
+  <td>默认只监听 loopback</td>
+  <td><span class="badge">L0</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L0" data-enforcement="review" data-search="r-const-002 不在日志、提交和文档中泄露密钥 l0">
+  <td><a href="../rules/L0-constitution/R-CONST-002-secrets.md"><code>R-CONST-002</code></a></td>
+  <td>不在日志、提交和文档中泄露密钥</td>
+  <td><span class="badge">L0</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L0" data-enforcement="review" data-search="r-const-003 数据迁移和恢复前必须可回退 l0">
+  <td><a href="../rules/L0-constitution/R-CONST-003-backup-before-migration.md"><code>R-CONST-003</code></a></td>
+  <td>数据迁移和恢复前必须可回退</td>
+  <td><span class="badge">L0</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L0" data-enforcement="review" data-search="r-const-004 审计链不能宣称外部真实性 l0">
+  <td><a href="../rules/L0-constitution/R-CONST-004-audit-caveat.md"><code>R-CONST-004</code></a></td>
+  <td>审计链不能宣称外部真实性</td>
+  <td><span class="badge">L0</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L1" data-enforcement="review" data-search="r-arch-001 依赖方向与 domain 纯函数 l1">
+  <td><a href="../rules/L1-architecture/R-ARCH-001-dependency-direction.md"><code>R-ARCH-001</code></a></td>
+  <td>依赖方向与 domain 纯函数</td>
+  <td><span class="badge">L1</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L1" data-enforcement="review" data-search="r-arch-002 schema/api 变更必须说明兼容与迁移 l1">
+  <td><a href="../rules/L1-architecture/R-ARCH-002-schema-compatibility.md"><code>R-ARCH-002</code></a></td>
+  <td>schema/API 变更必须说明兼容与迁移</td>
+  <td><span class="badge">L1</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L1" data-enforcement="review" data-search="r-arch-003 ui as data 与 viewspec 是渲染契约 l1">
+  <td><a href="../rules/L1-architecture/R-ARCH-003-viewspec-contract.md"><code>R-ARCH-003</code></a></td>
+  <td>UI as Data 与 ViewSpec 是渲染契约</td>
+  <td><span class="badge">L1</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L1" data-enforcement="review" data-search="r-arch-004 持久化数据必须可导出、可恢复 l1">
+  <td><a href="../rules/L1-architecture/R-ARCH-004-data-ownership.md"><code>R-ARCH-004</code></a></td>
+  <td>持久化数据必须可导出、可恢复</td>
+  <td><span class="badge">L1</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L2" data-enforcement="ci" data-search="r-eng-001 提交前质量门禁 l2">
+  <td><a href="../rules/L2-engineering/R-ENG-001-quality-gates.md"><code>R-ENG-001</code></a></td>
+  <td>提交前质量门禁</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge good">ci</span></td>
+</tr><tr data-layer="L2" data-enforcement="review" data-search="r-eng-002 conventional commits 与 dco l2">
+  <td><a href="../rules/L2-engineering/R-ENG-002-commits-dco.md"><code>R-ENG-002</code></a></td>
+  <td>Conventional Commits 与 DCO</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L2" data-enforcement="review" data-search="r-eng-003 文档规则总则（文档规则族） l2">
+  <td><a href="../rules/L2-engineering/R-ENG-003-documentation.md"><code>R-ENG-003</code></a></td>
+  <td>文档规则总则（文档规则族）</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L2" data-enforcement="review" data-search="r-eng-004 依赖引入与许可证 l2">
+  <td><a href="../rules/L2-engineering/R-ENG-004-dependencies-license.md"><code>R-ENG-004</code></a></td>
+  <td>依赖引入与许可证</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L2" data-enforcement="ci" data-search="r-eng-005 规则注册表必须通过 ci 校验 l2">
+  <td><a href="../rules/L2-engineering/R-ENG-005-rules-registry.md"><code>R-ENG-005</code></a></td>
+  <td>规则注册表必须通过 CI 校验</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge good">ci</span></td>
+</tr><tr data-layer="L2" data-enforcement="ci" data-search="r-eng-006 全仓库 markdown 文档链接必须可解析 l2">
+  <td><a href="../rules/L2-engineering/R-ENG-006-doc-links.md"><code>R-ENG-006</code></a></td>
+  <td>全仓库 Markdown 文档链接必须可解析</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge good">ci</span></td>
+</tr><tr data-layer="L2" data-enforcement="review" data-search="r-eng-007 用户可见变更必须更新 changelog l2">
+  <td><a href="../rules/L2-engineering/R-ENG-007-changelog.md"><code>R-ENG-007</code></a></td>
+  <td>用户可见变更必须更新 CHANGELOG</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L2" data-enforcement="review" data-search="r-eng-008 文档结构、更新与引用链 l2">
+  <td><a href="../rules/L2-engineering/R-ENG-008-docs-structure.md"><code>R-ENG-008</code></a></td>
+  <td>文档结构、更新与引用链</td>
+  <td><span class="badge">L2</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L3" data-enforcement="review" data-search="r-prod-001 条目生命周期必须走显式状态机 l3">
+  <td><a href="../rules/L3-product/R-PROD-001-lifecycle.md"><code>R-PROD-001</code></a></td>
+  <td>条目生命周期必须走显式状态机</td>
+  <td><span class="badge">L3</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L3" data-enforcement="review" data-search="r-prod-002 同步冲突必须显式声明策略 l3">
+  <td><a href="../rules/L3-product/R-PROD-002-sync-conflict.md"><code>R-PROD-002</code></a></td>
+  <td>同步冲突必须显式声明策略</td>
+  <td><span class="badge">L3</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L3" data-enforcement="review" data-search="r-prod-003 ui 主题与可访问性 l3">
+  <td><a href="../rules/L3-product/R-PROD-003-ui-accessibility.md"><code>R-PROD-003</code></a></td>
+  <td>UI 主题与可访问性</td>
+  <td><span class="badge">L3</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L3" data-enforcement="review" data-search="r-prod-004 搜索语义必须稳定 l3">
+  <td><a href="../rules/L3-product/R-PROD-004-search-semantics.md"><code>R-PROD-004</code></a></td>
+  <td>搜索语义必须稳定</td>
+  <td><span class="badge">L3</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L4" data-enforcement="review" data-search="r-ops-001 发布必须走清单 l4">
+  <td><a href="../rules/L4-operations/R-OPS-001-release-checklist.md"><code>R-OPS-001</code></a></td>
+  <td>发布必须走清单</td>
+  <td><span class="badge">L4</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L4" data-enforcement="review" data-search="r-ops-002 数据变更前做恢复演练 l4">
+  <td><a href="../rules/L4-operations/R-OPS-002-restore-drill.md"><code>R-OPS-002</code></a></td>
+  <td>数据变更前做恢复演练</td>
+  <td><span class="badge">L4</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L4" data-enforcement="review" data-search="r-ops-003 安全漏洞走私密渠道 l4">
+  <td><a href="../rules/L4-operations/R-OPS-003-security-disclosure.md"><code>R-OPS-003</code></a></td>
+  <td>安全漏洞走私密渠道</td>
+  <td><span class="badge">L4</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L4" data-enforcement="review" data-search="r-ops-004 事故必须复盘并落规则 l4">
+  <td><a href="../rules/L4-operations/R-OPS-004-incident-review.md"><code>R-OPS-004</code></a></td>
+  <td>事故必须复盘并落规则</td>
+  <td><span class="badge">L4</span></td>
+  <td><span class="badge accent">SHOULD</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L5" data-enforcement="review" data-search="r-ai-001 ai 不虚构验证、不擅自推送 l5">
+  <td><a href="../rules/L5-ai-collaboration/R-AI-001-evidence-and-push.md"><code>R-AI-001</code></a></td>
+  <td>AI 不虚构验证、不擅自推送</td>
+  <td><span class="badge">L5</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr><tr data-layer="L5" data-enforcement="review" data-search="r-ai-002 ai 先读规则并保留提交表 l5">
+  <td><a href="../rules/L5-ai-collaboration/R-AI-002-rules-and-commit-table.md"><code>R-AI-002</code></a></td>
+  <td>AI 先读规则并保留提交表</td>
+  <td><span class="badge">L5</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge amber">review</span></td>
+</tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="gates">
+      <h2><span class="num">05</span>执行门禁</h2>
+      <div class="rule-pipeline">
+        <div class="step"><strong>1. 规则影响评估</strong><span>PR 模板记录受影响规则、是否新增/修改、是否 waiver。</span></div>
+        <div class="step"><strong>2. 自动检查</strong><span><code>pnpm rules:check</code>：registry、全仓库链接、README、waiver。</span></div>
+        <div class="step"><strong>3. CI 硬门</strong><span><code>rules</code> job 直接失败；现有 rust/web/desktop 门禁继续生效。</span></div>
+        <div class="step"><strong>4. 人工门</strong><span>发布、数据迁移、安全、产品行为由对应 owner 评审。</span></div>
+      </div>
+      <div class="code-block"><div class="code-head"><span>本地验证</span></div><pre><code>pnpm rules:check
+# → rules check passed: 26 rules, 164 markdown files
+# → rules README is up to date</code></pre></div>
+    </section>
+
+    <section id="evolution">
+      <h2><span class="num">06</span>演进方式</h2>
+      <div class="grid two">
+        <div class="card"><h3>版本</h3><p>规则集独立 SemVer。当前 <strong>0.5.0</strong>；新增规则/检查为 minor，删/改 ID/强度为 major。</p></div>
+        <div class="card"><h3>ID 稳定</h3><p>移动目录不重编号；拆分/合并用 <code>superseded_by</code>；至少保留 90 天迁移窗口。</p></div>
+        <div class="card"><h3>复审</h3><p>每月清 waiver/过期规则；每季度看 owner、重复/冲突；事件驱动补规则。</p></div>
+        <div class="card"><h3>反模式</h3><p>规则爆炸、口号 MUST、复制 ADR、永久 waiver、只加不减、CI 过载。</p></div>
+      </div>
+    </section>
+
+    <section id="reading">
+      <h2><span class="num">07</span>使用与阅读</h2>
+      <div class="quick-links">
+        <a href="../rules/README.md">规则中心</a>
+        <a href="../rules/00-规则体系方案.md">体系方案</a>
+        <a href="../rules/01-规则体系演进方案.md">演进方案</a>
+        <a href="../rules/registry.yaml">registry.yaml</a>
+        <a href="PROJECT.html">项目概览</a>
+        <a href="GUIDE.html">使用指南</a>
+      </div>
+      <div class="callout warn"><span class="callout-icon">!</span><p>本页是可视化入口；规则的权威文本在 <code>rules/</code>。发现规则缺口时先提规则提案，不静默绕过。</p></div>
+    </section>
+  </main>
+</div>
+<footer class="site-footer"><div class="footer-inner"><span>LiveHub Brief · 规则体系 · v0.5.0</span><span>L0–L5 · 26 rules · 3 CI gates</span></div></footer>
+<script src="app.js" defer></script>
+<script>
+(() => {
+  const rows = Array.from(document.querySelectorAll(".rules-table tbody tr"));
+  const search = document.querySelector("#rule-search");
+  let layer = "all";
+  let enforcement = "all";
+  const apply = () => {
+    const q = (search?.value || "").trim().toLowerCase();
+    for (const row of rows) {
+      const okLayer = layer === "all" || row.dataset.layer === layer;
+      const okEnf = enforcement === "all" || row.dataset.enforcement === enforcement;
+      const okSearch = !q || row.dataset.search.includes(q);
+      row.classList.toggle("hidden", !(okLayer && okEnf && okSearch));
+    }
+  };
+  for (const button of document.querySelectorAll("#layer-filters button")) {
+    button.addEventListener("click", () => {
+      layer = button.dataset.layer;
+      for (const b of document.querySelectorAll("#layer-filters button")) b.classList.toggle("active", b === button);
+      apply();
+    });
+  }
+  for (const button of document.querySelectorAll("#enforcement-filters button")) {
+    button.addEventListener("click", () => {
+      enforcement = button.dataset.enforcement;
+      for (const b of document.querySelectorAll("#enforcement-filters button")) b.classList.toggle("active", b === button);
+      apply();
+    });
+  }
+  search?.addEventListener("input", apply);
+})();
+</script>
+</body>
+</html>

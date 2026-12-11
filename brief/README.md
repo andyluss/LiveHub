@@ -1,9 +1,10 @@
 # LiveHub Brief
 
-这是面向用户与项目介绍的两份独立 HTML：
+这是面向用户与项目介绍的三份独立 HTML：
 
 - `GUIDE.html`：使用指南，从启动、记录、搜索到审计/备份。
-- `PROJECT.html`：项目概览，覆盖架构、数据、检索、安全、代码地图、测试、路线图与缺口。
+- `PROJECT.html`：项目概览，覆盖架构、数据、检索、安全、代码地图、测试、路线图、规则与缺口。
+- `RULES.html`：规则体系可视化，含分层、文档规则族、规则索引、CI/评审门禁与演进方式。
 
 ## 打开方式
 
@@ -12,6 +13,8 @@
 ```bash
 python3 -m http.server 8000
 # http://127.0.0.1:8000/brief/GUIDE.html
+# http://127.0.0.1:8000/brief/PROJECT.html
+# http://127.0.0.1:8000/brief/RULES.html
 ```
 
 ## 配套文件
@@ -28,4 +31,4 @@ python3 -m http.server 8000
 ## 说明
 
 - 不依赖 CDN 或构建工具，可离线打开。
-- `PROJECT.html` 的“深入阅读”链接指向仓库 `docs/`；单独分发 `brief/` 时请一并携带 `docs/`，或删除这些相对链接。
+- `PROJECT.html` / `RULES.html` 的“深入阅读”链接指向仓库 `docs/`、`rules/`；单独分发 `brief/` 时请一并携带这些目录，或删除相对链接。

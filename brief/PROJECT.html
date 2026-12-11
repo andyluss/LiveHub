@@ -30,6 +30,7 @@
       <nav class="top-nav" aria-label="主导航">
         <a href="GUIDE.html">使用指南</a>
         <a href="PROJECT.html" aria-current="page">项目概览</a>
+        <a href="RULES.html">规则体系</a>
       </nav>
       <div class="theme-switch" role="group" aria-label="主题">
         <button type="button" data-theme-choice="auto" aria-pressed="true" title="跟随系统主题">
@@ -59,6 +60,7 @@
           <a href="#quality">测试与性能</a>
           <a href="#roadmap">路线图</a>
           <a href="#decisions">架构决策</a>
+          <a href="#rules">规则体系</a>
           <a href="#gaps">剩余缺口</a>
           <a href="#reading">深入阅读</a>
         </nav>
@@ -66,7 +68,7 @@
 
       <main class="content">
         <section class="hero" id="overview">
-          <p class="eyebrow">Project Brief · P1.25</p>
+          <p class="eyebrow">Project Brief · P1.95 · Rules 0.5</p>
           <h1>一个能自己解释<br /><span class="gradient">为什么可信</span>的信息系统。</h1>
           <p class="lede">
             LiveHub 不是“又一个笔记应用”。它在本地 daemon 里把<strong>事件日志、可变投影、全文索引、审计链</strong>组合成一个可检查、
@@ -89,23 +91,23 @@
           <div class="grid three">
             <div class="card accent">
               <span class="icon">✓</span>
-              <h3>P0–P1.25</h3>
-              <p>端到端骨架、认证、审计、检索、元数据、块、资产、桌面壳、视图、备份、基准均已落地。</p>
+              <h3>P0–P1.95</h3>
+              <p>端到端骨架、认证、审计、检索、元数据、块、资产、桌面壳、视图、备份、基准、Tamagui/Expo 与规则体系均已落地。</p>
             </div>
             <div class="card">
-              <span class="icon">48</span>
+              <span class="icon">70</span>
               <h3>Rust 测试</h3>
-              <p>blocks 10 · domain 9 · store 17 · index 8 · api 4；另含 E2E 与 100k 基准。</p>
+              <p>blocks/domain/store/index/api 全 workspace 通过；前端 12 Vitest + 4 Playwright E2E。</p>
             </div>
             <div class="card">
-              <span class="icon">16 ms</span>
-              <h3>100k 搜索</h3>
-              <p>本机 release 基准：搜索 20 条约 16ms，列表 100 条约 108ms，keyset 下一页约 14ms。</p>
+              <span class="icon">26</span>
+              <h3>规则 / 3 CI</h3>
+              <p>L0–L5 分层；质量门禁、registry、全仓库链接检查已进入 CI 硬门。</p>
             </div>
           </div>
           <div class="callout warn">
             <span class="callout-icon">!</span>
-            <p><strong>不是 MVP 完成状态。</strong>签名安装包、真实 updater、非空 vault 恢复、富块 UI、7 天自用验证仍未完成。详见 <a href="#gaps">剩余缺口</a>。</p>
+            <p><strong>功能面覆盖较广，但不是 MVP 完成状态。</strong>真实签名/公证、updater 端点、7 天自用、纯 ID 投影与完整 causal context 仍未完成。详见 <a href="#gaps">剩余缺口</a> 与 <a href="RULES.html">规则体系</a>。</p>
           </div>
         </section>
 
@@ -301,6 +303,11 @@
                 <tr><td><code>crates/lh-bench</code></td><td>100k 数据集与延迟基准。</td></tr>
                 <tr><td><code>apps/web</code></td><td>React + TypeScript + Vite UI。</td></tr>
                 <tr><td><code>apps/desktop</code></td><td>Tauri 2 壳、托盘、sidecar 资源。</td></tr>
+                <tr><td><code>apps/mobile</code></td><td>Expo + React Native + Tamagui 原生端骨架。</td></tr>
+                <tr><td><code>packages/ui</code></td><td>Tamagui 共享组件、主题与平台适配。</td></tr>
+                <tr><td><code>packages/tokens</code></td><td>跨 Web/原生的设计 token。</td></tr>
+                <tr><td><code>rules/</code></td><td>L0–L5 规则、registry、模板与 waiver。</td></tr>
+                <tr><td><code>scripts/check-rules.mjs</code></td><td>registry/frontmatter/链接/waiver/README 检查。</td></tr>
               </tbody>
             </table>
           </div>
@@ -310,7 +317,11 @@
             <pre><code>cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-pnpm --dir apps/web build</code></pre>
+pnpm -r --if-present typecheck
+pnpm --filter livehub-web test
+pnpm --filter livehub-web build
+pnpm --filter livehub-web test:e2e
+pnpm rules:check</code></pre>
           </div>
         </section>
 
@@ -318,12 +329,12 @@ pnpm --dir apps/web build</code></pre>
           <h2><span class="num">07</span>测试与性能</h2>
           <div class="grid three">
             <div class="card">
-              <h3>48 tests</h3>
-              <p>blocks 10 · domain 9 · store 17 · index 8 · api 4。</p>
+              <h3>70 Rust tests</h3>
+              <p>blocks/domain/store/index/api 全 workspace 通过；前端 12 Vitest + 4 Playwright E2E。</p>
             </div>
             <div class="card">
               <h3>100k 数据</h3>
-              <p>批量写入 130.6s；搜索 16ms；列表 108ms；keyset 下一页 14ms（本机 release）。</p>
+              <p>历史本机 release 基准：批量写入 130.6s；搜索 16ms；列表 108ms；keyset 下一页 14ms。</p>
             </div>
             <div class="card">
               <h3>10k 导入</h3>
@@ -345,6 +356,8 @@ pnpm --dir apps/web build</code></pre>
             <li>block 渲染 → 搜索 → snapshot v4。</li>
             <li>asset 上传 → 受保护下载 → 去重。</li>
             <li>history 重放 → undo → 再 undo。</li>
+            <li>主题自动/浅/深 + 调色板持久化。</li>
+            <li>规则 registry、链接、README 生成一致性。</li>
           </ul>
         </section>
 
@@ -371,10 +384,14 @@ pnpm --dir apps/web build</code></pre>
               <h4>P1.21–P1.25 · 收口</h4>
               <p>保存视图、命令面板/撤销、备份/诊断、100k/10k、安装包 sidecar/签名脚手架。</p>
             </div>
+            <div class="timeline-item">
+              <h4>P1.26–P1.95 · UI 与规则</h4>
+              <p>Tamagui/Expo、主题调色板、链接/规则体系、workspace 合并、Toast/命令面板懒加载。</p>
+            </div>
           </div>
           <div class="callout warn">
             <span class="callout-icon">!</span>
-            <p>功能面覆盖较广，但 P1 MVP 退出标准仍未满足：7 天自用、真实签名安装包、updater、非空恢复、富块 UI、前端测试。</p>
+            <p>功能面覆盖较广，但 P1 MVP 退出标准仍未满足：真实签名/公证、updater 端点、7 天自用、纯 ID 投影、完整 causal context。</p>
           </div>
         </section>
 
@@ -389,23 +406,41 @@ pnpm --dir apps/web build</code></pre>
             <div class="card"><h3>0006 MPL-2.0 + Apache-2.0 SDK</h3><p>核心 copyleft，SDK 宽松；待法律审阅。</p></div>
             <div class="card"><h3>0007 本地 session 认证</h3><p>Bearer + cookie + CSRF header。</p></div>
             <div class="card"><h3>0008 暂不引入 CRDT</h3><p>P1 单写者；BlockOp 仅顺序操作，留待 Yjs/Automerge spike。</p></div>
+            <div class="card"><h3>0009 Web + RN/Tamagui</h3><p>Web/Tauri 保持 React DOM；Expo/RN 共享 Tamagui 组件与 token。</p></div>
+          </div>
+        </section>
+
+        <section id="rules">
+          <h2><span class="num">10</span>规则体系</h2>
+          <p class="lead">
+            LiveHub 把安全、架构、工程、产品、发布和 AI 协作收进同一个规则中心；可自动化的 MUST 已进入 CI，不能自动化的走评审/发布门。
+          </p>
+          <div class="grid three">
+            <div class="card accent"><span class="icon">26</span><h3>条规则</h3><p>L0 宪章、L1 架构、L2 工程、L3 产品、L4 运营、L5 AI 协作。</p></div>
+            <div class="card"><span class="icon">3</span><h3>CI 硬门</h3><p>质量门禁、registry 校验、全仓库 Markdown 链接检查。</p></div>
+            <div class="card"><span class="icon">v0.5</span><h3>规则版本</h3><p>registry schema 1；README 自动生成；文档规则族 R-ENG-003。</p></div>
+          </div>
+          <div class="hero-actions">
+            <a class="btn primary" href="RULES.html">打开规则可视化 →</a>
+            <a class="btn" href="../rules/README.md">规则中心原文</a>
+            <a class="btn" href="../rules/01-规则体系演进方案.md">演进方案</a>
           </div>
         </section>
 
         <section id="gaps">
-          <h2><span class="num">10</span>剩余缺口</h2>
+          <h2><span class="num">11</span>剩余缺口</h2>
           <div class="grid two">
             <div class="card">
               <h3>必须</h3>
-              <p>真实签名/公证安装包、updater、非空 vault 恢复、资产随快照、富块 UI、集合 ID 引用、7 天自用、Windows/Linux 验证、前端测试。</p>
+              <p>真实签名/公证与 updater 端点、7 天真实使用、纯集合 ID 投影、完整 causal context、Windows/Linux 设备验证。</p>
             </div>
             <div class="card">
               <h3>应该</h3>
-              <p>表格/看板视图、搜索结果排序、facet 计数、重做/编辑器 undo、附件 GC/缩略图、全局快捷键/文件拖入。</p>
+              <p>同步/备份弹窗懒加载、Toast 全动作覆盖、更多文档规则族子规则、规则覆盖率指标。</p>
             </div>
             <div class="card">
               <h3>可以</h3>
-              <p>定时/加密备份、事件订阅、RSS 示例连接器、更多主题/密度、PWA/移动。</p>
+              <p>用户自定义主题、规则报告、更多原生端能力、PWA/移动深化。</p>
             </div>
             <div class="card">
               <h3>非目标（P1）</h3>
@@ -415,7 +450,7 @@ pnpm --dir apps/web build</code></pre>
         </section>
 
         <section id="reading">
-          <h2><span class="num">11</span>深入阅读</h2>
+          <h2><span class="num">12</span>深入阅读</h2>
           <p>这个 brief 是入口；完整设计与任务记录在仓库 docs 中。</p>
           <div class="quick-links">
             <a href="../docs/00-LiveHub-总体方案.md">总体方案</a>
@@ -423,6 +458,8 @@ pnpm --dir apps/web build</code></pre>
             <a href="../docs/tasks/README.md">任务索引</a>
             <a href="../docs/tasks/23-P1-inventory.md">P1 盘点</a>
             <a href="../docs/adr/README.md">ADR 索引</a>
+            <a href="../rules/README.md">规则中心</a>
+            <a href="RULES.html">规则可视化</a>
             <a href="GUIDE.html">使用指南</a>
           </div>
           <div class="callout">
@@ -435,7 +472,7 @@ pnpm --dir apps/web build</code></pre>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span>LiveHub Brief · 项目概览 · P1.25</span>
+        <span>LiveHub Brief · 项目概览 · P1.95 · Rules 0.5</span>
         <span>Rust · SQLite · Tantivy · React · Tauri</span>
       </div>
     </footer>
