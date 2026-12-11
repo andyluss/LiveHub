@@ -8,7 +8,7 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
-import { UiButton } from "@livehub/ui";
+import { EmptyState, UiButton } from "@livehub/ui";
 import { config } from "@livehub/ui/config";
 import { TamaguiProvider } from "tamagui";
 import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
@@ -1957,9 +1957,9 @@ export default function App() {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={'搜索… 支持 AND/OR/NOT、title:、tag:、"短语"'}
               />
-              <button type="submit" disabled={busy}>
+              <UiButton type="submit" disabled={busy}>
                 搜索
-              </button>
+              </UiButton>
             </form>
           </div>
 
@@ -2262,14 +2262,14 @@ export default function App() {
             ) : (
               <>
             {displayItems.length === 0 ? (
-              <div className="empty">
-                <strong>{activeQuery ? "没有匹配结果" : emptyTitle(view)}</strong>
-                <span>
-                  {activeQuery
+              <EmptyState
+                title={activeQuery ? "没有匹配结果" : emptyTitle(view)}
+                description={
+                  activeQuery
                     ? "换个关键词，或切换状态筛选。"
-                    : "从左侧写下第一条，或切换状态筛选。"}
-                </span>
-              </div>
+                    : "从左侧写下第一条，或切换状态筛选。"
+                }
+              />
             ) : (
               displayItems.map(({ item, highlights }) => (
                 <article className="item" key={item.id}>

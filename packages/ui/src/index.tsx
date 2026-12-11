@@ -57,6 +57,7 @@ export function EmptyState({
   return (
     <YStack
       flex={1}
+      minH={220}
       items="center"
       justify="center"
       gap={spacing.md}
@@ -85,6 +86,7 @@ export function UiButton({
   ariaLabel,
   ariaPressed,
   active,
+  type,
   className,
 }: {
   children: ReactNode;
@@ -93,6 +95,7 @@ export function UiButton({
   ariaLabel?: string;
   ariaPressed?: boolean;
   active?: boolean;
+  type?: "button" | "submit" | "reset";
   className?: string;
 }) {
   const theme = useTheme();
@@ -105,6 +108,7 @@ export function UiButton({
   return (
     <Button
       size="md"
+      type={type}
       onPress={onPress}
       disabled={disabled}
       aria-label={ariaLabel}

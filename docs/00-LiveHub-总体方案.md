@@ -1,7 +1,7 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.79（P1.82 Tamagui Phase 1a）
+> **文档版本**：v0.80（P1.83 Tamagui Phase 1b）
 >
 > **日期**：2026-12-09
 >
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.79 已记录七项决策；P1.82 Web 接入与导航控件迁移完成。*
+*v0.80 已记录七项决策；P1.83 空态/搜索控件迁移完成。*

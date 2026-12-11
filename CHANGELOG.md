@@ -113,3 +113,4 @@
 - 仓库规范：CI、贡献指南、安全策略、变更记录、editorconfig。
 - Tamagui Phase 0：pnpm workspace、shared tokens/UI、Expo 原生骨架。
 - Tamagui Phase 1a：Web Provider、主题/状态/布局导航按钮迁移。
+- Tamagui Phase 1b：搜索提交按钮与共享空态。
