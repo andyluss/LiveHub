@@ -115,3 +115,4 @@
 - Tamagui Phase 1a：Web Provider、主题/状态/布局导航按钮迁移。
 - Tamagui Phase 1b：搜索提交按钮与共享空态。
 - Tamagui Phase 1c：共享 SearchBar 与 ref focus。
+- Tamagui Phase 1d：品牌、统计 pill、ghost 主题按钮。

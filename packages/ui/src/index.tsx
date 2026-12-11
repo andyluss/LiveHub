@@ -4,6 +4,47 @@ import { fontSizes, radii, spacing } from "@livehub/tokens";
 
 export { config } from "./tamagui.config";
 
+export function StatPill({ value, label }: { value: number; label: string }) {
+  return (
+    <XStack className="pill" items="center" gap={4}>
+      <Text fontSize={12}>{value}</Text>
+      <Text fontSize={12} color="color-10">
+        {label}
+      </Text>
+    </XStack>
+  );
+}
+
+export function Brand({
+  name,
+  subtitle,
+  mark = "LH",
+}: {
+  name: string;
+  subtitle?: string;
+  mark?: string;
+}) {
+  return (
+    <XStack className="brand" items="center" gap={12}>
+      <XStack className="brand-mark" items="center" justify="center">
+        <Text fontSize={14} fontWeight="800">
+          {mark}
+        </Text>
+      </XStack>
+      <YStack>
+        <Text fontSize={17} fontWeight="700">
+          {name}
+        </Text>
+        {subtitle ? (
+          <Text fontSize={12} color="color-10">
+            {subtitle}
+          </Text>
+        ) : null}
+      </YStack>
+    </XStack>
+  );
+}
+
 export function AppHeader({
   title,
   subtitle,
@@ -133,6 +174,7 @@ export function UiButton({
   ariaLabel,
   ariaPressed,
   active,
+  ghost,
   type,
   className,
 }: {
@@ -142,6 +184,7 @@ export function UiButton({
   ariaLabel?: string;
   ariaPressed?: boolean;
   active?: boolean;
+  ghost?: boolean;
   type?: "button" | "submit" | "reset";
   className?: string;
 }) {
@@ -152,6 +195,9 @@ export function UiButton({
         color: theme["accent-color"]?.val,
       }
     : undefined;
+  const ghostStyle = ghost
+    ? { backgroundColor: "transparent", borderWidth: 0, borderColor: "transparent" }
+    : undefined;
   return (
     <Button
       size="md"
@@ -160,7 +206,7 @@ export function UiButton({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
-      style={activeStyle}
+      style={activeStyle ?? ghostStyle}
       className={className}
     >
       {children}

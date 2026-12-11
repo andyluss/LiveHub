@@ -8,7 +8,14 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
-import { EmptyState, SearchBar, UiButton, type SearchBarHandle } from "@livehub/ui";
+import {
+  Brand,
+  EmptyState,
+  SearchBar,
+  StatPill,
+  UiButton,
+  type SearchBarHandle,
+} from "@livehub/ui";
 import { config } from "@livehub/ui/config";
 import { TamaguiProvider } from "tamagui";
 import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
@@ -1444,16 +1451,13 @@ export default function App() {
         </div>
       ) : null}
       <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark">LH</div>
-          <div>
-            <strong>LiveHub</strong>
-            <span>local-first information hub · P1.63</span>
-          </div>
-        </div>
+        <Brand
+          name="LiveHub"
+          subtitle="local-first information hub · P1.63"
+        />
         <div className="topbar-meta">
-          <span className="pill">{stats.items} 条目</span>
-          <span className="pill">{stats.events} 事件</span>
+          <StatPill value={stats.items} label="条目" />
+          <StatPill value={stats.events} label="事件" />
           <select
             aria-label="密度"
             value={density}
@@ -1465,6 +1469,7 @@ export default function App() {
             <option value="compact">紧凑</option>
           </select>
           <UiButton
+            ghost
             onPress={() => setTheme(theme === "dark" ? "light" : "dark")}
             ariaLabel="切换主题"
           >

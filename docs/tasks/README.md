@@ -91,6 +91,7 @@
 | P1.82 | [P1.82：Tamagui Phase 1a](85-P1.82-tamagui-phase1-web-shell.md) | 已完成 |
 | P1.83 | [P1.83：Tamagui Phase 1b](86-P1.83-tamagui-phase1b.md) | 已完成 |
 | P1.84 | [P1.84：Tamagui Phase 1c](87-P1.84-tamagui-phase1c.md) | 已完成 |
+| P1.85 | [P1.85：Tamagui Phase 1d](88-P1.85-tamagui-phase1d.md) | 已完成 |
 
 ## 约定
 
