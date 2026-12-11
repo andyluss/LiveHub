@@ -1,5 +1,13 @@
 # 规则变更记录
 
+## 0.2.0（2026-12-11）
+
+- `registry.schema_version: 1`；
+- README 改为 `scripts/generate-rules-readme.mjs` 生成，CI 校验是否最新；
+- 文档链接检查扩展到全仓库 Markdown；
+- PR 模板加入规则影响评估；
+- `pnpm rules:check` 统一本地检查。
+
 ## 0.1.0（2026-12-11）
 
 - 建立 `registry.yaml`、L0–L5 分层与规则模板；

@@ -1,6 +1,6 @@
 # LiveHub 规则体系中心
 
-> 状态：Accepted（2026-12-11，版本 0.1.0）  
+> 状态：Accepted（2026-12-11，规则集版本 0.2.0，registry schema 1）  
 > 方案：[00-规则体系方案.md](00-规则体系方案.md) · 演进：[01-规则体系演进方案.md](01-规则体系演进方案.md) · 机器清单：[registry.yaml](registry.yaml)
 
 本目录是 LiveHub 的规约中心。开始任务先读本文件，再按任务类型读对应层规则；`AGENTS.md` 只保留高频入口。
@@ -101,9 +101,10 @@
 
 ```bash
 node scripts/check-rules.mjs
+node scripts/generate-rules-readme.mjs --check
 ```
 
-CI `rules` job 会执行同一脚本；检查 registry/frontmatter 一致性、链接、过期 waiver 和 `MUST+ci` 的 checks。
+CI `rules` job 会执行同一脚本；检查 registry/frontmatter 一致性、全仓库文档链接、过期 waiver、README 是否由生成器产生，以及 `MUST+ci` 的 checks。
 
 ## 变更
 

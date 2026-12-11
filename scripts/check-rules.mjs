@@ -22,14 +22,32 @@ const STRENGTHS = new Set(["MUST", "SHOULD", "MAY"]);
 const ENFORCEMENTS = new Set(["ci", "review", "advisory"]);
 const STATUSES = new Set(["draft", "proposed", "accepted", "deprecated", "superseded"]);
 
-function walk(dir) {
+const SKIP_DIRS = new Set([
+  ".git",
+  ".tmp",
+  ".pnpm-store",
+  ".cargo-home",
+  "node_modules",
+  "target",
+  "dist",
+  "vault",
+  "test-results",
+  "playwright-report",
+]);
+
+function walk(dir, { skip = SKIP_DIRS } = {}) {
   const out = [];
   for (const entry of readdirSync(dir)) {
+    if (skip.has(entry)) continue;
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) out.push(...walk(path));
+    if (statSync(path).isDirectory()) out.push(...walk(path, { skip }));
     else out.push(path);
   }
   return out;
+}
+
+function markdownFiles(dir) {
+  return walk(dir).filter((path) => path.endsWith(".md"));
 }
 
 function frontmatter(path) {
@@ -69,6 +87,10 @@ try {
 
 if (!registry || typeof registry !== "object") errors.push("registry must be an object");
 if (!/^\d+\.\d+\.\d+$/.test(registry.version ?? "")) errors.push("registry.version must be semver");
+if (!Number.isInteger(registry.schema_version) || registry.schema_version < 1) {
+  errors.push("registry.schema_version must be a positive integer");
+}
+if (!/^\d{4}-\d{2}-\d{2}$/.test(registry.updated ?? "")) errors.push("registry.updated must be YYYY-MM-DD");
 if (!Array.isArray(registry.rules)) errors.push("registry.rules must be an array");
 
 const byId = new Map();
@@ -126,18 +148,24 @@ for (const rule of registry.rules ?? []) {
   }
 }
 
-// Check every rule file has a registry entry and local links resolve.
+// Check every rule file has a registry entry.
 for (const file of walk(rulesDir).filter((path) => path.endsWith(".md"))) {
-  const { data, text } = frontmatter(file);
+  const { data } = frontmatter(file);
   if (file.includes(`${LAYER_DIR.L0}/`) || file.includes(`${LAYER_DIR.L1}/`) || file.includes(`${LAYER_DIR.L2}/`) || file.includes(`${LAYER_DIR.L3}/`) || file.includes(`${LAYER_DIR.L4}/`) || file.includes(`${LAYER_DIR.L5}/`)) {
     if (!data?.id) errors.push(`${relative(root, file)}: missing rule frontmatter id`);
     else if (!byId.has(data.id)) errors.push(`${relative(root, file)}: ${data.id} missing from registry`);
   }
-  const linkPattern = /\[[^\]]*\]\(([^)]+)\)/g;
+}
+
+// Whole-repository markdown link check. External/anchors are skipped.
+const allMarkdown = markdownFiles(root);
+const linkPattern = /\[[^\]]*\]\(([^)]+)\)/g;
+for (const file of allMarkdown) {
+  const text = readFileSync(file, "utf8");
   let match;
   while ((match = linkPattern.exec(text))) {
-    const target = match[1];
-    if (/^(https?:|mailto:|#)/.test(target)) continue;
+    const target = match[1].trim().replace(/^<|>$/g, "");
+    if (/^(https?:|mailto:|#|\/)/.test(target)) continue;
     const clean = target.split("#")[0].split("?")[0];
     if (!clean) continue;
     try {
@@ -167,4 +195,4 @@ if (errors.length) {
   for (const error of errors) console.error(`- ${error}`);
   process.exit(1);
 }
-console.log(`rules check passed: ${byId.size} rules, ${walk(rulesDir).filter((path) => path.endsWith(".md")).length} markdown files`);
+console.log(`rules check passed: ${byId.size} rules, ${allMarkdown.length} markdown files`);
