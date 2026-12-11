@@ -2524,8 +2524,14 @@ export default function App() {
       </Modal>
 
       {syncReport ? (
-        <div className="modal-backdrop" onClick={() => setSyncReport(null)}>
-          <div className="modal manifest" onClick={(event) => event.stopPropagation()}>
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setSyncReport(null);
+          }}
+          className="manifest"
+          ariaLabel="同步结果"
+        >
             <p className="eyebrow">Sync report</p>
             <h3>同步结果</h3>
             <div className="manifest-grid">
@@ -2608,13 +2614,18 @@ export default function App() {
                 关闭
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       ) : null}
 
       {manifest ? (
-        <div className="modal-backdrop" onClick={() => setManifest(null)}>
-          <div className="modal manifest" onClick={(event) => event.stopPropagation()}>
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setManifest(null);
+          }}
+          className="manifest"
+          ariaLabel="备份预览"
+        >
             <p className="eyebrow">Restore manifest</p>
             <h3>备份预览</h3>
             <p className="mono manifest-name">{manifest.name}</p>
@@ -2796,8 +2807,7 @@ export default function App() {
                 覆盖恢复
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       ) : null}
 
       {historyItem ? (
