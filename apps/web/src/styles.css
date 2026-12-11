@@ -12,6 +12,8 @@
   --accent: #7dd3fc;
   --accent-strong: #38bdf8;
   --accent-ink: #06202b;
+  --active-bg: color-mix(in srgb, var(--accent) 52%, #000);
+  --active-text: #ffffff;
   --danger: #fda4af;
   --danger-bg: #3b1219;
   --success: #86efac;
@@ -41,6 +43,8 @@
   --accent: #0369a1;
   --accent-strong: #075985;
   --accent-ink: #f0f9ff;
+  --active-bg: color-mix(in srgb, var(--accent) 52%, #000);
+  --active-text: #ffffff;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
   --success: #15803d;
@@ -1779,4 +1783,53 @@ html[data-density="comfortable"] {
   --shadow: 0 18px 50px rgba(87, 82, 121, 0.12);
   --glow-1: rgba(144, 122, 169, 0.1);
   --glow-2: rgba(234, 157, 52, 0.08);
+}
+
+/* Selected navigation controls use a deliberately darker accent surface
+ * with white text. Some palettes have light accent colors, so relying on
+ * --accent + --accent-ink produced dark-on-blue labels that were hard to read. */
+.view-tabs button.active,
+.layout-switch button.active,
+.facet.active,
+.conflict-choice button.active {
+  color: var(--active-text) !important;
+  background: var(--active-bg) !important;
+  border-color: var(--active-bg) !important;
+  font-weight: 700;
+}
+
+/* Native (non-Tamagui) controls: override the web UI library's base button
+ * surface so light themes do not end up with dark text on a dark fill. */
+button:not(.is_View) {
+  background: var(--panel-2) !important;
+  color: var(--text) !important;
+  border-color: var(--border-strong) !important;
+}
+
+button:not(.is_View).primary {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  border-color: var(--accent) !important;
+}
+
+button:not(.is_View).ghost {
+  background: transparent !important;
+  color: var(--muted) !important;
+  border-color: transparent !important;
+}
+
+button:not(.is_View).danger {
+  color: var(--danger) !important;
+}
+
+button.link-button,
+.palette-list button {
+  background: transparent !important;
+  color: var(--text) !important;
+  border-color: transparent !important;
+}
+
+.view-tabs button.active span,
+.layout-switch button.active span {
+  color: var(--active-text) !important;
 }

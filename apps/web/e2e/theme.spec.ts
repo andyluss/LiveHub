@@ -6,6 +6,9 @@ test("cycles theme auto, light and dark", async ({ page }) => {
   const themeButton = page.getByRole("button", { name: /切换主题/ });
   await expect(themeButton).toHaveText("主题·自动");
 
+  const activeTab = page.getByRole("button", { name: "活跃" });
+  await expect(activeTab).toHaveCSS("color", "rgb(255, 255, 255)");
+
   await themeButton.click();
   await expect(themeButton).toHaveText("主题·浅色");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
