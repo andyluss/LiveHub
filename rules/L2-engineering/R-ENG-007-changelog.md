@@ -2,6 +2,7 @@
 id: R-ENG-007
 title: 用户可见变更必须更新 CHANGELOG
 status: accepted
+family: R-ENG-003
 layer: L2
 strength: MUST
 enforcement: review

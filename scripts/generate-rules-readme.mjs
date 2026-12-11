@@ -62,9 +62,20 @@ const lines = [
   "|---|---|---|",
   ...Object.entries(LAYERS).map(([layer, info]) => `| ${layer} | [${info.dir}](${info.dir}/) | ${info.purpose} |`),
   "",
-  "## 规则索引",
+  "## 规则族",
+  "",
+  "规则族用于把同一主题的子规则收在一个稳定入口下；当前文档规则族以 `R-ENG-003` 为入口。",
   "",
 ];
+for (const parent of registry.rules.filter((rule) => !rule.family)) {
+  const children = registry.rules.filter((rule) => rule.family === parent.id);
+  if (!children.length) continue;
+  lines.push(`- [\`${parent.id}\`](${LAYERS[parent.layer].dir}/${parent.file.split("/").at(-1)}) ${titleOf(parent)}`);
+  for (const child of children) {
+    lines.push(`  - [\`${child.id}\`](${LAYERS[child.layer].dir}/${child.file.split("/").at(-1)}) ${titleOf(child)}`);
+  }
+}
+lines.push("", "## 规则索引", "");
 
 for (const [layer, info] of Object.entries(LAYERS)) {
   lines.push(`### ${info.name}`, "", "| ID | 规则 | 强制 | 检查 |", "|---|---|---|---|");

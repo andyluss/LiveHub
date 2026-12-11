@@ -2,6 +2,7 @@
 id: R-ENG-006
 title: 全仓库 Markdown 文档链接必须可解析
 status: accepted
+family: R-ENG-003
 layer: L2
 strength: MUST
 enforcement: ci

@@ -106,6 +106,14 @@ for (const rule of registry.rules ?? []) {
   if (!STRENGTHS.has(rule.strength)) errors.push(`${rule.id}: invalid strength ${rule.strength}`);
   if (!ENFORCEMENTS.has(rule.enforcement)) errors.push(`${rule.id}: invalid enforcement ${rule.enforcement}`);
   if (!STATUSES.has(rule.status)) errors.push(`${rule.id}: invalid status ${rule.status}`);
+  if (rule.family) {
+    if (rule.family === rule.id) errors.push(`${rule.id}: family cannot reference itself`);
+    else if (!(registry.rules ?? []).some((candidate) => candidate.id === rule.family)) {
+      errors.push(`${rule.id}: family ${rule.family} not found`);
+    } else if ((registry.rules ?? []).find((candidate) => candidate.id === rule.family)?.family) {
+      errors.push(`${rule.id}: family nesting is not allowed (${rule.family} is itself a child)`);
+    }
+  }
   if (rule.strength === "MUST" && rule.enforcement === "ci" && (!Array.isArray(rule.checks) || rule.checks.length === 0)) {
     errors.push(`${rule.id}: MUST+ci requires checks`);
   }
@@ -131,7 +139,7 @@ for (const rule of registry.rules ?? []) {
   for (const key of ["id", "title", "status", "layer", "strength", "enforcement", "owner", "since", "review_by"]) {
     if (!data[key]) errors.push(`${rule.id}: frontmatter missing ${key}`);
   }
-  for (const key of ["id", "status", "layer", "strength", "enforcement", "owner", "review_by"]) {
+  for (const key of ["id", "status", "layer", "strength", "enforcement", "owner", "review_by", "family"]) {
     if (data[key] && data[key] !== rule[key]) {
       errors.push(`${rule.id}: registry ${key}=${rule[key]} != frontmatter ${data[key]}`);
     }
