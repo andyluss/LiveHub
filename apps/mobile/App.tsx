@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { TamaguiProvider, YStack } from "tamagui";
+import { TamaguiProvider, YStack } from "@livehub/ui";
 
 import { config } from "@livehub/ui/config";
 import { AppHeader, EmptyState, SearchField } from "@livehub/ui";

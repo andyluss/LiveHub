@@ -13,7 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@livehub/tokens": "file:../tokens",
+    "@livehub/tokens": "workspace:*",
     "@tamagui/config": "3.3.3",
     "tamagui": "3.3.3"
   },
@@ -23,8 +23,6 @@
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
-    "react": "19.3.0",
-    "react-native": "0.88.2",
     "typescript": "^5.9.3"
   }
 }

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -18,15 +20,19 @@ import {
   UiSelect,
   SearchBar,
   StatPill,
+  TamaguiProvider,
   ToastHost,
   UiButton,
   toast,
   type SearchBarHandle,
 } from "@livehub/ui";
 import { config } from "@livehub/ui/config";
-import { TamaguiProvider } from "tamagui";
+
 import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
+import type { PaletteCommand } from "./CommandPalette";
 import { lineDiff } from "./diff";
+const CommandPalette = lazy(() => import("./CommandPalette"));
+
 import {
   archiveItem,
   bulkImportItems,
@@ -467,9 +473,11 @@ export default function App() {
           editing.version,
         );
         setStatus("已更新条目");
+        notify("已更新条目");
       } else {
         await createItem(title, nextBody, blocks);
         setStatus("已创建条目");
+        notify("已创建条目");
       }
       setTitle("");
       setBody("");
@@ -598,6 +606,7 @@ export default function App() {
       setNewCollection("");
       await refresh();
       setStatus(`已创建集合 “${collection.name}”`);
+      notify(`已创建集合 “${collection.name}”`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -661,6 +670,7 @@ export default function App() {
       setViews((previous) => [...previous, created]);
       setActiveViewId(created.id);
       setStatus(`已保存视图 “${created.name}”`);
+      notify(`已保存视图 “${created.name}”`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -868,6 +878,7 @@ export default function App() {
       const result = await bulkImportItems(entries);
       await refresh(view);
       setStatus(`RSS 导入 ${result.imported} 条`);
+      notify(`RSS 导入 ${result.imported} 条`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -896,6 +907,7 @@ export default function App() {
       }
       await refresh(view);
       setStatus(`已导入 ${imported} 条 Markdown`);
+      notify(`已导入 ${imported} 条 Markdown`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -947,6 +959,7 @@ export default function App() {
       const result = await gcAssets();
       await refresh(view);
       setStatus(`已清理 ${result.removed} 个未引用资产`);
+      notify(`已清理 ${result.removed} 个未引用资产`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -1224,6 +1237,7 @@ export default function App() {
       anchor.click();
       URL.revokeObjectURL(url);
       setStatus(`已导出同步包 ${pack.from_seq}..${pack.to_seq}`);
+      notify(`已导出同步包 ${pack.from_seq}..${pack.to_seq}`);
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -1431,7 +1445,7 @@ export default function App() {
     ? searchResults
     : items.map((item) => ({ item, score: 0, highlights: [] }));
 
-  const paletteCommands = [
+  const paletteCommands: PaletteCommand[] = [
     { label: "新建条目", key: "N", run: newItem },
     {
       label: "聚焦搜索",
@@ -1448,6 +1462,10 @@ export default function App() {
       run: cycleTheme,
     },
   ];
+
+  function notify(message: string) {
+    toast(message, { duration: 2500 });
+  }
 
   function cycleTheme() {
     setThemeMode((current) =>
@@ -2526,41 +2544,19 @@ export default function App() {
         </aside>
       </div>
 
-      <Modal
-        open={paletteOpen}
-        onOpenChange={(open) => {
-          if (!open) setPaletteOpen(false);
-        }}
-        className="palette"
-        ariaLabel="命令面板"
-      >
-        <input
-          autoFocus
-          value={paletteQuery}
-          onChange={(event) => setPaletteQuery(event.target.value)}
-          placeholder="输入命令… (Esc 关闭)"
-          aria-label="命令面板"
-        />
-        <div className="palette-list">
-          {paletteCommands
-            .filter((command) =>
-              command.label.toLowerCase().includes(paletteQuery.toLowerCase()),
-            )
-            .map((command) => (
-              <button
-                type="button"
-                key={command.label}
-                onClick={() => {
-                  setPaletteOpen(false);
-                  command.run();
-                }}
-              >
-                <span>{command.label}</span>
-                <kbd>{command.key}</kbd>
-              </button>
-            ))}
-        </div>
-      </Modal>
+      {paletteOpen ? (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={(open) => {
+              if (!open) setPaletteOpen(false);
+            }}
+            query={paletteQuery}
+            onQueryChange={setPaletteQuery}
+            commands={paletteCommands}
+          />
+        </Suspense>
+      ) : null}
 
       {syncReport ? (
         <Modal

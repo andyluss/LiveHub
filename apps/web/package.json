@@ -8,13 +8,13 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "@livehub/ui": "file:../../packages/ui",
-    "tamagui": "3.3.3"
+    "@livehub/ui": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

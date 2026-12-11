@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
-import { Button, Checkbox, Dialog, Input, Select, Text, Toast, XStack, YStack, toast, useTheme } from "tamagui";
+import { Button, Checkbox, Dialog, Input, Select, Text, Toast, TamaguiProvider, XStack, YStack, toast, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
 export { config } from "./tamagui.config";
@@ -115,7 +115,7 @@ export function ToastHost() {
   );
 }
 
-export { toast };
+export { TamaguiProvider, YStack, toast };
 
 export function Modal({
   open,

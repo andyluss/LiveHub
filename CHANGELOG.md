@@ -123,3 +123,4 @@
 - Tamagui Phase 1i：ToastHost 与表格 Badge。
 - 主题三态：自动/浅色/深色，跟随系统并支持快捷键。
 - Web 代码分割：Tamagui vendor chunk，消除大 chunk 警告。
+- P1.93：apps/web 并入 workspace，CommandPalette 懒加载，Toast 覆盖主要动作。

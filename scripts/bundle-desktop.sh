@@ -9,7 +9,7 @@ set -euo pipefail
 # Signing/notarization/updater are separate steps.
 
 cargo build -p lh-server --release --bin livehubd
-pnpm --dir apps/web build
+pnpm --filter livehub-web build
 
 RESOURCES="apps/desktop/src-tauri/resources"
 DAEMON="target/release/livehubd"
