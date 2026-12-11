@@ -18,7 +18,9 @@ import {
   UiSelect,
   SearchBar,
   StatPill,
+  ToastHost,
   UiButton,
+  toast,
   type SearchBarHandle,
 } from "@livehub/ui";
 import { config } from "@livehub/ui/config";
@@ -1044,6 +1046,7 @@ export default function App() {
       setSelectedPeerId(saved.id);
       setSyncPeers(await listSyncPeers());
       setStatus("已保存 peer");
+      toast("已保存 peer", { duration: 2500 });
     } catch (err) {
       setError(asMessage(err));
     } finally {
@@ -2201,9 +2204,9 @@ export default function App() {
                             {renderHighlighted(item.title, highlights, "title")}
                           </td>
                           <td>
-                            <span className={`badge ${item.lifecycle}`}>
+                            <Badge tone={item.lifecycle}>
                               {LIFECYCLE_LABELS[item.lifecycle]}
-                            </span>
+                            </Badge>
                           </td>
                           <td className="mono">v{item.version}</td>
                           <td className="mono">{formatDate(item.updated_at)}</td>
@@ -2877,6 +2880,7 @@ export default function App() {
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
       </div>
+      <ToastHost />
     </TamaguiProvider>
   );
 }

@@ -120,3 +120,4 @@
 - Tamagui Phase 1f：UiSelect，密度/保存视图/排序/集合选择迁移。
 - Tamagui Phase 1g：Badge/Banner、按钮基础色与搜索布局修复。
 - Tamagui Phase 1h：看板列配置 Checkbox 迁移。
+- Tamagui Phase 1i：ToastHost 与表格 Badge。
