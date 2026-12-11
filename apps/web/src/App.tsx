@@ -12,6 +12,7 @@ import {
   Brand,
   EmptyState,
   Modal,
+  UiSelect,
   SearchBar,
   StatPill,
   UiButton,
@@ -1459,16 +1460,15 @@ export default function App() {
         <div className="topbar-meta">
           <StatPill value={stats.items} label="条目" />
           <StatPill value={stats.events} label="事件" />
-          <select
-            aria-label="密度"
+          <UiSelect
+            ariaLabel="密度"
             value={density}
-            onChange={(event) =>
-              setDensity(event.target.value as "comfortable" | "compact")
-            }
-          >
-            <option value="comfortable">舒适</option>
-            <option value="compact">紧凑</option>
-          </select>
+            onChange={(value) => setDensity(value as "comfortable" | "compact")}
+            options={[
+              { value: "comfortable", label: "舒适" },
+              { value: "compact", label: "紧凑" },
+            ]}
+          />
           <UiButton
             ghost
             onPress={() => setTheme(theme === "dark" ? "light" : "dark")}

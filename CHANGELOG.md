@@ -117,3 +117,4 @@
 - Tamagui Phase 1c：共享 SearchBar 与 ref focus。
 - Tamagui Phase 1d：品牌、统计 pill、ghost 主题按钮。
 - Tamagui Phase 1e：共享 Modal，命令面板/同步报告/备份预览迁移。
+- Tamagui Phase 1f：UiSelect，密度选择迁移。

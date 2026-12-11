@@ -1,8 +1,54 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
-import { Button, Dialog, Input, Text, XStack, YStack, useTheme } from "tamagui";
+import { Button, Dialog, Input, Select, Text, XStack, YStack, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
 export { config } from "./tamagui.config";
+
+export type UiSelectOption = {
+  value: string;
+  label: string;
+};
+
+export function UiSelect({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+}: {
+  value: string;
+  options: UiSelectOption[];
+  onChange: (value: string) => void;
+  ariaLabel?: string;
+}) {
+  const theme = useTheme();
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <Select.Trigger
+        size="sm"
+        w={120}
+        aria-label={ariaLabel}
+        style={{
+          backgroundColor: theme.background?.val,
+          color: theme.color?.val,
+          borderColor: theme["border-color"]?.val,
+        }}
+      >
+        <Select.Value />
+        <Select.Icon />
+      </Select.Trigger>
+      <Select.Content>
+        <Select.Viewport>
+          {options.map((option) => (
+            <Select.Item key={option.value} value={option.value}>
+              <Select.ItemText>{option.label}</Select.ItemText>
+              <Select.ItemIndicator />
+            </Select.Item>
+          ))}
+        </Select.Viewport>
+      </Select.Content>
+    </Select>
+  );
+}
 
 export function Modal({
   open,
