@@ -1,0 +1,89 @@
+import type { ReactNode } from "react";
+import { Button, Input, Text, XStack, YStack } from "tamagui";
+import { fontSizes, radii, spacing } from "@livehub/tokens";
+
+export { config } from "./tamagui.config";
+
+export function AppHeader({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <YStack gap={spacing.xs}>
+      <Text fontSize={fontSizes.xxl} fontWeight="700" color="color">
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text fontSize={fontSizes.sm} color="color-10">
+          {subtitle}
+        </Text>
+      ) : null}
+    </YStack>
+  );
+}
+
+export function SearchField({
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <Input
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      size="md"
+      rounded={radii.md}
+    />
+  );
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <YStack
+      flex={1}
+      items="center"
+      justify="center"
+      gap={spacing.md}
+      p={spacing.xl}
+      borderWidth={1}
+      borderColor="border-color"
+      rounded={radii.lg}
+    >
+      <Text fontSize={fontSizes.xl} fontWeight="600" color="color">
+        {title}
+      </Text>
+      {description ? (
+        <Text fontSize={fontSizes.sm} color="color-10" text="center">
+          {description}
+        </Text>
+      ) : null}
+      {action ? <XStack mt={spacing.sm}>{action}</XStack> : null}
+    </YStack>
+  );
+}
+
+export function PrimaryButton({
+  children,
+  onPress,
+}: {
+  children: ReactNode;
+  onPress?: () => void;
+}) {
+  return <Button onPress={onPress}>{children}</Button>;
+}

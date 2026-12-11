@@ -111,3 +111,4 @@
 - 快速快照导出与空 vault 恢复；非空 vault 返回 409。
 - 总体方案 v0.3、ADR-0001~0006、P0 任务拆解、UI 截图。
 - 仓库规范：CI、贡献指南、安全策略、变更记录、editorconfig。
+- Tamagui Phase 0：pnpm workspace、shared tokens/UI、Expo 原生骨架。

@@ -22,3 +22,7 @@ apps/desktop/src-tauri/resources/binaries/
 apps/desktop/src-tauri/resources/web/
 apps/web/test-results/
 apps/web/playwright-report/
+apps/mobile/dist
+apps/mobile/.expo
+apps/mobile/web-build
+apps/mobile/.tamagui

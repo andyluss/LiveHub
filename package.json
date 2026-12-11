@@ -1,0 +1,8 @@
+{
+  "name": "livehub",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
+}

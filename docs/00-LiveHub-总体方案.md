@@ -1,7 +1,7 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.77（P1.80 更新脚手架）
+> **文档版本**：v0.78（P1.81 Tamagui Phase 0）
 >
 > **日期**：2026-12-09
 >
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.77 已记录七项决策；P1.80 更新/签名脚手架完成。真实证书/updater/7 天为外部项。*
+*v0.78 已记录七项决策；P1.81 Tamagui Phase 0 完成。*

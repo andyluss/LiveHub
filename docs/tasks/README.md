@@ -87,6 +87,7 @@
 | P1.78 | [P1.78：向量时钟观测](81-P1.78-vector-clock.md) | 已完成 |
 | P1.79 | [P1.79：集合 ID 筛选 UI](82-P1.79-collection-id-ui.md) | 已完成 |
 | P1.80 | [P1.80：更新签名脚手架](83-P1.80-updater-scaffold.md) | 文档脚手架 |
+| P1.81 | [P1.81：Tamagui Phase 0](84-P1.81-tamagui-phase0.md) | 已完成 |
 
 ## 约定
 

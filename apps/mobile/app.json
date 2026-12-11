@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "LiveHub",
+    "slug": "livehub",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.livehub.mobile"
+    },
+    "android": {
+      "package": "dev.livehub.mobile"
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
