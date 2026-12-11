@@ -1,7 +1,7 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.90（P1.93 Workspace/懒加载/Toast）
+> **文档版本**：v0.91（P1.94 主题视觉核对）
 >
 > **日期**：2026-12-09
 >
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.90 已记录七项决策；P1.93 workspace/懒加载/Toast 完成。*
+*v0.91 已记录七项决策；P1.94 主题视觉核对完成。*
