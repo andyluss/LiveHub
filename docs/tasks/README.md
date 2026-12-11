@@ -98,6 +98,7 @@
 | P1.89 | [P1.89：Tamagui Phase 1h](92-P1.89-tamagui-phase1h.md) | 已完成 |
 | P1.90 | [P1.90：Tamagui Phase 1i](93-P1.90-tamagui-phase1i.md) | 已完成 |
 | P1.91 | [P1.91：主题三态](94-P1.91-theme-tri-state.md) | 已完成 |
+| P1.92 | [P1.92：Web 代码分割](95-P1.92-web-code-splitting.md) | 已完成 |
 
 ## 约定
 

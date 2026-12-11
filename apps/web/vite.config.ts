@@ -20,5 +20,14 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes("/tamagui/") || id.includes("@tamagui/")) {
+            return "tamagui";
+          }
+        },
+      },
+    },
   },
 });
