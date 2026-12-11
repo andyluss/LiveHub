@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
 import { Button, Input, Text, XStack, YStack, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
@@ -44,6 +44,53 @@ export function SearchField({
     />
   );
 }
+
+export type SearchBarHandle = {
+  focus: () => void;
+};
+
+export type SearchBarProps = {
+  value: string;
+  onChangeText: (value: string) => void;
+  onSubmit: () => void;
+  disabled?: boolean;
+  placeholder?: string;
+};
+
+export const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(
+  function SearchBar({ value, onChangeText, onSubmit, disabled, placeholder }, ref) {
+    const inputRef = useRef<{ focus: () => void } | null>(null);
+    useImperativeHandle(ref, () => ({
+      focus: () => inputRef.current?.focus(),
+    }));
+
+    return (
+      <form
+        className="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <label htmlFor="search" className="sr-only">
+          搜索
+        </label>
+        <Input
+          id="search"
+          ref={inputRef as never}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          disabled={disabled}
+          size="md"
+        />
+        <UiButton type="submit" disabled={disabled}>
+          搜索
+        </UiButton>
+      </form>
+    );
+  },
+);
 
 export function EmptyState({
   title,

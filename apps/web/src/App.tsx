@@ -8,7 +8,7 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
-import { EmptyState, UiButton } from "@livehub/ui";
+import { EmptyState, SearchBar, UiButton, type SearchBarHandle } from "@livehub/ui";
 import { config } from "@livehub/ui/config";
 import { TamaguiProvider } from "tamagui";
 import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
@@ -262,7 +262,7 @@ export default function App() {
   const bundleInput = useRef<HTMLInputElement>(null);
   const syncPackInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<SearchBarHandle>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -488,11 +488,6 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }
-
-  async function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await runSearch(query);
   }
 
   async function handleLoadMore() {
@@ -1946,21 +1941,14 @@ export default function App() {
               <h2>信息流</h2>
               <p className="status">{status}</p>
             </div>
-            <form className="search" onSubmit={handleSearch}>
-              <label htmlFor="search" className="sr-only">
-                搜索
-              </label>
-              <input
-                id="search"
-                ref={searchInput}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={'搜索… 支持 AND/OR/NOT、title:、tag:、"短语"'}
-              />
-              <UiButton type="submit" disabled={busy}>
-                搜索
-              </UiButton>
-            </form>
+            <SearchBar
+              ref={searchInput}
+              value={query}
+              onChangeText={setQuery}
+              onSubmit={() => void runSearch(query)}
+              disabled={busy}
+              placeholder={'搜索… 支持 AND/OR/NOT、title:、tag:、"短语"'}
+            />
           </div>
 
           <nav className="view-tabs" aria-label="条目状态">
