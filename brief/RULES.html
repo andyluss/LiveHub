@@ -29,9 +29,17 @@
 .rules-table td { vertical-align: middle; }
 .rules-table tr.hidden { display: none; }
 .rule-pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
-.rule-pipeline .step { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.8rem; background: var(--surface-2); }
-.rule-pipeline .step strong { display: block; color: var(--text); }
-.rule-pipeline .step span { color: var(--muted); font-size: 0.78rem; }
+.rule-pipeline .pipeline-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.8rem;
+  background: var(--surface-2);
+}
+.rule-pipeline .pipeline-step strong { display: block; color: var(--text); }
+.rule-pipeline .pipeline-step span { color: var(--muted); font-size: 0.78rem; }
 @media (max-width: 760px) { .rule-pipeline { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -333,10 +341,10 @@
     <section id="gates">
       <h2><span class="num">05</span>执行门禁</h2>
       <div class="rule-pipeline">
-        <div class="step"><strong>1. 规则影响评估</strong><span>PR 模板记录受影响规则、是否新增/修改、是否 waiver。</span></div>
-        <div class="step"><strong>2. 自动检查</strong><span><code>pnpm rules:check</code>：registry、全仓库链接、README、waiver。</span></div>
-        <div class="step"><strong>3. CI 硬门</strong><span><code>rules</code> job 直接失败；现有 rust/web/desktop 门禁继续生效。</span></div>
-        <div class="step"><strong>4. 人工门</strong><span>发布、数据迁移、安全、产品行为由对应 owner 评审。</span></div>
+        <div class="pipeline-step"><strong>规则影响评估</strong><span>PR 模板记录受影响规则、是否新增/修改、是否 waiver。</span></div>
+        <div class="pipeline-step"><strong>自动检查</strong><span><code>pnpm rules:check</code>：registry、全仓库链接、README、waiver。</span></div>
+        <div class="pipeline-step"><strong>CI 硬门</strong><span><code>rules</code> job 直接失败；现有 rust/web/desktop 门禁继续生效。</span></div>
+        <div class="pipeline-step"><strong>人工门</strong><span>发布、数据迁移、安全、产品行为由对应 owner 评审。</span></div>
       </div>
       <div class="code-block"><div class="code-head"><span>本地验证</span></div><pre><code>pnpm rules:check
 # → rules check passed: 26 rules, 164 markdown files
