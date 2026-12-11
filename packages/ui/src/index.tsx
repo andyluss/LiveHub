@@ -139,7 +139,7 @@ export function Modal({
           className={className ? `modal ${className}` : "modal"}
           aria-label={ariaLabel}
           style={{
-            backgroundColor: theme.background?.val,
+            backgroundColor: theme["background-hover"]?.val,
             borderColor: theme["border-color"]?.val,
             borderWidth: 1,
           }}
