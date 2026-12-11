@@ -4,7 +4,8 @@
 
 ## 开始之前
 
-- 先阅读[总体方案](docs/00-LiveHub-总体方案.md)与 [ADR](docs/adr/README.md)。
+- 先阅读[规则中心](rules/README.md)，再按任务类型阅读对应层规则。
+- 再阅读[总体方案](docs/00-LiveHub-总体方案.md)与 [ADR](docs/adr/README.md)。
 - 非小型改动请先开 issue 或写 RFC 草稿；不要在 Pull Request 里突然提交大规模架构变更。
 - 安全漏洞不要公开提交，请先看 [SECURITY.md](SECURITY.md)。
 
@@ -13,8 +14,8 @@
 要求：Rust 1.85+、Node.js 20+、pnpm。
 
 ```bash
-pnpm --dir apps/web install
-pnpm --dir apps/web build
+pnpm install
+pnpm --filter livehub-web build
 
 cargo test --workspace
 cargo run -p lh-server --bin livehubd
@@ -26,7 +27,11 @@ cargo run -p lh-server --bin livehubd
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-pnpm --dir apps/web build
+pnpm -r --if-present typecheck
+pnpm --filter livehub-web test
+pnpm --filter livehub-web build
+pnpm --filter livehub-web test:e2e
+node scripts/check-rules.mjs
 ```
 
 ## 提交约定

@@ -11,6 +11,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - API 参考：[docs/api.md](docs/api.md)
 - 演示文档：[使用指南](brief/GUIDE.html) · [项目概览](brief/PROJECT.html)
 - 发布文档：[docs/release.md](docs/release.md) · [更新/签名脚手架](docs/release-updater.md)
+- 规则中心：[rules/README.md](rules/README.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 - UI 组件库选型：[docs/02-UI组件库选型方案.md](docs/02-UI组件库选型方案.md)
 - 移动端 Phase 0：[apps/mobile/README.md](apps/mobile/README.md)
@@ -110,9 +111,9 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 要求：Rust 1.85+、Node.js 20+、pnpm。
 
 ```bash
-# 1. 构建 Web
-pnpm --dir apps/web install
-pnpm --dir apps/web build
+# 1. 安装并构建 Web
+pnpm install
+pnpm --filter livehub-web build
 
 # 2. 启动 daemon
 cargo run -p lh-server --bin livehubd
@@ -134,7 +135,7 @@ cargo run -p lh-server --bin livehubd
 
 ```bash
 cargo run -p lh-server --bin livehubd
-pnpm --dir apps/web dev
+pnpm --filter livehub-web dev
 # http://127.0.0.1:5173，Vite 代理 /rpc /api /health 到 8787
 ```
 
@@ -200,10 +201,14 @@ docs                    方案、ADR、P0/P1 计划
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-pnpm --dir apps/web build
+pnpm -r --if-present typecheck
+pnpm --filter livehub-web test
+pnpm --filter livehub-web build
+pnpm --filter livehub-web test:e2e
+node scripts/check-rules.mjs
 ```
 
-当前测试：Rust 70 个 + 前端 12 个（Vitest）+ 2 个 Playwright E2E。
+当前测试：Rust 70 个 + 前端 12 个（Vitest）+ 4 个 Playwright E2E。
 
 ## 仓库规范
 

@@ -1,0 +1,197 @@
+version: 0.1.0
+updated: 2026-12-11
+rules:
+  - id: R-CONST-001
+    file: L0-constitution/R-CONST-001-loopback-only.md
+    layer: L0
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: constitution
+    review_by: 2027-03-11
+  - id: R-CONST-002
+    file: L0-constitution/R-CONST-002-secrets.md
+    layer: L0
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: constitution
+    review_by: 2027-03-11
+  - id: R-CONST-003
+    file: L0-constitution/R-CONST-003-backup-before-migration.md
+    layer: L0
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: constitution
+    review_by: 2027-03-11
+  - id: R-CONST-004
+    file: L0-constitution/R-CONST-004-audit-caveat.md
+    layer: L0
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: constitution
+    review_by: 2027-03-11
+  - id: R-ARCH-001
+    file: L1-architecture/R-ARCH-001-dependency-direction.md
+    layer: L1
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: architecture
+    review_by: 2027-03-11
+  - id: R-ARCH-002
+    file: L1-architecture/R-ARCH-002-schema-compatibility.md
+    layer: L1
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: architecture
+    review_by: 2027-03-11
+  - id: R-ARCH-003
+    file: L1-architecture/R-ARCH-003-viewspec-contract.md
+    layer: L1
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: architecture
+    review_by: 2027-03-11
+  - id: R-ARCH-004
+    file: L1-architecture/R-ARCH-004-data-ownership.md
+    layer: L1
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: architecture
+    review_by: 2027-03-11
+  - id: R-ENG-001
+    file: L2-engineering/R-ENG-001-quality-gates.md
+    layer: L2
+    strength: MUST
+    enforcement: ci
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
+    checks:
+      - "cargo fmt --all -- --check"
+      - "cargo clippy --workspace --all-targets -- -D warnings"
+      - "cargo test --workspace"
+      - "pnpm -r --if-present typecheck"
+      - "pnpm --filter livehub-web test"
+      - "pnpm --filter livehub-web build"
+      - "pnpm --filter livehub-web test:e2e"
+  - id: R-ENG-002
+    file: L2-engineering/R-ENG-002-commits-dco.md
+    layer: L2
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
+  - id: R-ENG-003
+    file: L2-engineering/R-ENG-003-docs-changelog.md
+    layer: L2
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
+  - id: R-ENG-004
+    file: L2-engineering/R-ENG-004-dependencies-license.md
+    layer: L2
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
+  - id: R-ENG-005
+    file: L2-engineering/R-ENG-005-rules-registry.md
+    layer: L2
+    strength: MUST
+    enforcement: ci
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
+    checks:
+      - "node scripts/check-rules.mjs"
+  - id: R-PROD-001
+    file: L3-product/R-PROD-001-lifecycle.md
+    layer: L3
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: product
+    review_by: 2027-03-11
+  - id: R-PROD-002
+    file: L3-product/R-PROD-002-sync-conflict.md
+    layer: L3
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: product
+    review_by: 2027-03-11
+  - id: R-PROD-003
+    file: L3-product/R-PROD-003-ui-accessibility.md
+    layer: L3
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: product
+    review_by: 2027-03-11
+  - id: R-PROD-004
+    file: L3-product/R-PROD-004-search-semantics.md
+    layer: L3
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: product
+    review_by: 2027-03-11
+  - id: R-OPS-001
+    file: L4-operations/R-OPS-001-release-checklist.md
+    layer: L4
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: operations
+    review_by: 2027-03-11
+  - id: R-OPS-002
+    file: L4-operations/R-OPS-002-restore-drill.md
+    layer: L4
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: operations
+    review_by: 2027-03-11
+  - id: R-OPS-003
+    file: L4-operations/R-OPS-003-security-disclosure.md
+    layer: L4
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: operations
+    review_by: 2027-03-11
+  - id: R-OPS-004
+    file: L4-operations/R-OPS-004-incident-review.md
+    layer: L4
+    strength: SHOULD
+    enforcement: review
+    status: accepted
+    owner: operations
+    review_by: 2027-03-11
+  - id: R-AI-001
+    file: L5-ai-collaboration/R-AI-001-evidence-and-push.md
+    layer: L5
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: ai-collaboration
+    review_by: 2027-03-11
+  - id: R-AI-002
+    file: L5-ai-collaboration/R-AI-002-rules-and-commit-table.md
+    layer: L5
+    strength: MUST
+    enforcement: review
+    status: accepted
+    owner: ai-collaboration
+    review_by: 2027-03-11

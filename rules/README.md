@@ -1,34 +1,110 @@
-# LiveHub 规则中心（草案）
+# LiveHub 规则中心
 
-> 状态：方案待评审  
-> 方案文档：[00-规则体系方案.md](00-规则体系方案.md)
+> 状态：Accepted（2026-12-11，版本 0.1.0）  
+> 方案：[00-规则体系方案.md](00-规则体系方案.md) · 机器清单：[registry.yaml](registry.yaml)
 
-本目录将作为 LiveHub 的规约中心：开发、架构、功能、文档、安全、发布和 AI 协作都以这里的规则为入口。
+本目录是 LiveHub 的规约中心。开始任务先读本文件，再按任务类型读对应层规则；`AGENTS.md` 只保留高频入口。
 
-当前只放了方案，还没有拆成正式规则文件。评审通过后建议按以下结构落地：
+## 阅读顺序
 
-```text
-rules/
-  README.md                 # 入口：规则索引、阅读顺序、冲突处理
-  registry.yaml             # 机器可读规则清单
-  00-规则体系方案.md         # 本方案
-  L0-constitution/          # 不可协商原则
-  L1-architecture/          # 架构与数据边界
-  L2-engineering/           # 工程、测试、文档、Git
-  L3-product/               # 功能与产品行为
-  L4-operations/            # 发布、备份、安全、运维
-  L5-ai-collaboration/      # AI/协作者行为
-  templates/                # 规则、任务、ADR、PR 模板
-  waivers/                  # 有时限的例外
-  changelog.md              # 规则变更记录
+1. [L0 宪章](#l0-宪章层)：安全、数据、许可底线；
+2. [L1 架构](#l1-架构层)：依赖、schema、ViewSpec；
+3. [L2 工程](#l2-工程层)：测试、提交、文档、依赖；
+4. [L3 产品](#l3-产品层)：生命周期、同步、UI、搜索；
+5. [L4 运营](#l4-运营层)：发布、恢复演练、安全、事故；
+6. [L5 AI 协作](#l5-ai-协作层)：证据、推送、提交表。
+
+## 强制与冲突
+
+- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L2–L5 > 任务文档 > 本地风格。
+- `MUST + ci` 由 CI 硬门执行；`MUST + review` 由评审清单执行；`SHOULD/MAY` 为提示/建议。
+- 例外写入 [waivers/](waivers/)，必须有到期日、负责人和补偿措施。
+- 冲突时停下来记录，不用“就近原则”静默覆盖。
+
+## 规则层
+
+| 层 | 目录 | 作用 |
+|---|---|---|
+| L0 | [L0-constitution](L0-constitution/) | 安全、数据、许可、审计底线 |
+| L1 | [L1-architecture](L1-architecture/) | 依赖方向、schema、ViewSpec、数据所有权 |
+| L2 | [L2-engineering](L2-engineering/) | 质量门禁、提交、文档、依赖、规则注册表 |
+| L3 | [L3-product](L3-product/) | 生命周期、同步、UI、搜索 |
+| L4 | [L4-operations](L4-operations/) | 发布、恢复演练、安全披露、事故 |
+| L5 | [L5-ai-collaboration](L5-ai-collaboration/) | AI 证据、推送、提交表 |
+
+## 规则索引
+
+### L0 宪章层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-CONST-001`](L0-constitution/R-CONST-001-loopback-only.md) | 默认只监听 loopback | MUST | review |
+| [`R-CONST-002`](L0-constitution/R-CONST-002-secrets.md) | 不在日志、提交和文档中泄露密钥 | MUST | review |
+| [`R-CONST-003`](L0-constitution/R-CONST-003-backup-before-migration.md) | 数据迁移和恢复前必须可回退 | MUST | review |
+| [`R-CONST-004`](L0-constitution/R-CONST-004-audit-caveat.md) | 审计链不能宣称外部真实性 | MUST | review |
+
+### L1 架构层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-ARCH-001`](L1-architecture/R-ARCH-001-dependency-direction.md) | 依赖方向与 domain 纯函数 | MUST | review |
+| [`R-ARCH-002`](L1-architecture/R-ARCH-002-schema-compatibility.md) | schema/API 变更必须说明兼容与迁移 | MUST | review |
+| [`R-ARCH-003`](L1-architecture/R-ARCH-003-viewspec-contract.md) | UI as Data 与 ViewSpec 是渲染契约 | MUST | review |
+| [`R-ARCH-004`](L1-architecture/R-ARCH-004-data-ownership.md) | 持久化数据必须可导出、可恢复 | MUST | review |
+
+### L2 工程层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-ENG-001`](L2-engineering/R-ENG-001-quality-gates.md) | 提交前质量门禁 | MUST | ci |
+| [`R-ENG-002`](L2-engineering/R-ENG-002-commits-dco.md) | Conventional Commits 与 DCO | MUST | review |
+| [`R-ENG-003`](L2-engineering/R-ENG-003-docs-changelog.md) | 文档语言、链接与 CHANGELOG | MUST | review |
+| [`R-ENG-004`](L2-engineering/R-ENG-004-dependencies-license.md) | 依赖引入与许可证 | MUST | review |
+| [`R-ENG-005`](L2-engineering/R-ENG-005-rules-registry.md) | 规则注册表必须通过 CI 校验 | MUST | ci |
+
+### L3 产品层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-PROD-001`](L3-product/R-PROD-001-lifecycle.md) | 条目生命周期必须走显式状态机 | MUST | review |
+| [`R-PROD-002`](L3-product/R-PROD-002-sync-conflict.md) | 同步冲突必须显式声明策略 | MUST | review |
+| [`R-PROD-003`](L3-product/R-PROD-003-ui-accessibility.md) | UI 主题与可访问性 | MUST | review |
+| [`R-PROD-004`](L3-product/R-PROD-004-search-semantics.md) | 搜索语义必须稳定 | MUST | review |
+
+### L4 运营层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-OPS-001`](L4-operations/R-OPS-001-release-checklist.md) | 发布必须走清单 | MUST | review |
+| [`R-OPS-002`](L4-operations/R-OPS-002-restore-drill.md) | 数据变更前做恢复演练 | MUST | review |
+| [`R-OPS-003`](L4-operations/R-OPS-003-security-disclosure.md) | 安全漏洞走私密渠道 | MUST | review |
+| [`R-OPS-004`](L4-operations/R-OPS-004-incident-review.md) | 事故必须复盘并落规则 | SHOULD | review |
+
+### L5 AI 协作层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-AI-001`](L5-ai-collaboration/R-AI-001-evidence-and-push.md) | AI 不虚构验证、不擅自推送 | MUST | review |
+| [`R-AI-002`](L5-ai-collaboration/R-AI-002-rules-and-commit-table.md) | AI 先读规则并保留提交表 | MUST | review |
+
+## 例外与模板
+
+- [例外说明](waivers/README.md)
+- [规则模板](templates/rule.md)
+- [ADR 模板](templates/adr.md)
+- [任务模板](templates/task.md)
+- [PR 清单](templates/pr.md)
+- [发布清单](templates/release.md)
+- [事故模板](templates/incident.md)
+
+## 校验
+
+```bash
+node scripts/check-rules.mjs
 ```
 
-## 评审时优先看
+CI `rules` job 会执行同一脚本；检查 registry/frontmatter 一致性、链接、过期 waiver 和 `MUST+ci` 的 checks。
 
-1. 分层是否合理；
-2. 规则 ID、状态、强制级别是否够用；
-3. 是否应该上 CI 硬门；
-4. `AGENTS.md` 保留为入口还是迁移；
-5. 是否覆盖“AI 协作”和“功能开发流程”。
+## 变更
 
-讨论与修改直接改方案文档即可；确定后再拆正式规则。
+规则变更走 PR；影响架构的变更同时补 ADR；变更记录见 [changelog.md](changelog.md)。
