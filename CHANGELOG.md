@@ -118,3 +118,4 @@
 - Tamagui Phase 1d：品牌、统计 pill、ghost 主题按钮。
 - Tamagui Phase 1e：共享 Modal，命令面板/同步报告/备份预览迁移。
 - Tamagui Phase 1f：UiSelect，密度/保存视图/排序/集合选择迁移。
+- Tamagui Phase 1g：Badge/Banner、按钮基础色与搜索布局修复。

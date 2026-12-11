@@ -9,6 +9,36 @@ export type UiSelectOption = {
   label: string;
 };
 
+export function Badge({
+  tone = "active",
+  children,
+}: {
+  tone?: string;
+  children: ReactNode;
+}) {
+  return (
+    <XStack className={`badge ${tone}`} items="center">
+      <Text fontSize={11}>{children}</Text>
+    </XStack>
+  );
+}
+
+export function Banner({
+  tone = "info",
+  role,
+  children,
+}: {
+  tone?: "info" | "error" | "success";
+  role?: "alert" | "status";
+  children: ReactNode;
+}) {
+  return (
+    <XStack className={`banner ${tone}`} role={role} items="center">
+      <Text fontSize={13}>{children}</Text>
+    </XStack>
+  );
+}
+
 export function UiSelect({
   value,
   options,
@@ -206,6 +236,8 @@ export const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(
           placeholder={placeholder}
           disabled={disabled}
           size="md"
+          flex={1}
+          minW={0}
         />
         <UiButton type="submit" disabled={disabled}>
           搜索
@@ -280,6 +312,11 @@ export function UiButton({
   const ghostStyle = ghost
     ? { backgroundColor: "transparent", borderWidth: 0, borderColor: "transparent" }
     : undefined;
+  const baseStyle = {
+    backgroundColor: theme["background-hover"]?.val,
+    color: theme.color?.val,
+    borderColor: theme["border-color"]?.val,
+  };
   return (
     <Button
       size="md"
@@ -288,7 +325,7 @@ export function UiButton({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
-      style={activeStyle ?? ghostStyle}
+      style={activeStyle ?? ghostStyle ?? baseStyle}
       className={className}
     >
       {children}

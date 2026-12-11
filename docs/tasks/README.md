@@ -94,6 +94,7 @@
 | P1.85 | [P1.85：Tamagui Phase 1d](88-P1.85-tamagui-phase1d.md) | 已完成 |
 | P1.86 | [P1.86：Tamagui Phase 1e](89-P1.86-tamagui-phase1e.md) | 已完成 |
 | P1.87 | [P1.87：Tamagui Phase 1f](90-P1.87-tamagui-phase1f.md) | 已完成 |
+| P1.88 | [P1.88：Tamagui Phase 1g](91-P1.88-tamagui-phase1g.md) | 已完成 |
 
 ## 约定
 

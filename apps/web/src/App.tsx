@@ -9,6 +9,8 @@ import {
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
 import {
+  Badge,
+  Banner,
   Brand,
   EmptyState,
   Modal,
@@ -1513,9 +1515,9 @@ export default function App() {
       </header>
 
       {error ? (
-        <div className="banner error" role="alert">
+        <Banner tone="error" role="alert">
           {error}
-        </div>
+        </Banner>
       ) : null}
 
       <div className="workspace">
@@ -2276,9 +2278,9 @@ export default function App() {
                   <div className="item-head">
                     <h3>{renderHighlighted(item.title, highlights, "title")}</h3>
                     <div className="item-badges">
-                      <span className={`badge ${item.lifecycle}`}>
+                      <Badge tone={item.lifecycle}>
                         {LIFECYCLE_LABELS[item.lifecycle]}
-                      </span>
+                      </Badge>
                       <span className="mono">v{item.version}</span>
                     </div>
                   </div>
