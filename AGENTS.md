@@ -6,7 +6,7 @@
 - `rules/` 是规约事实源；本文件只保留高频入口与操作摘要，不复制规则正文。
 - 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L2–L5 > 任务文档 > 本地风格。
 - `MUST + ci` 由 CI 硬门执行；`MUST + review` 由评审清单执行；例外必须走 [`rules/waivers/`](rules/waivers/)。
-- 规则注册表由 `node scripts/check-rules.mjs` 校验；CI `rules` job 执行同一脚本。
+- 规则注册表由 `pnpm rules:check` 校验；CI `rules` job 执行同一脚本。
 
 本文件约束在本仓库工作的 AI 协作者与人类贡献者。除非用户明确要求，默认遵守。
 
@@ -67,7 +67,7 @@ pnpm -r --if-present typecheck
 pnpm --filter livehub-web test
 pnpm --filter livehub-web build
 pnpm --filter livehub-web test:e2e
-node scripts/check-rules.mjs
+pnpm rules:check
 ```
 
 行为变更需补测试；存储变更需临时 vault 测试；文档变更需检查本地链接。

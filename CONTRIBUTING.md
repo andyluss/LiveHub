@@ -31,7 +31,7 @@ pnpm -r --if-present typecheck
 pnpm --filter livehub-web test
 pnpm --filter livehub-web build
 pnpm --filter livehub-web test:e2e
-node scripts/check-rules.mjs
+pnpm rules:check
 ```
 
 ## 提交约定

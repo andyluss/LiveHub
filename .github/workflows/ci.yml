@@ -57,7 +57,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/check-rules.mjs
+      - run: pnpm rules:check
 
   desktop:
     runs-on: ubuntu-latest
