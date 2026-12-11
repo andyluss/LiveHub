@@ -14,18 +14,20 @@ export function UiSelect({
   options,
   onChange,
   ariaLabel,
+  width = 120,
 }: {
   value: string;
   options: UiSelectOption[];
   onChange: (value: string) => void;
   ariaLabel?: string;
+  width?: number;
 }) {
   const theme = useTheme();
   return (
     <Select value={value} onValueChange={onChange}>
       <Select.Trigger
         size="sm"
-        w={120}
+        w={width}
         aria-label={ariaLabel}
         style={{
           backgroundColor: theme.background?.val,

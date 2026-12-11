@@ -1972,18 +1972,16 @@ export default function App() {
           </nav>
 
           <div className="view-bar">
-            <select
-              value={activeViewId ?? ""}
-              onChange={(event) => applyView(event.target.value)}
-              aria-label="保存视图"
-            >
-              <option value="">临时视图</option>
-              {views.map((saved) => (
-                <option key={saved.id} value={saved.id}>
-                  {saved.name}
-                </option>
-              ))}
-            </select>
+            <UiSelect
+              value={activeViewId ?? "temp"}
+              onChange={(value) => applyView(value === "temp" ? "" : value)}
+              ariaLabel="保存视图"
+              width={160}
+              options={[
+                { value: "temp", label: "临时视图" },
+                ...views.map((saved) => ({ value: saved.id, label: saved.name })),
+              ]}
+            />
             <button type="button" className="small" onClick={() => void handleSaveView()} disabled={busy}>
               保存视图
             </button>
@@ -1997,18 +1995,21 @@ export default function App() {
             </button>
             <label>
               排序
-              <select
+              <UiSelect
                 value={sort}
-                onChange={(event) => {
-                  setSort(event.target.value);
+                onChange={(value) => {
+                  setSort(value);
                   setActiveViewId(null);
                 }}
-              >
-                <option value="updated">更新时间</option>
-                <option value="created">创建时间</option>
-                <option value="title">标题</option>
-                <option value="relevance">相关度（搜索）</option>
-              </select>
+                ariaLabel="排序"
+                width={140}
+                options={[
+                  { value: "updated", label: "更新时间" },
+                  { value: "created", label: "创建时间" },
+                  { value: "title", label: "标题" },
+                  { value: "relevance", label: "相关度（搜索）" },
+                ]}
+              />
             </label>
             <div className="layout-switch" role="group" aria-label="视图布局">
               <UiButton
@@ -2102,25 +2103,30 @@ export default function App() {
               list="collection-options"
               aria-label="集合筛选"
             />
-            <select
-              value={filterCollectionId}
-              onChange={(event) => {
-                const id = event.target.value;
-                setFilterCollectionId(id);
-                setFilterCollection(
-                  collectionsList.find((collection) => collection.id === id)?.name ?? "",
-                );
+            <UiSelect
+              value={filterCollectionId || "by-name"}
+              onChange={(id) => {
+                if (id === "by-name") {
+                  setFilterCollectionId("");
+                  setFilterCollection("");
+                } else {
+                  setFilterCollectionId(id);
+                  setFilterCollection(
+                    collectionsList.find((collection) => collection.id === id)?.name ?? "",
+                  );
+                }
                 setActiveViewId(null);
               }}
-              aria-label="按集合 ID 筛选"
-            >
-              <option value="">按名称筛选</option>
-              {collectionsList.map((collection) => (
-                <option key={collection.id} value={collection.id}>
-                  {collection.name}
-                </option>
-              ))}
-            </select>
+              ariaLabel="按集合 ID 筛选"
+              width={160}
+              options={[
+                { value: "by-name", label: "按名称筛选" },
+                ...collectionsList.map((collection) => ({
+                  value: collection.id,
+                  label: collection.name,
+                })),
+              ]}
+            />
             {facets ? (
               <div className="facet-bar" aria-label="筛选 facet">
                 {facets.lifecycle.map((facet) => (
