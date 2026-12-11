@@ -101,6 +101,7 @@ import {
 } from "./api";
 
 type Theme = "dark" | "light";
+type ThemeMode = Theme | "auto";
 type View = Lifecycle | "all";
 
 const PAGE_SIZE = 20;
@@ -152,9 +153,13 @@ function matchesShortcut(event: KeyboardEvent, spec: string): boolean {
   return event.key.toLowerCase() === key;
 }
 
-function initialTheme(): Theme {
+function initialThemeMode(): ThemeMode {
   const stored = window.localStorage.getItem("livehub.theme");
-  return stored === "light" ? "light" : "dark";
+  return stored === "light" || stored === "dark" ? stored : "auto";
+}
+
+function systemColorScheme(): Theme {
+  return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 export default function App() {
@@ -257,7 +262,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("正在连接本地 daemon…");
   const [error, setError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(initialThemeMode);
+  const [systemTheme, setSystemTheme] = useState<Theme>(() => systemColorScheme());
+  const theme: Theme = themeMode === "auto" ? systemTheme : themeMode;
   const [density, setDensity] = useState<"comfortable" | "compact">(
     window.localStorage.getItem("livehub.density") === "compact"
       ? "compact"
@@ -279,9 +286,18 @@ export default function App() {
   const searchInput = useRef<SearchBarHandle>(null);
 
   useEffect(() => {
+    const media = window.matchMedia?.("(prefers-color-scheme: light)");
+    if (!media) return;
+    const update = () => setSystemTheme(media.matches ? "light" : "dark");
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem("livehub.theme", theme);
-  }, [theme]);
+    window.localStorage.setItem("livehub.theme", themeMode);
+  }, [theme, themeMode]);
 
   useEffect(() => {
     document.documentElement.dataset.density = density;
@@ -337,7 +353,9 @@ export default function App() {
         searchInput.current?.focus();
       } else if (matchesShortcut(event, shortcuts.theme)) {
         event.preventDefault();
-        setTheme((current) => (current === "dark" ? "light" : "dark"));
+        setThemeMode((current) =>
+          current === "auto" ? "light" : current === "light" ? "dark" : "auto",
+        );
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -1427,9 +1445,18 @@ export default function App() {
     {
       label: "切换主题",
       key: "T",
-      run: () => setTheme((current) => (current === "dark" ? "light" : "dark")),
+      run: cycleTheme,
     },
   ];
+
+  function cycleTheme() {
+    setThemeMode((current) =>
+      current === "auto" ? "light" : current === "light" ? "dark" : "auto",
+    );
+  }
+
+  const themeModeLabel =
+    themeMode === "auto" ? "自动" : themeMode === "light" ? "浅色" : "深色";
 
   return (
     <TamaguiProvider config={config} defaultTheme={theme}>
@@ -1477,10 +1504,10 @@ export default function App() {
           />
           <UiButton
             ghost
-            onPress={() => setTheme(theme === "dark" ? "light" : "dark")}
-            ariaLabel="切换主题"
+            onPress={cycleTheme}
+            ariaLabel={`切换主题（当前${themeModeLabel}）`}
           >
-            {theme === "dark" ? "浅色" : "深色"}
+            主题·{themeModeLabel}
           </UiButton>
           <details className="shortcut-settings">
             <summary className="ghost">快捷键</summary>

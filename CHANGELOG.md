@@ -121,3 +121,4 @@
 - Tamagui Phase 1g：Badge/Banner、按钮基础色与搜索布局修复。
 - Tamagui Phase 1h：看板列配置 Checkbox 迁移。
 - Tamagui Phase 1i：ToastHost 与表格 Badge。
+- 主题三态：自动/浅色/深色，跟随系统并支持快捷键。

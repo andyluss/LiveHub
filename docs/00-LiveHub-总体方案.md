@@ -1,7 +1,7 @@
 # LiveHub 总体方案
 
 > **项目代号**：LiveHub  
-> **文档版本**：v0.87（P1.90 Tamagui Phase 1i）
+> **文档版本**：v0.88（P1.91 主题三态）
 >
 > **日期**：2026-12-09
 >
@@ -2170,4 +2170,4 @@ Command: items.archive { id, expected_version: 3 }
 
 ---
 
-*v0.87 已记录七项决策；P1.90 Toast/表格 Badge 完成。*
+*v0.88 已记录七项决策；P1.91 主题三态完成。*
