@@ -1,6 +1,6 @@
 import { createTamagui } from "tamagui";
 import { defaultConfig, type V6Theme } from "@tamagui/config/v6";
-import { colors } from "@livehub/tokens";
+import { colors, palettes, type PaletteColors } from "@livehub/tokens";
 
 const dark: V6Theme = {
   ...defaultConfig.themes.dark,
@@ -31,6 +31,28 @@ const light: V6Theme = {
   "accent-color": colors.light.accentInk,
 };
 
+function paletteTheme(base: V6Theme, palette: PaletteColors): V6Theme {
+  return {
+    ...base,
+    background: palette.background,
+    "background-hover": palette.panel,
+    "background-press": palette.panelStrong,
+    color: palette.text,
+    "color-hover": palette.text,
+    "border-color": palette.border,
+    "border-color-hover": palette.borderStrong,
+    "placeholder-color": palette.textMuted,
+    "accent-background": palette.accent,
+    "accent-color": palette.accentInk,
+  };
+}
+
+const paletteThemes: Record<string, V6Theme> = {};
+for (const [name, variants] of Object.entries(palettes)) {
+  paletteThemes[`${name}_dark`] = paletteTheme(defaultConfig.themes.dark, variants.dark);
+  paletteThemes[`${name}_light`] = paletteTheme(defaultConfig.themes.light, variants.light);
+}
+
 /**
  * Shared Tamagui configuration.
  * The first pass maps LiveHub color tokens into Tamagui themes; spacing/radii
@@ -42,6 +64,7 @@ export const config = createTamagui({
     ...defaultConfig.themes,
     dark,
     light,
+    ...paletteThemes,
   },
 });
 

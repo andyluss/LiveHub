@@ -101,6 +101,7 @@
 | P1.92 | [P1.92：Web 代码分割](95-P1.92-web-code-splitting.md) | 已完成 |
 | P1.93 | [P1.93：Workspace/懒加载/Toast](96-P1.93-workspace-lazy-toast.md) | 已完成 |
 | P1.94 | [P1.94：三态主题视觉核对](97-P1.94-theme-visual-review.md) | 已完成 |
+| P1.95 | [P1.95：主题调色板](98-P1.95-themes-palettes.md) | 已完成 |
 
 ## 约定
 

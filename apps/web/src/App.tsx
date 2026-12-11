@@ -108,6 +108,16 @@ import {
 
 type Theme = "dark" | "light";
 type ThemeMode = Theme | "auto";
+type Palette = "livehub" | "nord" | "catppuccin" | "tokyo" | "solarized" | "rosepine";
+
+const PALETTE_OPTIONS: { value: Palette; label: string }[] = [
+  { value: "livehub", label: "LiveHub" },
+  { value: "nord", label: "Nord" },
+  { value: "catppuccin", label: "Catppuccin" },
+  { value: "tokyo", label: "Tokyo Night" },
+  { value: "solarized", label: "Solarized" },
+  { value: "rosepine", label: "Rosé Pine" },
+];
 type View = Lifecycle | "all";
 
 const PAGE_SIZE = 20;
@@ -166,6 +176,13 @@ function initialThemeMode(): ThemeMode {
 
 function systemColorScheme(): Theme {
   return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
+function initialPalette(): Palette {
+  const stored = window.localStorage.getItem("livehub.palette");
+  return PALETTE_OPTIONS.some((option) => option.value === stored)
+    ? (stored as Palette)
+    : "livehub";
 }
 
 export default function App() {
@@ -269,6 +286,7 @@ export default function App() {
   const [status, setStatus] = useState("正在连接本地 daemon…");
   const [error, setError] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialThemeMode);
+  const [palette, setPalette] = useState<Palette>(initialPalette);
   const [systemTheme, setSystemTheme] = useState<Theme>(() => systemColorScheme());
   const theme: Theme = themeMode === "auto" ? systemTheme : themeMode;
   const [density, setDensity] = useState<"comfortable" | "compact">(
@@ -304,6 +322,11 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem("livehub.theme", themeMode);
   }, [theme, themeMode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.palette = palette;
+    window.localStorage.setItem("livehub.palette", palette);
+  }, [palette]);
 
   useEffect(() => {
     document.documentElement.dataset.density = density;
@@ -1475,9 +1498,11 @@ export default function App() {
 
   const themeModeLabel =
     themeMode === "auto" ? "自动" : themeMode === "light" ? "浅色" : "深色";
+  const providerTheme =
+    palette === "livehub" ? theme : (`${palette}_${theme}` as string);
 
   return (
-    <TamaguiProvider config={config} defaultTheme={theme}>
+    <TamaguiProvider config={config} defaultTheme={providerTheme}>
       <div
         className={`app-shell${dragActive ? " drag-active" : ""}`}
       onDragOver={(event) => {
@@ -1511,6 +1536,13 @@ export default function App() {
         <div className="topbar-meta">
           <StatPill value={stats.items} label="条目" />
           <StatPill value={stats.events} label="事件" />
+          <UiSelect
+            ariaLabel="配色"
+            value={palette}
+            onChange={(value) => setPalette(value as Palette)}
+            width={140}
+            options={PALETTE_OPTIONS}
+          />
           <UiSelect
             ariaLabel="密度"
             value={density}

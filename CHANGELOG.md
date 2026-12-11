@@ -125,3 +125,4 @@
 - Web 代码分割：Tamagui vendor chunk，消除大 chunk 警告。
 - P1.93：apps/web 并入 workspace，CommandPalette 懒加载，Toast 覆盖主要动作。
 - P1.94：浅/深主题视觉核对，Modal 使用面板背景，E2E 串行稳定。
+- P1.95：6 套主题调色板（CSS + Tamagui）、主题选择器、响应式与按钮对比度调整。
