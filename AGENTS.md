@@ -38,6 +38,7 @@
 ## Git 工作流
 
 - 主分支：`main`。
+- **默认不推送**：除非用户明确要求“推送/发布”，否则只做本地提交；不要为了跑 CI 自动推送（远端 CI 较慢）。
 - 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/)：
   `type(scope): 中文摘要`。
 - 提交信息的摘要与正文使用中文；`type`、`scope`、API 名称、命令、类型名等技术标识保留英文。
