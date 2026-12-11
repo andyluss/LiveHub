@@ -10,6 +10,7 @@
 | [0006](0006-license-mpl-apache-sdk.md) | 核心 MPL-2.0 + SDK Apache-2.0 | Accepted（待法律审阅） |
 | [0007](0007-local-session-auth.md) | 本地 session 认证与 CSRF 防护 | Accepted |
 | [0008](0008-collaboration-model.md) | 协同编辑模型暂不引入 CRDT | Proposed |
+| [0009](0009-react-native-tamagui-dual-ui.md) | Web/Tauri + React Native/Expo，Tamagui 3 共享组件 | Accepted |
 
 ## 约定
 

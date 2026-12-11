@@ -1,6 +1,6 @@
 # ADR-0005：UI as Data，Web 优先，Tauri 先行，原生后置
 
-- **状态**：Accepted
+- **状态**：Accepted（原生渲染器部分由 [ADR-0009](0009-react-native-tamagui-dual-ui.md) 更新）
 - **日期**：2026-12-09
 - **决策者**：项目发起人
 - **相关**：总体方案 v0.2 §14、§15
