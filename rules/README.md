@@ -1,6 +1,6 @@
 # LiveHub 规则体系中心
 
-> 状态：Accepted（2026-12-11，规则集版本 0.2.0，registry schema 1）  
+> 状态：Accepted（2026-12-11，规则集版本 0.3.0，registry schema 1）  
 > 方案：[00-规则体系方案.md](00-规则体系方案.md) · 演进：[01-规则体系演进方案.md](01-规则体系演进方案.md) · 机器清单：[registry.yaml](registry.yaml)
 
 本目录是 LiveHub 的规约中心。开始任务先读本文件，再按任务类型读对应层规则；`AGENTS.md` 只保留高频入口。
@@ -58,9 +58,10 @@
 |---|---|---|---|
 | [`R-ENG-001`](L2-engineering/R-ENG-001-quality-gates.md) | 提交前质量门禁 | MUST | ci |
 | [`R-ENG-002`](L2-engineering/R-ENG-002-commits-dco.md) | Conventional Commits 与 DCO | MUST | review |
-| [`R-ENG-003`](L2-engineering/R-ENG-003-docs-changelog.md) | 文档语言、链接与 CHANGELOG | MUST | review |
+| [`R-ENG-003`](L2-engineering/R-ENG-003-docs-changelog.md) | 文档语言与 CHANGELOG | MUST | review |
 | [`R-ENG-004`](L2-engineering/R-ENG-004-dependencies-license.md) | 依赖引入与许可证 | MUST | review |
 | [`R-ENG-005`](L2-engineering/R-ENG-005-rules-registry.md) | 规则注册表必须通过 CI 校验 | MUST | ci |
+| [`R-ENG-006`](L2-engineering/R-ENG-006-doc-links.md) | 全仓库 Markdown 文档链接必须可解析 | MUST | ci |
 
 ### L3 产品层
 

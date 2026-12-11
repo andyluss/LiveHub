@@ -1,4 +1,4 @@
-version: 0.2.0
+version: 0.3.0
 schema_version: 1
 updated: 2026-12-11
 rules:
@@ -108,6 +108,16 @@ rules:
     review_by: 2027-03-11
   - id: R-ENG-005
     file: L2-engineering/R-ENG-005-rules-registry.md
+    layer: L2
+    strength: MUST
+    enforcement: ci
+    status: accepted
+    owner: engineering
+    review_by: 2027-03-11
+    checks:
+      - "node scripts/check-rules.mjs"
+  - id: R-ENG-006
+    file: L2-engineering/R-ENG-006-doc-links.md
     layer: L2
     strength: MUST
     enforcement: ci

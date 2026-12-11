@@ -1,5 +1,10 @@
 # 规则变更记录
 
+## 0.3.0（2026-12-11）
+
+- 文档链接检查从 R-ENG-003/R-ENG-005 中抽出，新增 R-ENG-006（MUST + ci）。
+- 全仓库 Markdown 链接检查继续由 `scripts/check-rules.mjs` 执行。
+
 ## 0.2.0（2026-12-11）
 
 - `registry.schema_version: 1`；
