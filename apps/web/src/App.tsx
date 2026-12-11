@@ -14,6 +14,7 @@ import {
   Brand,
   EmptyState,
   Modal,
+  UiCheckbox,
   UiSelect,
   SearchBar,
   StatPill,
@@ -2048,12 +2049,12 @@ export default function App() {
                   列：
                   {(["active", "archived", "trashed"] as const).map((column) => (
                     <label key={column}>
-                      <input
-                        type="checkbox"
+                      <UiCheckbox
                         checked={visibleColumns.includes(column)}
-                        onChange={(event) => {
+                        ariaLabel={`显示 ${column} 列`}
+                        onCheckedChange={(checked) => {
                           setVisibleColumns((previous) => {
-                            const next = event.target.checked
+                            const next = checked
                               ? [...new Set([...previous, column])]
                               : previous.filter((value) => value !== column);
                             return next.length > 0 ? next : previous;

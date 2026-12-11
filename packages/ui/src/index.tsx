@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
-import { Button, Dialog, Input, Select, Text, XStack, YStack, useTheme } from "tamagui";
+import { Button, Checkbox, Dialog, Input, Select, Text, XStack, YStack, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
 export { config } from "./tamagui.config";
@@ -8,6 +8,29 @@ export type UiSelectOption = {
   value: string;
   label: string;
 };
+
+export function UiCheckbox({
+  checked,
+  onCheckedChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  ariaLabel?: string;
+}) {
+  return (
+    <Checkbox
+      size="sm"
+      checked={checked}
+      onCheckedChange={(value) => onCheckedChange(Boolean(value))}
+      aria-label={ariaLabel}
+    >
+      <Checkbox.Indicator>
+        <Text fontSize={11}>✓</Text>
+      </Checkbox.Indicator>
+    </Checkbox>
+  );
+}
 
 export function Badge({
   tone = "active",
