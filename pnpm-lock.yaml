@@ -69,7 +69,7 @@ importers:
   packages/ui:
     dependencies:
       '@livehub/tokens':
-        specifier: workspace:*
+        specifier: file:../tokens
         version: link:../tokens
       '@tamagui/config':
         specifier: 3.3.3

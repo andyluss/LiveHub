@@ -8,6 +8,9 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import BoardView, { type BoardGroupBy } from "./BoardView";
+import { UiButton } from "@livehub/ui";
+import { config } from "@livehub/ui/config";
+import { TamaguiProvider } from "tamagui";
 import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
 import { lineDiff } from "./diff";
 import {
@@ -1419,8 +1422,9 @@ export default function App() {
   ];
 
   return (
-    <div
-      className={`app-shell${dragActive ? " drag-active" : ""}`}
+    <TamaguiProvider config={config} defaultTheme={theme}>
+      <div
+        className={`app-shell${dragActive ? " drag-active" : ""}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes("Files")) {
           event.preventDefault();
@@ -1465,14 +1469,12 @@ export default function App() {
             <option value="comfortable">舒适</option>
             <option value="compact">紧凑</option>
           </select>
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            aria-label="切换主题"
+          <UiButton
+            onPress={() => setTheme(theme === "dark" ? "light" : "dark")}
+            ariaLabel="切换主题"
           >
             {theme === "dark" ? "浅色" : "深色"}
-          </button>
+          </UiButton>
           <details className="shortcut-settings">
             <summary className="ghost">快捷键</summary>
             <div className="shortcut-panel">
@@ -1963,15 +1965,15 @@ export default function App() {
 
           <nav className="view-tabs" aria-label="条目状态">
             {VIEWS.map((candidate) => (
-              <button
-                type="button"
+              <UiButton
                 key={candidate.id}
                 className={view === candidate.id ? "active" : ""}
-                aria-pressed={view === candidate.id}
-                onClick={() => changeView(candidate.id)}
+                ariaPressed={view === candidate.id}
+                active={view === candidate.id}
+                onPress={() => changeView(candidate.id)}
               >
                 {candidate.label}
-              </button>
+              </UiButton>
             ))}
           </nav>
 
@@ -2015,33 +2017,33 @@ export default function App() {
               </select>
             </label>
             <div className="layout-switch" role="group" aria-label="视图布局">
-              <button
-                type="button"
+              <UiButton
                 className={layout === "list" ? "active" : ""}
-                aria-pressed={layout === "list"}
-                onClick={() => setLayout("list")}
+                ariaPressed={layout === "list"}
+                active={layout === "list"}
+                onPress={() => setLayout("list")}
               >
                 列表
-              </button>
-              <button
-                type="button"
+              </UiButton>
+              <UiButton
                 className={layout === "table" ? "active" : ""}
-                aria-pressed={layout === "table"}
-                onClick={() => setLayout("table")}
+                ariaPressed={layout === "table"}
+                active={layout === "table"}
+                onPress={() => setLayout("table")}
               >
                 表格
-              </button>
-              <button
-                type="button"
+              </UiButton>
+              <UiButton
                 className={layout === "board" ? "active" : ""}
-                aria-pressed={layout === "board"}
-                onClick={() => {
+                ariaPressed={layout === "board"}
+                active={layout === "board"}
+                onPress={() => {
                   setLayout("board");
                   if (view !== "all") changeView("all");
                 }}
               >
                 看板
-              </button>
+              </UiButton>
             </div>
             {layout === "board" ? (
               <>
@@ -2858,7 +2860,8 @@ export default function App() {
         <span>LiveHub P1.37 skeleton</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
-    </div>
+      </div>
+    </TamaguiProvider>
   );
 }
 

@@ -13,7 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@livehub/tokens": "workspace:*",
+    "@livehub/tokens": "file:../tokens",
     "@tamagui/config": "3.3.3",
     "tamagui": "3.3.3"
   },

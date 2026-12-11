@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Input, Text, XStack, YStack } from "tamagui";
+import { Button, Input, Text, XStack, YStack, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
 export { config } from "./tamagui.config";
@@ -75,6 +75,45 @@ export function EmptyState({
       ) : null}
       {action ? <XStack mt={spacing.sm}>{action}</XStack> : null}
     </YStack>
+  );
+}
+
+export function UiButton({
+  children,
+  onPress,
+  disabled,
+  ariaLabel,
+  ariaPressed,
+  active,
+  className,
+}: {
+  children: ReactNode;
+  onPress?: () => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  ariaPressed?: boolean;
+  active?: boolean;
+  className?: string;
+}) {
+  const theme = useTheme();
+  const activeStyle = active
+    ? {
+        backgroundColor: theme["accent-background"]?.val,
+        color: theme["accent-color"]?.val,
+      }
+    : undefined;
+  return (
+    <Button
+      size="md"
+      onPress={onPress}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      aria-pressed={ariaPressed}
+      style={activeStyle}
+      className={className}
+    >
+      {children}
+    </Button>
   );
 }
 

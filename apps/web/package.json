@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@livehub/ui": "file:../../packages/ui",
+    "tamagui": "3.3.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

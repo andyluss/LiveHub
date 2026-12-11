@@ -112,3 +112,4 @@
 - 总体方案 v0.3、ADR-0001~0006、P0 任务拆解、UI 截图。
 - 仓库规范：CI、贡献指南、安全策略、变更记录、editorconfig。
 - Tamagui Phase 0：pnpm workspace、shared tokens/UI、Expo 原生骨架。
+- Tamagui Phase 1a：Web Provider、主题/状态/布局导航按钮迁移。
