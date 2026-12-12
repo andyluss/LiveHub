@@ -243,3 +243,180 @@ export const palettes: Record<PaletteName, { dark: PaletteColors; light: Palette
     },
   },
 };
+
+/**
+ * Semantic color layer.
+ *
+ * Pages and components should consume these names instead of raw palette
+ * values. A palette or theme change only remaps this layer.
+ */
+export type SemanticColors = {
+  canvas: string;
+  surface: string;
+  surfaceRaised: string;
+  surfaceMuted: string;
+  border: string;
+  borderStrong: string;
+  text: string;
+  textMuted: string;
+  textFaint: string;
+  accent: string;
+  accentStrong: string;
+  accentInk: string;
+  danger: string;
+  dangerSurface: string;
+  success: string;
+};
+
+function semanticFromBase(base: {
+  background: string;
+  backgroundElevated: string;
+  panel: string;
+  panelStrong: string;
+  border: string;
+  borderStrong: string;
+  text: string;
+  textMuted: string;
+  textFaint: string;
+  accent: string;
+  accentStrong: string;
+  accentInk: string;
+  danger: string;
+  dangerBackground: string;
+  success: string;
+}): SemanticColors {
+  return {
+    canvas: base.background,
+    surface: base.panel,
+    surfaceRaised: base.backgroundElevated,
+    surfaceMuted: base.panelStrong,
+    border: base.border,
+    borderStrong: base.borderStrong,
+    text: base.text,
+    textMuted: base.textMuted,
+    textFaint: base.textFaint,
+    accent: base.accent,
+    accentStrong: base.accentStrong,
+    accentInk: base.accentInk,
+    danger: base.danger,
+    dangerSurface: base.dangerBackground,
+    success: base.success,
+  };
+}
+
+function semanticFromPalette(base: PaletteColors): SemanticColors {
+  return {
+    canvas: base.background,
+    surface: base.panel,
+    surfaceRaised: base.panelStrong,
+    surfaceMuted: base.panelStrong,
+    border: base.border,
+    borderStrong: base.borderStrong,
+    text: base.text,
+    textMuted: base.textMuted,
+    textFaint: base.textMuted,
+    accent: base.accent,
+    accentStrong: base.accent,
+    accentInk: base.accentInk,
+    danger: base.danger,
+    dangerSurface: base.dangerBackground,
+    success: base.success,
+  };
+}
+
+export const semanticColors = {
+  light: semanticFromBase(colors.light),
+  dark: semanticFromBase(colors.dark),
+} as const;
+
+export const semanticPalettes: Record<string, SemanticColors> = Object.fromEntries(
+  Object.entries(palettes).flatMap(([name, variants]) => [
+    [`${name}_light`, semanticFromPalette(variants.light)],
+    [`${name}_dark`, semanticFromPalette(variants.dark)],
+  ]),
+);
+
+export const typography = {
+  display: { fontSize: 26, lineHeight: 1.2, fontWeight: 700 },
+  title: { fontSize: 20, lineHeight: 1.3, fontWeight: 650 },
+  subtitle: { fontSize: 16, lineHeight: 1.4, fontWeight: 600 },
+  body: { fontSize: 14, lineHeight: 1.6, fontWeight: 400 },
+  small: { fontSize: 12, lineHeight: 1.5, fontWeight: 400 },
+  caption: { fontSize: 11, lineHeight: 1.4, fontWeight: 500 },
+  mono: { fontSize: 12, lineHeight: 1.5, fontWeight: 400 },
+} as const;
+
+export const fontWeights = {
+  regular: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700,
+} as const;
+
+export const shadows = {
+  none: "none",
+  raised: "0 8px 24px rgb(20 44 78 / 8%)",
+  overlay: "0 18px 50px rgb(20 44 78 / 14%)",
+  modal: "0 24px 70px rgb(0 0 0 / 32%)",
+} as const;
+
+export const motion = {
+  fast: { duration: 120, easing: "cubic-bezier(.2,.8,.2,1)" },
+  normal: { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" },
+  slow: { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" },
+  reduced: { duration: 0, easing: "linear" },
+} as const;
+
+export const zIndex = {
+  base: 0,
+  dropdown: 20,
+  sticky: 30,
+  overlay: 40,
+  modal: 50,
+  toast: 60,
+} as const;
+
+export const breakpoints = {
+  mobile: 640,
+  tablet: 900,
+  desktop: 1200,
+  wide: 1440,
+} as const;
+
+export const iconSizes = {
+  sm: 14,
+  md: 16,
+  lg: 20,
+} as const;
+
+export const density = {
+  comfortable: { controlHeight: 36, rowHeight: 40, gap: 12 },
+  compact: { controlHeight: 30, rowHeight: 32, gap: 8 },
+} as const;
+
+/**
+ * Produce the CSS custom properties consumed by the web shell. Keeping this
+ * function in tokens prevents a second hand-maintained color table.
+ */
+export function semanticCssVariables(colors: SemanticColors): Record<string, string> {
+  return {
+    "--lh-color-canvas": colors.canvas,
+    "--lh-color-surface": colors.surface,
+    "--lh-color-surface-raised": colors.surfaceRaised,
+    "--lh-color-surface-muted": colors.surfaceMuted,
+    "--lh-color-border": colors.border,
+    "--lh-color-border-strong": colors.borderStrong,
+    "--lh-color-text": colors.text,
+    "--lh-color-text-muted": colors.textMuted,
+    "--lh-color-text-faint": colors.textFaint,
+    "--lh-color-accent": colors.accent,
+    "--lh-color-accent-strong": colors.accentStrong,
+    "--lh-color-accent-ink": colors.accentInk,
+    "--lh-color-danger": colors.danger,
+    "--lh-color-danger-surface": colors.dangerSurface,
+    "--lh-color-success": colors.success,
+    "--lh-shadow-raised": shadows.raised,
+    "--lh-shadow-overlay": shadows.overlay,
+    "--lh-shadow-modal": shadows.modal,
+  };
+}
