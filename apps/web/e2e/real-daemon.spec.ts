@@ -60,6 +60,42 @@ test.describe("real daemon", () => {
     await expect(page.getByText("UI created card")).toHaveCount(0);
   });
 
+  test("counts lifecycle facets across all lifecycles", async () => {
+    const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
+    const call = async <T>(method: string, params: Record<string, unknown>): Promise<T> => {
+      const response = await fetch(`${baseURL}/rpc`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: method, method, params }),
+      });
+      expect(response.ok).toBeTruthy();
+      const payload = (await response.json()) as { result: T; error?: unknown };
+      expect(payload.error).toBeUndefined();
+      return payload.result;
+    };
+    const create = async (title: string) =>
+      call<{ id: string; version: number }>("items.create", { title, body: "" });
+
+    const active = await create("Facet active");
+    const archived = await create("Facet archived");
+    const trashed = await create("Facet trashed");
+    await call("items.archive", { id: archived.id, expected_version: archived.version });
+    await call("items.trash", { id: trashed.id, expected_version: trashed.version });
+
+    const facets = await call<{ lifecycle: { value: string; count: number }[] }>(
+      "items.facets",
+      { lifecycle: "active" },
+    );
+    for (const lifecycle of ["active", "archived", "trashed"]) {
+      const items = await call<unknown[]>("items.list", { lifecycle });
+      const count = facets.lifecycle.find((facet) => facet.value === lifecycle)?.count;
+      expect(count).toBe(items.length);
+    }
+  });
+
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {
     const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
     const create = await fetch(`${baseURL}/rpc`, {

@@ -100,6 +100,7 @@
 
 ### 修复
 
+- 生命周期 facet 计数错误：选中 active 时 archived/trashed 显示为 0；改为按全 vault 计数，标签/集合仍按当前生命周期。
 - 保存条目后页面空白：Tamagui 未配置动画驱动，Toast 触发 `Error 011`；补上 CSS animations driver，并增加 UI 保存回归 E2E。
 
 ### 变更

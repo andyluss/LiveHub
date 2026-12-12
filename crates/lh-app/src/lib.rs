@@ -529,14 +529,14 @@ impl<S: ItemStore + 'static> ItemService<S> {
             .iter()
             .filter(|item| lifecycle.is_none_or(|expected| item.lifecycle == expected))
             .collect();
+        // Lifecycle facets are navigation counts and must describe the whole
+        // vault, not only the currently selected lifecycle. Otherwise selecting
+        // "active" makes archived/trashed show zero.
         let lifecycle_counts = [Lifecycle::Active, Lifecycle::Archived, Lifecycle::Trashed]
             .into_iter()
             .map(|value| FacetCount {
                 value: value.as_str().to_owned(),
-                count: filtered
-                    .iter()
-                    .filter(|item| item.lifecycle == value)
-                    .count(),
+                count: items.iter().filter(|item| item.lifecycle == value).count(),
             })
             .collect();
         let mut tags: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
