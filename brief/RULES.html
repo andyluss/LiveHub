@@ -67,6 +67,7 @@
       <a href="#numbers">核心数字</a>
       <a href="#layers">规则分层</a>
       <a href="#family">文档规则族</a>
+      <a href="#functional">函数式规约</a>
       <a href="#index">规则索引</a>
       <a href="#gates">执行门禁</a>
       <a href="#evolution">演进方式</a>
@@ -75,7 +76,7 @@
   </aside>
   <main class="content">
     <section class="hero rules-hero" id="overview">
-      <p class="eyebrow">Rules Brief · v0.5.0 / registry schema 1</p>
+      <p class="eyebrow">Rules Brief · v0.6.0 / registry schema 1</p>
       <h1>规则不是文档附件，<br /><span class="gradient">是交付的一部分。</span></h1>
       <p class="lede">LiveHub 把安全、架构、工程、产品、发布和 AI 协作收进同一套可验证、可演进、可例外的规则中心。规则可上 CI 的已上 CI；不能自动化的，进入评审与发布清单。</p>
       <div class="hero-actions">
@@ -84,19 +85,19 @@
         <a class="btn" href="../rules/01-规则体系演进方案.md">演进方案</a>
       </div>
       <div class="meta-row">
-        <span class="badge good">MUST 25</span>
-        <span class="badge accent">CI 硬门 3</span>
+        <span class="badge good">MUST 26</span>
+        <span class="badge accent">CI 硬门 4</span>
         <span class="badge">review 23</span>
-        <span class="badge">L0–L5</span>
+        <span class="badge">L0–L5 + L1F</span>
       </div>
     </section>
 
     <section id="numbers">
       <h2><span class="num">01</span>核心数字</h2>
       <div class="grid three rule-metrics">
-        <div class="card accent"><span class="icon">26</span><h3>条规则</h3><p>覆盖宪章、架构、工程、产品、运营、AI 协作。</p></div>
-        <div class="card"><span class="icon">3</span><h3>CI 硬门</h3><p>质量门禁、注册表校验、全仓库链接检查。</p></div>
-        <div class="card"><span class="icon">25</span><h3>MUST</h3><p>其余进入评审/发布清单；例外必须有时限。</p></div>
+        <div class="card accent"><span class="icon">27</span><h3>条规则</h3><p>覆盖宪章、架构、工程、产品、运营、AI 协作。</p></div>
+        <div class="card"><span class="icon">4</span><h3>CI 硬门</h3><p>质量门禁、注册表校验、全仓库链接、函数式规约检查。</p></div>
+        <div class="card"><span class="icon">26</span><h3>MUST</h3><p>其余进入评审/发布清单；例外必须有时限。</p></div>
       </div>
       <div class="callout good">
         <span class="callout-icon">✓</span>
@@ -118,6 +119,12 @@
   <h3>架构层 · 4</h3>
   <p>依赖方向、schema 兼容、ViewSpec 与数据所有权。</p>
   <p class="rule-samples">R-ARCH-001, R-ARCH-002, R-ARCH-003, R-ARCH-004</p>
+</div>
+<div class="card">
+  <span class="icon">L1F</span>
+  <h3>函数式规约层 · 1 + 6 specs</h3>
+  <p>公共纯函数的签名、前后置、不变量、错误集合与测试映射。</p>
+  <p class="rule-samples">R-FP-001 · FS-DOMAIN-001…003 · FS-BLOCKS-001…003</p>
 </div>
 <div class="card">
   <span class="icon">L2</span>
@@ -146,7 +153,7 @@
       </div>
       <div class="callout">
         <span class="callout-icon">i</span>
-        <p>优先级：法律/安全义务 &gt; L0 &gt; Accepted ADR &gt; L1 &gt; L2–L5 &gt; 任务文档 &gt; 本地风格。冲突时停下来记录，不静默绕过。</p>
+        <p>优先级：法律/安全义务 &gt; L0 &gt; Accepted ADR &gt; L1 &gt; L1F &gt; L2–L5 &gt; 任务文档 &gt; 本地风格。冲突时停下来记录，不静默绕过。</p>
       </div>
     </section>
 
@@ -157,14 +164,33 @@
       <p class="hint">规则族由 registry 的 <code>family</code> 字段表达；检查器禁止两层以上嵌套。</p>
     </section>
 
+    <section id="functional">
+      <h2><span class="num">04</span>函数式规约</h2>
+      <p class="lead">L1F 只覆盖公共纯函数边界：R-FP-001 要求每个符号有 spec，spec 必须映射到可执行测试；私有 helper 由公共入口覆盖。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Spec</th><th>符号</th><th>契约重点</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../rules/L1F-functional/FS-DOMAIN-001-decide.md"><code>FS-DOMAIN-001</code></a></td><td><code>lh_domain::decide</code></td><td>命令前置/后置、错误、事件版本</td></tr>
+            <tr><td><a href="../rules/L1F-functional/FS-DOMAIN-002-evolve.md"><code>FS-DOMAIN-002</code></a></td><td><code>lh_domain::evolve</code></td><td>全函数性、ID 匹配、可选字段保持</td></tr>
+            <tr><td><a href="../rules/L1F-functional/FS-DOMAIN-003-replay.md"><code>FS-DOMAIN-003</code></a></td><td><code>lh_domain::replay</code></td><td>空流、fold 法则、事件顺序</td></tr>
+            <tr><td><a href="../rules/L1F-functional/FS-BLOCKS-001-validate.md"><code>FS-BLOCKS-001</code></a></td><td><code>BlockDocument::validate</code></td><td>schema、id、深度、marks</td></tr>
+            <tr><td><a href="../rules/L1F-functional/FS-BLOCKS-002-render.md"><code>FS-BLOCKS-002</code></a></td><td><code>BlockDocument::render_markdown</code></td><td>先校验、确定性、顺序</td></tr>
+            <tr><td><a href="../rules/L1F-functional/FS-BLOCKS-003-parse.md"><code>FS-BLOCKS-003</code></a></td><td><code>parse_markdown</code></td><td>不 panic、基础 Markdown、边界</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout"><span class="callout-icon">i</span><p>spec 不是重复 Rust 代码；它是 <code>rules/L1F-functional/specs.yaml</code> 中的可检查契约，测试名包含 FS ID。</p></div>
+    </section>
+
     <section id="index">
-      <h2><span class="num">04</span>规则索引</h2>
+      <h2><span class="num">05</span>规则索引</h2>
       <p class="lead">按层、执行方式或关键词过滤。点击 ID 查看规则原文。</p>
       <div class="rule-toolbar">
         <input id="rule-search" type="search" placeholder="搜索规则 ID / 标题…" aria-label="搜索规则" />
         <div class="rule-filters" id="layer-filters" aria-label="按层过滤">
           <button type="button" class="active" data-layer="all">全部层</button>
-          <button type="button" data-layer="L0">L0</button><button type="button" data-layer="L1">L1</button><button type="button" data-layer="L2">L2</button><button type="button" data-layer="L3">L3</button><button type="button" data-layer="L4">L4</button><button type="button" data-layer="L5">L5</button>
+          <button type="button" data-layer="L0">L0</button><button type="button" data-layer="L1">L1</button><button type="button" data-layer="L1F">L1F</button><button type="button" data-layer="L2">L2</button><button type="button" data-layer="L3">L3</button><button type="button" data-layer="L4">L4</button><button type="button" data-layer="L5">L5</button>
         </div>
         <div class="rule-filters" id="enforcement-filters" aria-label="按执行方式过滤">
           <button type="button" class="active" data-enforcement="all">全部执行</button>
@@ -224,7 +250,14 @@
   <td><span class="badge">L1</span></td>
   <td><span class="badge good">MUST</span></td>
   <td><span class="badge amber">review</span></td>
-</tr><tr data-layer="L2" data-enforcement="ci" data-search="r-eng-001 提交前质量门禁 l2">
+</tr><tr data-layer="L1F" data-enforcement="ci" data-search="r-fp-001 公共纯函数必须有可执行规约 l1f">
+  <td><a href="../rules/L1F-functional/R-FP-001-pure-function-specs.md"><code>R-FP-001</code></a></td>
+  <td>公共纯函数必须有可执行规约</td>
+  <td><span class="badge">L1F</span></td>
+  <td><span class="badge good">MUST</span></td>
+  <td><span class="badge good">ci</span></td>
+</tr>
+<tr data-layer="L2" data-enforcement="ci" data-search="r-eng-001 提交前质量门禁 l2">
   <td><a href="../rules/L2-engineering/R-ENG-001-quality-gates.md"><code>R-ENG-001</code></a></td>
   <td>提交前质量门禁</td>
   <td><span class="badge">L2</span></td>
@@ -339,7 +372,7 @@
     </section>
 
     <section id="gates">
-      <h2><span class="num">05</span>执行门禁</h2>
+      <h2><span class="num">06</span>执行门禁</h2>
       <div class="rule-pipeline">
         <div class="pipeline-step"><strong>规则影响评估</strong><span>PR 模板记录受影响规则、是否新增/修改、是否 waiver。</span></div>
         <div class="pipeline-step"><strong>自动检查</strong><span><code>pnpm rules:check</code>：registry、全仓库链接、README、waiver。</span></div>
@@ -347,14 +380,14 @@
         <div class="pipeline-step"><strong>人工门</strong><span>发布、数据迁移、安全、产品行为由对应 owner 评审。</span></div>
       </div>
       <div class="code-block"><div class="code-head"><span>本地验证</span></div><pre><code>pnpm rules:check
-# → rules check passed: 26 rules, 164 markdown files
+# → rules check passed: 27 rules, 171 markdown files
 # → rules README is up to date</code></pre></div>
     </section>
 
     <section id="evolution">
-      <h2><span class="num">06</span>演进方式</h2>
+      <h2><span class="num">07</span>演进方式</h2>
       <div class="grid two">
-        <div class="card"><h3>版本</h3><p>规则集独立 SemVer。当前 <strong>0.5.0</strong>；新增规则/检查为 minor，删/改 ID/强度为 major。</p></div>
+        <div class="card"><h3>版本</h3><p>规则集独立 SemVer。当前 <strong>0.6.0</strong>；新增规则/检查为 minor，删/改 ID/强度为 major。</p></div>
         <div class="card"><h3>ID 稳定</h3><p>移动目录不重编号；拆分/合并用 <code>superseded_by</code>；至少保留 90 天迁移窗口。</p></div>
         <div class="card"><h3>复审</h3><p>每月清 waiver/过期规则；每季度看 owner、重复/冲突；事件驱动补规则。</p></div>
         <div class="card"><h3>反模式</h3><p>规则爆炸、口号 MUST、复制 ADR、永久 waiver、只加不减、CI 过载。</p></div>
@@ -362,7 +395,7 @@
     </section>
 
     <section id="reading">
-      <h2><span class="num">07</span>使用与阅读</h2>
+      <h2><span class="num">08</span>使用与阅读</h2>
       <div class="quick-links">
         <a href="../rules/README.md">规则中心</a>
         <a href="../rules/00-规则体系方案.md">体系方案</a>
@@ -375,7 +408,7 @@
     </section>
   </main>
 </div>
-<footer class="site-footer"><div class="footer-inner"><span>LiveHub Brief · 规则体系 · v0.5.0</span><span>L0–L5 · 26 rules · 3 CI gates</span></div></footer>
+<footer class="site-footer"><div class="footer-inner"><span>LiveHub Brief · 规则体系 · v0.6.0</span><span>L0–L5 + L1F · 27 rules · 4 CI gates</span></div></footer>
 <script src="app.js" defer></script>
 <script>
 (() => {
