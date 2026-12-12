@@ -15,6 +15,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - 规则中心：[rules/README.md](rules/README.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 - UI 组件库选型：[docs/02-UI组件库选型方案.md](docs/02-UI组件库选型方案.md)
+- 设计系统方案（草案）：[design/00-设计系统方案.md](design/00-设计系统方案.md)
 - 移动端 Phase 0：[apps/mobile/README.md](apps/mobile/README.md)
 
 ## 当前可用
