@@ -31,7 +31,7 @@ export default function BlockEditor({ blocks, onChange }: Props) {
   function commit(next: RichBlock[], record = true) {
     const normalized = normalizeBlocks(next);
     if (record) {
-      history.current.push(clone(blocks));
+      history.current.push(clone(normalizeBlocks(blocks)));
       redo.current = [];
     }
     onChange(normalized, "");
@@ -40,19 +40,19 @@ export default function BlockEditor({ blocks, onChange }: Props) {
   function undo() {
     const previous = history.current.pop();
     if (!previous) return;
-    redo.current.push(clone(blocks));
+    redo.current.push(clone(normalizeBlocks(blocks)));
     onChange(previous, "");
   }
 
   function redoLast() {
     const next = redo.current.pop();
     if (!next) return;
-    history.current.push(clone(blocks));
+    history.current.push(clone(normalizeBlocks(blocks)));
     onChange(next, "");
   }
 
   function update(path: number[], patch: Partial<RichBlock>) {
-    const next = clone(blocks);
+    const next = clone(normalizeBlocks(blocks));
     let list = next;
     let target: RichBlock | undefined;
     for (let index = 0; index < path.length; index += 1) {
@@ -68,7 +68,7 @@ export default function BlockEditor({ blocks, onChange }: Props) {
   }
 
   function remove(path: number[]) {
-    const next = clone(blocks);
+    const next = clone(normalizeBlocks(blocks));
     const parent = path.length > 1 ? getAt(next, path.slice(0, -1)) : undefined;
     const list = parent ? parent.children : next;
     const index = path[path.length - 1];
@@ -81,7 +81,7 @@ export default function BlockEditor({ blocks, onChange }: Props) {
   }
 
   function move(path: number[], direction: -1 | 1) {
-    const next = clone(blocks);
+    const next = clone(normalizeBlocks(blocks));
     const parent = path.length > 1 ? getAt(next, path.slice(0, -1)) : undefined;
     const list = parent ? parent.children : next;
     const index = path[path.length - 1];
@@ -92,7 +92,7 @@ export default function BlockEditor({ blocks, onChange }: Props) {
   }
 
   function addChild(path: number[]) {
-    const next = clone(blocks);
+    const next = clone(normalizeBlocks(blocks));
     const parent = getAt(next, path);
     if (!parent || parent.kind !== "bullet") return;
     parent.children.push({ ...normalizeBlocks([])[0], kind: "paragraph", text: "" });
@@ -115,7 +115,7 @@ export default function BlockEditor({ blocks, onChange }: Props) {
   }
 
   function updatePathForId(id: string, patch: Partial<RichBlock>) {
-    const next = clone(blocks);
+    const next = clone(normalizeBlocks(blocks));
     const target = findById(next, id);
     if (!target) return;
     Object.assign(target, patch);

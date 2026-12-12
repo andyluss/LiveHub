@@ -284,7 +284,7 @@ export default function App() {
   const [tagsText, setTagsText] = useState("");
   const [collectionsText, setCollectionsText] = useState("");
   const [editingRelations, setEditingRelations] = useState<ItemRelation[]>([]);
-  const [editingBlocks, setEditingBlocks] = useState<StructuredBlock[]>([]);
+  const [editingBlocks, setEditingBlocks] = useState<StructuredBlock[]>(() => [emptyBlock()]);
   const [relationTarget, setRelationTarget] = useState("");
   const [relationPredicate, setRelationPredicate] = useState("related_to");
   const [query, setQuery] = useState("");
@@ -534,7 +534,7 @@ export default function App() {
       setTagsText("");
       setCollectionsText("");
       setEditingRelations([]);
-      setEditingBlocks([]);
+      setEditingBlocks([emptyBlock()]);
       setEditing(null);
       setQuery("");
       await refresh();
@@ -858,7 +858,7 @@ export default function App() {
     setTagsText("");
     setCollectionsText("");
     setEditingRelations([]);
-    setEditingBlocks([]);
+    setEditingBlocks([emptyBlock()]);
     document.querySelector<HTMLInputElement>("#title")?.focus();
   }
 
@@ -1419,9 +1419,11 @@ export default function App() {
     setCollectionsText(item.collections.join(", "));
     setEditingRelations(item.relations);
     setEditingBlocks(
-      item.blocks?.blocks?.length
-        ? item.blocks.blocks
-        : toBlockDocument(item.body).blocks,
+      normalizeBlocks(
+        item.blocks?.blocks?.length
+          ? item.blocks.blocks
+          : toBlockDocument(item.body).blocks,
+      ),
     );
     setRelationTarget("");
     setRelationPredicate("related_to");
@@ -1435,7 +1437,7 @@ export default function App() {
     setTagsText("");
     setCollectionsText("");
     setEditingRelations([]);
-    setEditingBlocks([]);
+    setEditingBlocks([emptyBlock()]);
   }
 
   function addRelation() {

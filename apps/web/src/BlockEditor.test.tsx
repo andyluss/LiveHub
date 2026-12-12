@@ -31,6 +31,20 @@ describe("BlockEditor", () => {
     });
   });
 
+  it("edits the implicit first block when blocks is empty", () => {
+    function Harness() {
+      const [blocks, setBlocks] = useState<RichBlock[]>([]);
+      return <BlockEditor blocks={blocks} onChange={(next) => setBlocks(next)} />;
+    }
+    render(<Harness />);
+
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "typed before adding a block" },
+    });
+
+    expect(screen.getByRole("textbox")).toHaveValue("typed before adding a block");
+  });
+
   it("adds a row to a table and supports undo", () => {
     const table = normalizeBlocks([])[0];
     table.kind = "table";

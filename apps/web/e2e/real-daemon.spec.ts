@@ -49,6 +49,9 @@ test.describe("real daemon", () => {
   test("creates an item through the capture form", async ({ page }) => {
     await page.goto(baseURL);
     await page.locator("#title").fill("UI created card");
+    const block = page.locator(".block-input").first();
+    await block.fill("Body typed before adding a block");
+    await expect(block).toHaveValue("Body typed before adding a block");
     await page.getByRole("button", { name: "保存条目" }).click();
 
     await expect(page.getByText("UI created card")).toBeVisible();
