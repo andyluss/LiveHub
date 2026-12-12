@@ -1,5 +1,6 @@
 import { createTamagui } from "tamagui";
 import { defaultConfig, type V6Theme } from "@tamagui/config/v6";
+import { animations } from "@tamagui/config/animations-css";
 import { colors, palettes, type PaletteColors } from "@livehub/tokens";
 
 const dark: V6Theme = {
@@ -60,6 +61,7 @@ for (const [name, variants] of Object.entries(palettes)) {
  */
 export const config = createTamagui({
   ...defaultConfig,
+  animations,
   themes: {
     ...defaultConfig.themes,
     dark,

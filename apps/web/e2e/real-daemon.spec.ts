@@ -46,6 +46,15 @@ test.describe("real daemon", () => {
     rmSync(vault, { recursive: true, force: true });
   });
 
+  test("creates an item through the capture form", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.locator("#title").fill("UI created card");
+    await page.getByRole("button", { name: "保存条目" }).click();
+
+    await expect(page.getByText("UI created card")).toBeVisible();
+    await expect(page.locator("#title")).toHaveValue("");
+  });
+
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {
     const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
     const create = await fetch(`${baseURL}/rpc`, {
