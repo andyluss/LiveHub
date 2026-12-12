@@ -859,6 +859,7 @@ button.chip.removable:hover {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  margin-top: 0.65rem;
 }
 
 .collection-row {
