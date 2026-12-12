@@ -246,7 +246,7 @@ async function rpc<T>(method: string, params?: unknown): Promise<T> {
 }
 
 export function listItems(options: {
-  lifecycle?: Lifecycle;
+  lifecycle?: Lifecycle | "all";
   tag?: string;
   collection?: string;
   collectionId?: string;
@@ -291,7 +291,7 @@ export function fetchRss(url: string): Promise<{ entries: { title: string; body:
   return rpc<{ entries: { title: string; body: string }[] }>("connectors.rss", { url });
 }
 
-export function getFacets(lifecycle?: Lifecycle): Promise<Facets> {
+export function getFacets(lifecycle?: Lifecycle | "all"): Promise<Facets> {
   return rpc<Facets>("items.facets", { lifecycle });
 }
 

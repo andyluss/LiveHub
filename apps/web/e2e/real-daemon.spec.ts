@@ -63,7 +63,7 @@ test.describe("real daemon", () => {
     await expect(page.getByText("UI created card")).toHaveCount(0);
   });
 
-  test("counts lifecycle facets across all lifecycles", async () => {
+  test("counts lifecycle facets across all lifecycles", async ({ page }) => {
     const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
     const call = async <T>(method: string, params: Record<string, unknown>): Promise<T> => {
       const response = await fetch(`${baseURL}/rpc`, {
@@ -97,6 +97,12 @@ test.describe("real daemon", () => {
       const count = facets.lifecycle.find((facet) => facet.value === lifecycle)?.count;
       expect(count).toBe(items.length);
     }
+
+    await page.goto(baseURL);
+    await page.getByRole("button", { name: "全部", exact: true }).click();
+    await expect(page.getByText("Facet active")).toBeVisible();
+    await expect(page.getByText("Facet archived")).toBeVisible();
+    await expect(page.getByText("Facet trashed")).toBeVisible();
   });
 
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {

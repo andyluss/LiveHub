@@ -100,6 +100,7 @@
 
 ### 修复
 
+- 信息流“全部”只显示活跃条目：前端现在显式传 `lifecycle: "all"`，同时修正全部视图的 tag/collection facets。
 - 空条目首次打开时，块编辑器必须先点“添加块”才能输入；已初始化并归一化首个段落块。
 - 生命周期 facet 计数错误：选中 active 时 archived/trashed 显示为 0；改为按全 vault 计数，标签/集合仍按当前生命周期。
 - 保存条目后页面空白：Tamagui 未配置动画驱动，Toast 触发 `Error 011`；补上 CSS animations driver，并增加 UI 保存回归 E2E。

@@ -435,7 +435,7 @@ export default function App() {
         nextPeers,
       ] = await Promise.all([
           listItems({
-            lifecycle: currentView === "all" ? undefined : currentView,
+            lifecycle: currentView,
             tag: filterTag || undefined,
             collection: filterCollectionId ? undefined : filterCollection || undefined,
             collectionId: filterCollectionId || undefined,
@@ -449,7 +449,7 @@ export default function App() {
           listBackups(),
           getDiagnostics(),
           getSyncStatus().catch(() => null),
-          getFacets(currentView === "all" ? undefined : currentView).catch(() => null),
+          getFacets(currentView).catch(() => null),
           listSyncPeers().catch(() => []),
         ]);
       setItems(nextItems);
