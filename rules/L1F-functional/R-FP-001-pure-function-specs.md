@@ -12,6 +12,8 @@ scope:
 owner: architecture
 since: 2026-12-11
 review_by: 2027-03-11
+related:
+  - ../../docs/adr/0011-functional-spec-layer.md
 ---
 
 # R-FP-001：公共纯函数必须有可执行规约
