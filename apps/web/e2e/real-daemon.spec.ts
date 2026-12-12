@@ -105,6 +105,17 @@ test.describe("real daemon", () => {
     await expect(page.getByText("Facet trashed")).toBeVisible();
   });
 
+  test("uses a custom prompt for saved views", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.getByRole("button", { name: "保存视图", exact: true }).click();
+    const dialog = page.locator(".prompt-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.locator("#prompt-input").fill("E2E 视图");
+    await dialog.getByRole("button", { name: "保存视图", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("p.status").getByText("已保存视图 “E2E 视图”")).toBeVisible();
+  });
+
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {
     const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
     const create = await fetch(`${baseURL}/rpc`, {

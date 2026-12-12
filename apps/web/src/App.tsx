@@ -16,6 +16,7 @@ import {
   Brand,
   ConfirmDialog,
   EmptyState,
+  PromptDialog,
   Modal,
   UiCheckbox,
   UiSelect,
@@ -193,6 +194,17 @@ type ConfirmRequest = {
   action: () => void | Promise<void>;
 };
 
+type PromptRequest = {
+  title: string;
+  message?: string;
+  label?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  inputType?: "text" | "url" | "password";
+  confirmLabel?: string;
+  action: (value: string) => void | Promise<void>;
+};
+
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -293,6 +305,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
+  const [promptBusy, setPromptBusy] = useState(false);
   const [status, setStatus] = useState("正在连接本地 daemon…");
   const [error, setError] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialThemeMode);
@@ -498,6 +512,23 @@ export default function App() {
     }
   }
 
+  function askPrompt(request: PromptRequest) {
+    setPromptRequest(request);
+  }
+
+  async function handlePromptConfirm(value: string) {
+    if (!promptRequest) return;
+    setPromptBusy(true);
+    try {
+      await promptRequest.action(value);
+      setPromptRequest(null);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setPromptBusy(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!title.trim()) {
@@ -664,8 +695,19 @@ export default function App() {
     }
   }
 
-  async function handleRenameCollection(collection: Collection) {
-    const name = window.prompt("集合新名称", collection.name)?.trim();
+  function handleRenameCollection(collection: Collection) {
+    askPrompt({
+      title: "重命名集合",
+      message: `当前名称：“${collection.name}”`,
+      label: "新名称",
+      defaultValue: collection.name,
+      confirmLabel: "保存名称",
+      action: (value) => performRenameCollection(collection, value),
+    });
+  }
+
+  async function performRenameCollection(collection: Collection, rawName: string) {
+    const name = rawName.trim();
     if (!name || name === collection.name) {
       return;
     }
@@ -705,8 +747,19 @@ export default function App() {
     }
   }
 
-  async function handleSaveView() {
-    const name = window.prompt("视图名称", "我的视图")?.trim();
+  function handleSaveView() {
+    askPrompt({
+      title: "保存当前视图",
+      message: "保存当前查询、筛选、排序与布局，方便以后快速恢复。",
+      label: "视图名称",
+      defaultValue: "我的视图",
+      confirmLabel: "保存视图",
+      action: (value) => performSaveView(value),
+    });
+  }
+
+  async function performSaveView(rawName: string) {
+    const name = rawName.trim();
     if (!name) {
       return;
     }
@@ -810,11 +863,17 @@ export default function App() {
     }
   }
 
-  async function handleRestoreVersion(version: number) {
+  async function handleRestoreVersion(version: number, confirmed = false) {
     if (!historyItem) {
       return;
     }
-    if (!window.confirm(`恢复到 v${version}？当前内容会作为一个新版本保留。`)) {
+    if (!confirmed) {
+      askConfirm({
+        title: `恢复到 v${version}？`,
+        message: "当前内容会作为一个新版本保留，不会丢失。",
+        confirmLabel: "恢复此版本",
+        action: () => handleRestoreVersion(version, true),
+      });
       return;
     }
     setHistoryBusy(true);
@@ -894,6 +953,7 @@ export default function App() {
     merge = false,
     overwriteConflicts = false,
     planToken?: string,
+    confirmed = false,
   ) {
     const message = replace
       ? `用备份 ${name} 覆盖当前 vault？\n\n会先自动创建 pre_restore 备份，但当前数据会从主库移除。`
@@ -902,7 +962,14 @@ export default function App() {
           ? `从备份 ${name} 合并并覆盖同 ID 条目？\n\n会以快照内容生成新版本；会先创建 pre_restore 备份。`
           : `从备份 ${name} 合并缺失条目？\n\n不会覆盖现有条目；会先创建 pre_restore 备份。`
         : `从备份 ${name} 恢复？仅空 vault 可用。`;
-    if (!window.confirm(message)) {
+    if (!confirmed) {
+      askConfirm({
+        title: "确认恢复备份",
+        message,
+        confirmLabel: replace ? "覆盖恢复" : merge ? "开始合并" : "开始恢复",
+        action: () =>
+          handleRestoreBackup(name, replace, merge, overwriteConflicts, planToken, true),
+      });
       return;
     }
     setBackupBusy(true);
@@ -929,8 +996,20 @@ export default function App() {
     }
   }
 
-  async function handleFetchRss() {
-    const url = window.prompt("RSS/Atom URL");
+  function handleFetchRss() {
+    askPrompt({
+      title: "导入 RSS / Atom",
+      message: "抓取订阅源并批量导入条目。",
+      label: "订阅地址",
+      placeholder: "https://example.com/feed.xml",
+      inputType: "url",
+      confirmLabel: "开始导入",
+      action: (value) => performFetchRss(value),
+    });
+  }
+
+  async function performFetchRss(rawUrl: string) {
+    const url = rawUrl.trim();
     if (!url) return;
     setBusy(true);
     setError(null);
@@ -1109,9 +1188,21 @@ export default function App() {
     if (!file) {
       return;
     }
-    const passphrase = /\.age$/i.test(file.name)
-      ? window.prompt("输入资产包口令") ?? ""
-      : undefined;
+    if (/\.age$/i.test(file.name)) {
+      askPrompt({
+        title: "解密资产包",
+        message: `“${file.name}”需要口令才能导入。`,
+        label: "资产包口令",
+        inputType: "password",
+        confirmLabel: "解密并导入",
+        action: (passphrase) => performImportAssetBundle(file, passphrase),
+      });
+      return;
+    }
+    await performImportAssetBundle(file, undefined);
+  }
+
+  async function performImportAssetBundle(file: File, passphrase?: string) {
     if (passphrase === "") {
       setError("已取消：需要口令");
       return;
@@ -1129,13 +1220,24 @@ export default function App() {
     }
   }
 
-  async function handleSavePeer() {
+  function handleSavePeer() {
     if (!peerUrl || !peerToken) {
       setError("需要 peer URL 与 token");
       return;
     }
-    const name = window.prompt("Peer 名称", "peer") ?? "";
-    if (!name.trim()) return;
+    askPrompt({
+      title: "保存同步 peer",
+      message: "给这个 peer 起一个本机可见的名称。",
+      label: "名称",
+      defaultValue: "peer",
+      confirmLabel: "保存 peer",
+      action: (value) => performSavePeer(value),
+    });
+  }
+
+  async function performSavePeer(rawName: string) {
+    const name = rawName.trim();
+    if (!name) return;
     setSyncBusy(true);
     try {
       const saved = await saveSyncPeer({ name: name.trim(), url: peerUrl, token: peerToken });
@@ -1341,12 +1443,14 @@ export default function App() {
     }
   }
 
-  async function handleRotateSessionKey() {
-    if (
-      !window.confirm(
-        "轮换本地会话密钥？\n\n当前 CLI/脚本里的 token 会立即失效；页面会重新建立会话。",
-      )
-    ) {
+  async function handleRotateSessionKey(confirmed = false) {
+    if (!confirmed) {
+      askConfirm({
+        title: "轮换本地会话密钥？",
+        message: "当前 CLI/脚本里的 token 会立即失效；页面会重新建立会话。",
+        confirmLabel: "轮换密钥",
+        action: () => handleRotateSessionKey(true),
+      });
       return;
     }
     setBusy(true);
@@ -1361,8 +1465,18 @@ export default function App() {
     }
   }
 
-  async function handleExportEncryptedBundle() {
-    const passphrase = window.prompt("设置资产包口令（至少 8 位）") ?? "";
+  function handleExportEncryptedBundle() {
+    askPrompt({
+      title: "导出加密资产包",
+      message: "口令至少 8 位；请自行保存，丢失后无法解密。",
+      label: "口令",
+      inputType: "password",
+      confirmLabel: "导出加密包",
+      action: (passphrase) => performExportEncryptedBundle(passphrase),
+    });
+  }
+
+  async function performExportEncryptedBundle(passphrase: string) {
     if (passphrase.length < 8) {
       setError("口令至少 8 位");
       return;
@@ -1687,6 +1801,18 @@ export default function App() {
                 setEditingBlocks(nextBlocks);
                 setBody(markdown || blocksToMarkdown(nextBlocks));
               }}
+              onPromptLink={(apply) =>
+                askPrompt({
+                  title: "插入链接",
+                  label: "链接地址",
+                  placeholder: "https://example.com",
+                  inputType: "url",
+                  confirmLabel: "插入链接",
+                  action: (value) => {
+                    apply(value);
+                  },
+                })
+              }
             />
             <label htmlFor="asset">附件</label>
             <input
@@ -2655,6 +2781,22 @@ export default function App() {
         onConfirm={() => void handleConfirm()}
         onOpenChange={(open) => {
           if (!open && !confirmBusy) setConfirmRequest(null);
+        }}
+      />
+
+      <PromptDialog
+        open={promptRequest !== null}
+        title={promptRequest?.title ?? ""}
+        message={promptRequest?.message}
+        label={promptRequest?.label}
+        defaultValue={promptRequest?.defaultValue}
+        placeholder={promptRequest?.placeholder}
+        inputType={promptRequest?.inputType}
+        confirmLabel={promptRequest?.confirmLabel}
+        busy={promptBusy || busy}
+        onConfirm={(value) => void handlePromptConfirm(value)}
+        onOpenChange={(open) => {
+          if (!open && !promptBusy) setPromptRequest(null);
         }}
       />
 

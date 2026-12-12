@@ -17,13 +17,14 @@ const KINDS: { id: RichBlock["kind"]; label: string }[] = [
 type Props = {
   blocks: RichBlock[];
   onChange: (blocks: RichBlock[], markdown: string) => void;
+  onPromptLink?: (apply: (href: string) => void) => void;
 };
 
 function clone(blocks: RichBlock[]): RichBlock[] {
   return structuredClone(blocks);
 }
 
-export default function BlockEditor({ blocks, onChange }: Props) {
+export default function BlockEditor({ blocks, onChange, onPromptLink }: Props) {
   const history = useRef<RichBlock[][]>([]);
   const redo = useRef<RichBlock[][]>([]);
   const textareas = useRef(new Map<string, HTMLTextAreaElement>());
@@ -105,13 +106,23 @@ export default function BlockEditor({ blocks, onChange }: Props) {
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
     if (start === end) return;
-    const href = kind === "link" ? window.prompt("链接地址") ?? "" : undefined;
-    if (kind === "link" && !href) return;
-    const marks = block.marks.filter(
-      (mark) => !(mark.start === start && mark.end === end && mark.kind === kind),
-    );
-    marks.push({ start, end, kind, ...(href ? { href } : {}) });
-    updatePathForId(block.id, { marks });
+
+    const addMark = (href?: string) => {
+      const marks = block.marks.filter(
+        (mark) => !(mark.start === start && mark.end === end && mark.kind === kind),
+      );
+      marks.push({ start, end, kind, ...(href ? { href } : {}) });
+      updatePathForId(block.id, { marks });
+    };
+
+    if (kind === "link") {
+      onPromptLink?.((href) => {
+        const value = href.trim();
+        if (value) addMark(value);
+      });
+      return;
+    }
+    addMark();
   }
 
   function updatePathForId(id: string, patch: Partial<RichBlock>) {

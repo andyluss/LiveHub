@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { Button, Checkbox, Dialog, Input, Select, Text, Toast, TamaguiProvider, XStack, YStack, toast, useTheme } from "tamagui";
 import { fontSizes, radii, spacing } from "@livehub/tokens";
 
@@ -196,6 +196,80 @@ export function ConfirmDialog({
           {busy ? "处理中…" : confirmLabel}
         </button>
       </div>
+    </Modal>
+  );
+}
+
+export function PromptDialog({
+  open,
+  title,
+  message,
+  label,
+  defaultValue = "",
+  placeholder,
+  inputType = "text",
+  confirmLabel = "确定",
+  busy = false,
+  onConfirm,
+  onOpenChange,
+}: {
+  open: boolean;
+  title: string;
+  message?: string;
+  label?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  inputType?: "text" | "url" | "password";
+  confirmLabel?: string;
+  busy?: boolean;
+  onConfirm: (value: string) => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [value, setValue] = useState(defaultValue);
+  useEffect(() => {
+    if (open) setValue(defaultValue);
+  }, [open, defaultValue]);
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      className="prompt-dialog"
+      ariaLabel={title}
+    >
+      <div className="confirm-head">
+        <span className="confirm-icon prompt-icon" aria-hidden="true">✎</span>
+        <div>
+          <p className="eyebrow">Input required</p>
+          <h3>{title}</h3>
+        </div>
+      </div>
+      {message ? <p className="confirm-message">{message}</p> : null}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onConfirm(value);
+        }}
+      >
+        {label ? <label className="prompt-label" htmlFor="prompt-input">{label}</label> : null}
+        <input
+          id="prompt-input"
+          autoFocus
+          className="prompt-input"
+          type={inputType}
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <div className="modal-actions">
+          <button type="button" onClick={() => onOpenChange(false)} disabled={busy}>
+            取消
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? "处理中…" : confirmLabel}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }
