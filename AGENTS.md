@@ -4,7 +4,7 @@
 
 - 开始任务先读 [`rules/README.md`](rules/README.md)，再按任务类型读对应层规则。
 - `rules/` 是规约事实源；本文件只保留高频入口与操作摘要，不复制规则正文。
-- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L2–L5 > 任务文档 > 本地风格。
+- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L1F > L2–L5 > 任务文档 > 本地风格。
 - `MUST + ci` 由 CI 硬门执行；`MUST + review` 由评审清单执行；例外必须走 [`rules/waivers/`](rules/waivers/)。
 - 规则注册表由 `pnpm rules:check` 校验；CI `rules` job 执行同一脚本。
 

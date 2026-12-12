@@ -1,5 +1,12 @@
 # 规则变更记录
 
+## 0.6.0（2026-12-11）
+
+- 新增 L1F 函数式规约层与 R-FP-001；
+- 新增 6 条 FS spec：decide、evolve、replay、BlockDocument 校验/渲染、parse_markdown；
+- 新增 domain/blocks spec 测试与 proptest；
+- `pnpm rules:check` 增加 `check-fp-specs`。
+
 ## 0.5.0（2026-12-11）
 
 - 将 R-ENG-003 扩展为“文档规则总则（文档规则族）”；

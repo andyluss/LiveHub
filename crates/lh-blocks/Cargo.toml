@@ -9,3 +9,6 @@ rust-version.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 ulid.workspace = true
+
+[dev-dependencies]
+proptest = "1.11"

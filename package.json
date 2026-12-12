@@ -4,7 +4,7 @@
   "packageManager": "pnpm@11.24.0",
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
-    "rules:check": "node scripts/check-rules.mjs && node scripts/generate-rules-readme.mjs --check",
+    "rules:check": "node scripts/check-rules.mjs && node scripts/generate-rules-readme.mjs --check && node scripts/check-fp-specs.mjs",
     "rules:readme": "node scripts/generate-rules-readme.mjs"
   },
   "devDependencies": {

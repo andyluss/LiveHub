@@ -10,10 +10,12 @@ const registryPath = join(rulesDir, "registry.yaml");
 const readmePath = join(rulesDir, "README.md");
 const checkOnly = process.argv.includes("--check");
 const registry = parse(readFileSync(registryPath, "utf8"));
+const specsRegistry = parse(readFileSync(join(rulesDir, "L1F-functional/specs.yaml"), "utf8"));
 
 const LAYERS = {
   L0: { dir: "L0-constitution", name: "L0 宪章层", purpose: "安全、数据、许可、审计底线" },
   L1: { dir: "L1-architecture", name: "L1 架构层", purpose: "依赖方向、schema、ViewSpec、数据所有权" },
+  L1F: { dir: "L1F-functional", name: "L1F 函数式规约层", purpose: "公共纯函数契约、spec 与可执行测试映射" },
   L2: { dir: "L2-engineering", name: "L2 工程层", purpose: "质量门禁、提交、文档、依赖、规则注册表" },
   L3: { dir: "L3-product", name: "L3 产品层", purpose: "生命周期、同步、UI、搜索" },
   L4: { dir: "L4-operations", name: "L4 运营层", purpose: "发布、恢复演练、安全披露、事故" },
@@ -51,7 +53,7 @@ const lines = [
   "",
   "## 强制与冲突",
   "",
-  "- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L2–L5 > 任务文档 > 本地风格。",
+  "- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L1F > L2–L5 > 任务文档 > 本地风格。",
   "- `MUST + ci` 由 CI 硬门执行；`MUST + review` 由评审清单执行；`SHOULD/MAY` 为提示/建议。",
   "- 例外写入 [waivers/](waivers/)，必须有到期日、负责人和补偿措施。",
   "- 冲突时停下来记录，不用“就近原则”静默覆盖。",
@@ -84,6 +86,12 @@ for (const [layer, info] of Object.entries(LAYERS)) {
   }
   lines.push("");
 }
+
+lines.push("## 函数式规约", "", "L1F 层的公共纯函数契约；每条 spec 映射到可执行测试，详见 [specs.yaml](L1F-functional/specs.yaml)。", "", "| Spec | 符号 | 状态 |", "|---|---|---|");
+for (const spec of specsRegistry.specs) {
+  lines.push(`| [\`${spec.id}\`](L1F-functional/${spec.docs}) | \`${spec.symbol}\` | ${spec.status} |`);
+}
+lines.push("");
 
 lines.push(
   "## 例外与模板",

@@ -1,4 +1,4 @@
-version: 0.5.0
+version: 0.6.0
 schema_version: 1
 updated: 2026-12-11
 rules:
@@ -66,6 +66,18 @@ rules:
     status: accepted
     owner: architecture
     review_by: 2027-03-11
+  - id: R-FP-001
+    file: L1F-functional/R-FP-001-pure-function-specs.md
+    layer: L1F
+    strength: MUST
+    enforcement: ci
+    status: accepted
+    owner: architecture
+    review_by: 2027-03-11
+    checks:
+      - "node scripts/check-fp-specs.mjs"
+      - "cargo test -p lh-domain --test fp_specs"
+      - "cargo test -p lh-blocks --test fp_specs"
   - id: R-ENG-001
     file: L2-engineering/R-ENG-001-quality-gates.md
     layer: L2

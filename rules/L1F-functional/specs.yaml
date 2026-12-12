@@ -1,0 +1,78 @@
+version: 0.1.0
+updated: 2026-12-11
+specs:
+  - id: FS-DOMAIN-001
+    title: decide 命令决策契约
+    symbol: lh_domain::decide
+    source: crates/lh-domain/src/lib.rs
+    source_pattern: "pub fn decide"
+    docs: FS-DOMAIN-001-decide.md
+    status: active
+    owner: domain
+    review_by: 2027-03-11
+    tests:
+      - crates/lh-domain/tests/fp_specs.rs::fp_spec_domain_001_decide_contracts
+      - crates/lh-domain/tests/fp_specs.rs::fp_spec_domain_001_decide_create_property
+      - crates/lh-domain/tests/fp_specs.rs::fp_spec_domain_blocks_are_rendered
+
+  - id: FS-DOMAIN-002
+    title: evolve 事件应用契约
+    symbol: lh_domain::evolve
+    source: crates/lh-domain/src/lib.rs
+    source_pattern: "pub fn evolve"
+    docs: FS-DOMAIN-002-evolve.md
+    status: active
+    owner: domain
+    review_by: 2027-03-11
+    tests:
+      - crates/lh-domain/tests/fp_specs.rs::fp_spec_domain_002_evolve_contracts
+
+  - id: FS-DOMAIN-003
+    title: replay 折叠契约
+    symbol: lh_domain::replay
+    source: crates/lh-domain/src/lib.rs
+    source_pattern: "pub fn replay"
+    docs: FS-DOMAIN-003-replay.md
+    status: active
+    owner: domain
+    review_by: 2027-03-11
+    tests:
+      - crates/lh-domain/tests/fp_specs.rs::fp_spec_domain_003_replay_fold_law
+      - crates/lh-domain/tests/fp_specs.rs::fp_spec_domain_003_replay_property
+
+  - id: FS-BLOCKS-001
+    title: BlockDocument 校验契约
+    symbol: lh_blocks::BlockDocument::validate
+    source: crates/lh-blocks/src/lib.rs
+    source_pattern: "pub fn validate"
+    docs: FS-BLOCKS-001-validate.md
+    status: active
+    owner: blocks
+    review_by: 2027-03-11
+    tests:
+      - crates/lh-blocks/tests/fp_specs.rs::fp_spec_blocks_001_validate_contracts
+
+  - id: FS-BLOCKS-002
+    title: BlockDocument Markdown 渲染契约
+    symbol: lh_blocks::BlockDocument::render_markdown
+    source: crates/lh-blocks/src/lib.rs
+    source_pattern: "pub fn render_markdown"
+    docs: FS-BLOCKS-002-render.md
+    status: active
+    owner: blocks
+    review_by: 2027-03-11
+    tests:
+      - crates/lh-blocks/tests/fp_specs.rs::fp_spec_blocks_002_render_contracts
+
+  - id: FS-BLOCKS-003
+    title: parse_markdown 解析契约
+    symbol: lh_blocks::parse_markdown
+    source: crates/lh-blocks/src/lib.rs
+    source_pattern: "pub fn parse_markdown"
+    docs: FS-BLOCKS-003-parse.md
+    status: active
+    owner: blocks
+    review_by: 2027-03-11
+    tests:
+      - crates/lh-blocks/tests/fp_specs.rs::fp_spec_blocks_003_parse_contracts
+      - crates/lh-blocks/tests/fp_specs.rs::fp_spec_blocks_003_parse_property

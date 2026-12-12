@@ -9,3 +9,6 @@ rust-version.workspace = true
 lh-blocks = { path = "../lh-blocks" }
 serde.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+proptest = "1.11"

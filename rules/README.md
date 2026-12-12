@@ -1,6 +1,6 @@
 # LiveHub 规则体系中心
 
-> 状态：Accepted（2026-12-11，规则集版本 0.5.0，registry schema 1）  
+> 状态：Accepted（2026-12-11，规则集版本 0.6.0，registry schema 1）  
 > 方案：[00-规则体系方案.md](00-规则体系方案.md) · 演进：[01-规则体系演进方案.md](01-规则体系演进方案.md) · 机器清单：[registry.yaml](registry.yaml)
 
 本目录是 LiveHub 的规约中心。开始任务先读本文件，再按任务类型读对应层规则；`AGENTS.md` 只保留高频入口。
@@ -16,7 +16,7 @@
 
 ## 强制与冲突
 
-- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L2–L5 > 任务文档 > 本地风格。
+- 优先级：法律/安全义务 > L0 > Accepted ADR > L1 > L1F > L2–L5 > 任务文档 > 本地风格。
 - `MUST + ci` 由 CI 硬门执行；`MUST + review` 由评审清单执行；`SHOULD/MAY` 为提示/建议。
 - 例外写入 [waivers/](waivers/)，必须有到期日、负责人和补偿措施。
 - 冲突时停下来记录，不用“就近原则”静默覆盖。
@@ -27,6 +27,7 @@
 |---|---|---|
 | L0 | [L0-constitution](L0-constitution/) | 安全、数据、许可、审计底线 |
 | L1 | [L1-architecture](L1-architecture/) | 依赖方向、schema、ViewSpec、数据所有权 |
+| L1F | [L1F-functional](L1F-functional/) | 公共纯函数契约、spec 与可执行测试映射 |
 | L2 | [L2-engineering](L2-engineering/) | 质量门禁、提交、文档、依赖、规则注册表 |
 | L3 | [L3-product](L3-product/) | 生命周期、同步、UI、搜索 |
 | L4 | [L4-operations](L4-operations/) | 发布、恢复演练、安全披露、事故 |
@@ -60,6 +61,12 @@
 | [`R-ARCH-002`](L1-architecture/R-ARCH-002-schema-compatibility.md) | schema/API 变更必须说明兼容与迁移 | MUST | review |
 | [`R-ARCH-003`](L1-architecture/R-ARCH-003-viewspec-contract.md) | UI as Data 与 ViewSpec 是渲染契约 | MUST | review |
 | [`R-ARCH-004`](L1-architecture/R-ARCH-004-data-ownership.md) | 持久化数据必须可导出、可恢复 | MUST | review |
+
+### L1F 函数式规约层
+
+| ID | 规则 | 强制 | 检查 |
+|---|---|---|---|
+| [`R-FP-001`](L1F-functional/R-FP-001-pure-function-specs.md) | 公共纯函数必须有可执行规约 | MUST | ci |
 
 ### L2 工程层
 
@@ -98,6 +105,19 @@
 |---|---|---|---|
 | [`R-AI-001`](L5-ai-collaboration/R-AI-001-evidence-and-push.md) | AI 不虚构验证、不擅自推送 | MUST | review |
 | [`R-AI-002`](L5-ai-collaboration/R-AI-002-rules-and-commit-table.md) | AI 先读规则并保留提交表 | MUST | review |
+
+## 函数式规约
+
+L1F 层的公共纯函数契约；每条 spec 映射到可执行测试，详见 [specs.yaml](L1F-functional/specs.yaml)。
+
+| Spec | 符号 | 状态 |
+|---|---|---|
+| [`FS-DOMAIN-001`](L1F-functional/FS-DOMAIN-001-decide.md) | `lh_domain::decide` | active |
+| [`FS-DOMAIN-002`](L1F-functional/FS-DOMAIN-002-evolve.md) | `lh_domain::evolve` | active |
+| [`FS-DOMAIN-003`](L1F-functional/FS-DOMAIN-003-replay.md) | `lh_domain::replay` | active |
+| [`FS-BLOCKS-001`](L1F-functional/FS-BLOCKS-001-validate.md) | `lh_blocks::BlockDocument::validate` | active |
+| [`FS-BLOCKS-002`](L1F-functional/FS-BLOCKS-002-render.md) | `lh_blocks::BlockDocument::render_markdown` | active |
+| [`FS-BLOCKS-003`](L1F-functional/FS-BLOCKS-003-parse.md) | `lh_blocks::parse_markdown` | active |
 
 ## 例外与模板
 

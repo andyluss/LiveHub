@@ -13,6 +13,7 @@ const today = new Date().toISOString().slice(0, 10);
 const LAYER_DIR = {
   L0: "L0-constitution",
   L1: "L1-architecture",
+  L1F: "L1F-functional",
   L2: "L2-engineering",
   L3: "L3-product",
   L4: "L4-operations",
