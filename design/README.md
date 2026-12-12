@@ -29,7 +29,7 @@
 
 渐进落地：
 
-- `apps/web` 的历史 CSS 变量向 semantic token 迁移；
+- `apps/web` 已加 `--lh-*` 桥接层；后续把历史 CSS 变量逐步反转为以 semantic token 为唯一源；
 - 更多 primitives/patterns 规格；
 - 视觉回归基线与设计评审门。
 
