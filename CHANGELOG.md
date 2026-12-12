@@ -96,6 +96,7 @@
 
 ### 改进
 
+- 设计系统 CSS 迁移到 `--lh-*` 语义变量，新增设计 token CI 检查与 Playwright 视觉回归基线。
 - 新增 `design/` 设计系统：Quiet Instrument 方向、semantic tokens、foundations、组件/模式规格与静态样张。
 - 删除集合/视图/peer/条目改用统一确认对话框，替代系统 `window.confirm`；包含危险操作样式、取消与处理中状态。
 - 所有系统 `prompt`/`confirm` 已替换为共享自定义对话框：集合改名、保存视图、链接、RSS、资产包口令、peer、版本恢复、备份恢复、密钥轮换。

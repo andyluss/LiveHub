@@ -13,7 +13,7 @@
 - [Quiet Instrument 决策](decisions/DS-0001-quiet-instrument.md)
 - [静态样张](preview/index.html)
 - Foundations：[颜色](foundations/color.md) · [字体](foundations/typography.md) · [间距](foundations/spacing.md) · [动效](foundations/motion.md)
-- Components：[Button](components/button.md) · [Input](components/input.md) · [Dialog](components/dialog.md)
+- Components：[Button](components/button.md) · [Input](components/input.md) · [Select](components/select.md) · [Dialog](components/dialog.md) · [Toast](components/toast.md) · [Tabs](components/tabs.md)
 - Patterns：[快速捕获](patterns/capture.md) · [搜索](patterns/search.md) · [破坏性操作](patterns/destructive.md)
 
 ## 当前落地范围
