@@ -281,26 +281,6 @@ textarea {
 .capture {
   box-shadow: var(--lh-shadow-raised);
 }
-.capture-column {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  min-width: 0;
-}
-
-.capture-tools-panel {
-  padding: 0.15rem 1rem 0.85rem;
-  box-shadow: var(--lh-shadow-raised);
-}
-
-.capture-tools-panel .capture-tools {
-  margin-top: 0;
-  border-top: 0;
-}
-
-.capture-tools-panel .capture-tools > summary {
-  padding: 0.8rem 0.1rem;
-}
 
 .capture-head {
   display: flex;
@@ -471,55 +451,6 @@ textarea {
   min-height: 2.4rem;
 }
 
-.capture-tools {
-  margin-top: 1rem;
-  border-top: 1px solid var(--lh-color-border);
-}
-
-.capture-tools > summary {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.65rem 0.1rem 0.4rem;
-  color: var(--lh-color-text-muted);
-  cursor: pointer;
-  font-size: 0.74rem;
-  list-style: none;
-}
-
-.capture-tools > summary::-webkit-details-marker {
-  display: none;
-}
-
-.capture-tools > summary::before {
-  content: "›";
-  display: inline-block;
-  margin-right: 0.25rem;
-  color: var(--lh-color-text-faint);
-  transition: transform 120ms ease;
-}
-
-.capture-tools[open] > summary::before {
-  transform: rotate(90deg);
-}
-
-.capture-tools > summary span {
-  flex: 1;
-}
-
-.capture-tools > summary small {
-  color: var(--lh-color-text-faint);
-  font-size: 0.62rem;
-}
-
-.capture-tools .divider {
-  display: none;
-}
-
-.capture-tools .stack {
-  padding-top: 0.1rem;
-}
 
 
 .stack {
@@ -1030,6 +961,71 @@ button.small.danger {
   font-size: 0.82rem;
 }
 
+
+
+.activity-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.utility-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  text-align: left;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-md);
+  background: var(--lh-color-surface);
+  box-shadow: var(--lh-shadow-raised);
+}
+
+.utility-trigger:hover:not(:disabled) {
+  border-color: var(--lh-color-accent);
+  background: color-mix(in srgb, var(--lh-color-accent) 5%, var(--lh-color-surface));
+}
+
+.utility-trigger-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--lh-color-surface-muted);
+  color: var(--lh-color-accent);
+  font-size: 1rem;
+}
+
+.utility-trigger-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.utility-trigger-copy .eyebrow {
+  margin: 0;
+  color: var(--lh-color-text-faint);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+}
+
+.utility-trigger-copy strong {
+  color: var(--lh-color-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.utility-trigger-arrow {
+  color: var(--lh-color-text-faint);
+  font-size: 0.85rem;
+}
+
 .activity {
   position: sticky;
   top: 1rem;
@@ -1376,6 +1372,132 @@ button.small.danger {
   width: min(430px, calc(100vw - 2rem));
   padding: 1.1rem;
 }
+
+.modal.maintenance-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, calc(100vw - 2rem));
+  max-height: 84vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.maintenance-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.1rem 0.85rem;
+  border-bottom: 1px solid var(--lh-color-border);
+  background: var(--lh-color-surface-raised);
+}
+
+.maintenance-head .eyebrow {
+  margin: 0 0 0.2rem;
+  color: var(--lh-color-accent);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+}
+
+.maintenance-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.maintenance-head p {
+  margin: 0.25rem 0 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.74rem;
+}
+
+.maintenance-close {
+  flex: 0 0 auto;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.maintenance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  padding: 0.9rem 1.1rem 1.1rem;
+  overflow: auto;
+}
+
+.maintenance-card {
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-raised);
+}
+
+.maintenance-card h3 {
+  margin: 0 0 0.55rem;
+  color: var(--lh-color-text);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.82rem;
+}
+
+.maintenance-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.maintenance-actions button {
+  width: 100%;
+  padding: 0.42rem 0.5rem;
+  font-size: 0.7rem;
+}
+
+.maintenance-card .hint,
+.maintenance-card .sync-meta {
+  display: block;
+  margin-top: 0.55rem;
+}
+
+.maintenance-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  margin-top: 0.55rem;
+  color: var(--lh-color-text-muted);
+  font-size: 0.68rem;
+}
+
+.maintenance-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.maintenance-card .peer-settings {
+  margin-top: 0.65rem;
+  border-top: 1px dashed var(--lh-color-border);
+  padding-top: 0.55rem;
+}
+
+.maintenance-card .peer-settings > summary {
+  color: var(--lh-color-text-muted);
+  font-size: 0.7rem;
+}
+
+.maintenance-card .peer-panel {
+  margin-top: 0.4rem;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+@media (max-width: 760px) {
+  .maintenance-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 .prompt-icon {
   color: var(--lh-color-accent);

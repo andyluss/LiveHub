@@ -227,6 +227,7 @@ export default function App() {
   const [manifestBusy, setManifestBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncReport, setSyncReport] = useState<import("./api").SyncApplyReport | null>(null);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [syncPeers, setSyncPeers] = useState<SyncPeer[]>([]);
   const [lastSyncPack, setLastSyncPack] = useState<SyncPack | null>(null);
   const [fieldChoices, setFieldChoices] = useState<
@@ -496,6 +497,7 @@ export default function App() {
   }
 
   function askConfirm(request: ConfirmRequest) {
+    if (maintenanceOpen) setMaintenanceOpen(false);
     setConfirmRequest(request);
   }
 
@@ -513,6 +515,7 @@ export default function App() {
   }
 
   function askPrompt(request: PromptRequest) {
+    if (maintenanceOpen) setMaintenanceOpen(false);
     setPromptRequest(request);
   }
 
@@ -1772,7 +1775,6 @@ export default function App() {
       ) : null}
 
       <div className="workspace">
-        <div className="capture-column">
         <aside className="panel capture">
           <div className="capture-head">
             <div>
@@ -1986,277 +1988,6 @@ export default function App() {
             )}
           </div>
         </aside>
-
-        <section className="panel capture-tools-panel">
-          <details className="capture-tools">
-            <summary>
-              <span>数据主权、同步与维护</span>
-              <small>导出 / 恢复 / 同步</small>
-            </summary>
-
-          <div className="divider" />
-
-          <h3>数据主权</h3>
-          <div className="stack">
-            <button type="button" onClick={() => void handleExport()} disabled={busy}>
-              导出快照
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleExportAssetBundle()}
-              disabled={busy}
-            >
-              导出资产包
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleExportEncryptedBundle()}
-              disabled={busy}
-            >
-              导出加密包
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRotateSessionKey()}
-              disabled={busy}
-            >
-              轮换会话密钥
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleExportSyncPack()}
-              disabled={syncBusy}
-            >
-              导出同步包
-            </button>
-            <button
-              type="button"
-              onClick={() => syncPackInput.current?.click()}
-              disabled={syncBusy}
-            >
-              导入同步包
-            </button>
-            <input
-              ref={syncPackInput}
-              type="file"
-              accept=".json,application/json"
-              onChange={(event) => void handleImportSyncPack(event)}
-              hidden
-            />
-            {syncStatus ? (
-              <span className="sync-meta">
-                设备 {syncStatus.device_id.slice(0, 8)} · head {syncStatus.head_seq} · 向量{" "}
-                {Object.keys(syncStatus.vector_clock).length} 设备
-              </span>
-            ) : null}
-            <details className="peer-settings">
-              <summary className="small">Peer 同步</summary>
-              <div className="peer-panel">
-                <input
-                  value={peerUrl}
-                  onChange={(event) => setPeerUrl(event.target.value)}
-                  placeholder="http://127.0.0.1:8787"
-                />
-                <input
-                  value={peerToken}
-                  onChange={(event) => setPeerToken(event.target.value)}
-                  placeholder="peer token"
-                  type="password"
-                />
-                {syncPeers.length > 0 ? (
-                  <select
-                    value=""
-                    onChange={(event) => {
-                      const peer = syncPeers.find((value) => value.id === event.target.value);
-                      setSelectedPeerId(event.target.value);
-                      if (peer) {
-                        setPeerUrl(peer.url);
-                        setPeerToken(peer.token);
-                      }
-                    }}
-                  >
-                    <option value="">选择已保存 peer</option>
-                    {syncPeers.map((peer) => (
-                      <option key={peer.id} value={peer.id}>
-                        {peer.name} · {peer.url}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-                <button type="button" className="small" onClick={() => void handleSavePeer()}>
-                  保存当前 peer
-                </button>
-                {syncPeers.map((peer) => (
-                  <span className="sync-meta" key={peer.id}>
-                    {peer.name} · cursor {peer.since_seq} · ack {peer.remote_head}
-                    {peer.last_error ? ` · ${peer.last_error}` : ""}
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => void handlePushPeer(peer.id)}
-                      disabled={syncBusy}
-                    >
-                      推送
-                    </button>
-                    <button
-                      type="button"
-                      className="small danger"
-                      onClick={() => void handleDeletePeer(peer.id)}
-                    >
-                      删除
-                    </button>
-                  </span>
-                ))}
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={autoSync}
-                    onChange={(event) => setAutoSync(event.target.checked)}
-                  />
-                  每 60 秒自动拉取
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={autoPush}
-                    onChange={(event) => setAutoPush(event.target.checked)}
-                  />
-                  每 60 秒自动推送
-                </label>
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => void handlePullSync()}
-                  disabled={syncBusy}
-                >
-                  {syncBusy ? "拉取中…" : "立即拉取"}
-                </button>
-              </div>
-            </details>
-            <button
-              type="button"
-              onClick={() => bundleInput.current?.click()}
-              disabled={bundleImporting}
-            >
-              {bundleImporting ? "导入中…" : "导入资产包"}
-            </button>
-            <input
-              ref={bundleInput}
-              type="file"
-              accept=".tar,.tar.gz,.tgz,.age,application/x-tar,application/gzip,application/age"
-              onChange={(event) => void handleImportAssetBundle(event)}
-              hidden
-            />
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              disabled={busy}
-            >
-              导入快照
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(event) => void handleImport(event)}
-            />
-            <button
-              type="button"
-              onClick={() => markdownInput.current?.click()}
-              disabled={importingMarkdown}
-            >
-              {importingMarkdown ? "导入中…" : "导入 Markdown"}
-            </button>
-            <button type="button" className="small" onClick={() => void handleFetchRss()} disabled={busy}>
-              RSS
-            </button>
-            <label className="small">
-              <input
-                type="checkbox"
-                checked={autoRefresh}
-                onChange={(event) => setAutoRefresh(event.target.checked)}
-              />{" "}
-              30s 刷新
-            </label>
-            <label className="small">
-              <input
-                type="checkbox"
-                checked={liveRefresh}
-                onChange={(event) => setLiveRefresh(event.target.checked)}
-              />{" "}
-              SSE 实时
-            </label>
-            <input
-              ref={markdownInput}
-              type="file"
-              accept=".md,.markdown,text/markdown,text/plain"
-              multiple
-              onChange={(event) => void handleImportMarkdown(event)}
-              hidden
-            />
-            <p className="hint">
-              P1 的恢复只接受空 vault；导入会保留事件日志与哈希链。API 需要本地
-              session token。
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleCreateBackup()}
-              disabled={backupBusy}
-            >
-              {backupBusy ? "备份中…" : "创建备份"}
-            </button>
-            {backups.length > 0 ? (
-              <div className="backup-list">
-                {backups.map((backup) => (
-                  <div className="backup-row" key={backup.name}>
-                    <span title={backup.name}>
-                      {backup.created_at} · {formatBytes(backup.size)}
-                    </span>
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => void handleInspectBackup(backup.name)}
-                      disabled={manifestBusy || backupBusy}
-                    >
-                      检查
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {diagnostics ? (
-              <p className="hint">
-                诊断：{diagnostics.items} 条目 / {diagnostics.events} 事件 /{" "}
-                {diagnostics.assets} 资产 / DB {formatBytes(diagnostics.db_bytes)} / 索引{" "}
-                {formatBytes(diagnostics.index_bytes)} / Vault {formatBytes(diagnostics.vault_bytes)}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              className="small"
-              onClick={() => void handleGcAssets()}
-              disabled={gcBusy}
-            >
-              {gcBusy ? "清理中…" : "清理未引用资产"}
-            </button>
-            <button
-              type="button"
-              className="small"
-              onClick={() => void handleRebuildSearch()}
-              disabled={rebuildBusy}
-            >
-              {rebuildBusy ? "重建中…" : "重建搜索索引"}
-            </button>
-            {rebuildBusy ? (
-              <button type="button" className="small danger" onClick={() => void handleCancelRebuild()}>
-                取消重建
-              </button>
-            ) : null}
-          </div>
-          </details>
-        </section>
-        </div>
 
         <main className="panel main">
           <div className="main-head">
@@ -2741,6 +2472,19 @@ export default function App() {
           </div>
         </main>
 
+        <div className="activity-column">
+        <button
+          type="button"
+          className="utility-trigger"
+          onClick={() => setMaintenanceOpen(true)}
+        >
+          <span className="utility-trigger-icon" aria-hidden="true">⌁</span>
+          <span className="utility-trigger-copy">
+            <span className="eyebrow">Data &amp; sync</span>
+            <strong>数据主权、同步与维护</strong>
+          </span>
+          <span className="utility-trigger-arrow" aria-hidden="true">→</span>
+        </button>
         <aside className="panel activity">
           <div className="activity-head">
             <h2>活动 / 审计</h2>
@@ -2808,6 +2552,7 @@ export default function App() {
             </ol>
           )}
         </aside>
+        </div>
       </div>
 
       {paletteOpen ? (
@@ -2851,6 +2596,241 @@ export default function App() {
           if (!open && !promptBusy) setPromptRequest(null);
         }}
       />
+
+      {maintenanceOpen ? (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setMaintenanceOpen(false);
+          }}
+          className="maintenance-dialog"
+          ariaLabel="数据主权、同步与维护"
+        >
+          <div className="maintenance-head">
+            <div>
+              <p className="eyebrow">Data &amp; sync</p>
+              <h3>数据主权、同步与维护</h3>
+              <p>备份、恢复、同步和安全操作集中在这里，不打断快速捕获。</p>
+            </div>
+            <button
+              type="button"
+              className="maintenance-close"
+              onClick={() => setMaintenanceOpen(false)}
+            >
+              关闭
+            </button>
+          </div>
+          <div className="maintenance-grid">
+            <section className="maintenance-card">
+              <h3>导出与备份</h3>
+              <div className="maintenance-actions">
+                <button type="button" onClick={() => void handleExport()} disabled={busy}>
+                  导出快照
+                </button>
+                <button type="button" onClick={() => void handleExportAssetBundle()} disabled={busy}>
+                  导出资产包
+                </button>
+                <button type="button" onClick={() => void handleExportEncryptedBundle()} disabled={busy}>
+                  导出加密包
+                </button>
+                <button type="button" onClick={() => void handleCreateBackup()} disabled={backupBusy}>
+                  {backupBusy ? "备份中…" : "创建备份"}
+                </button>
+              </div>
+              {backups.length > 0 ? (
+                <div className="backup-list">
+                  {backups.map((backup) => (
+                    <div className="backup-row" key={backup.name}>
+                      <span title={backup.name}>
+                        {backup.created_at} · {formatBytes(backup.size)}
+                      </span>
+                      <button
+                        type="button"
+                        className="small"
+                        onClick={() => void handleInspectBackup(backup.name)}
+                        disabled={manifestBusy || backupBusy}
+                      >
+                        检查
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="hint">还没有备份。创建备份会写入 vault/backups。</p>
+              )}
+            </section>
+
+            <section className="maintenance-card">
+              <h3>恢复与导入</h3>
+              <div className="maintenance-actions">
+                <button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
+                  导入快照
+                </button>
+                <button type="button" onClick={() => bundleInput.current?.click()} disabled={bundleImporting}>
+                  {bundleImporting ? "导入中…" : "导入资产包"}
+                </button>
+                <button type="button" onClick={() => markdownInput.current?.click()} disabled={importingMarkdown}>
+                  {importingMarkdown ? "导入中…" : "导入 Markdown"}
+                </button>
+              </div>
+              <p className="hint">
+                恢复只接受空 vault；导入会保留事件日志与哈希链。API 需要本地 session token。
+              </p>
+            </section>
+
+            <section className="maintenance-card">
+              <h3>同步</h3>
+              {syncStatus ? (
+                <p className="sync-meta">
+                  设备 {syncStatus.device_id.slice(0, 8)} · head {syncStatus.head_seq} · 向量{" "}
+                  {Object.keys(syncStatus.vector_clock).length} 设备
+                </p>
+              ) : null}
+ 
+
+             <div className="maintenance-actions">
+                <button type="button" onClick={() => void handleExportSyncPack()} disabled={syncBusy}>
+                  导出同步包
+                </button>
+                <button type="button" onClick={() => syncPackInput.current?.click()} disabled={syncBusy}>
+                  导入同步包
+                </button>
+                <button type="button" onClick={() => void handlePullSync()} disabled={syncBusy}>
+                  {syncBusy ? "拉取中…" : "立即拉取"}
+                </button>
+                <button type="button" onClick={() => void handleFetchRss()} disabled={busy}>
+                  RSS 导入
+                </button>
+              </div>
+              <details className="peer-settings">
+                <summary>Peer 同步</summary>
+                <div className="peer-panel">
+                  <input
+                    value={peerUrl}
+                    onChange={(event) => setPeerUrl(event.target.value)}
+                    placeholder="http://127.0.0.1:8787"
+                  />
+                  <input
+                    value={peerToken}
+                    onChange={(event) => setPeerToken(event.target.value)}
+                    placeholder="peer token"
+                    type="password"
+                  />
+                  {syncPeers.length > 0 ? (
+                    <select
+                      value=""
+                      onChange={(event) => {
+                        const peer = syncPeers.find((value) => value.id === event.target.value);
+                        setSelectedPeerId(event.target.value);
+                        if (peer) {
+                          setPeerUrl(peer.url);
+                          setPeerToken(peer.token);
+                        }
+                      }}
+                    >
+                      <option value="">选择已保存 peer</option>
+                      {syncPeers.map((peer) => (
+                        <option key={peer.id} value={peer.id}>
+                          {peer.name} · {peer.url}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <button type="button" className="small" onClick={() => void handleSavePeer()}>
+                    保存当前 peer
+                  </button>
+                  {syncPeers.map((peer) => (
+                    <span className="sync-meta" key={peer.id}>
+                      {peer.name} · cursor {peer.since_seq} · ack {peer.remote_head}
+                      {peer.last_error ? ` · ${peer.last_error}` : ""}
+                      <button type="button" className="small" onClick={() => void handlePushPeer(peer.id)} disabled={syncBusy}>
+                        推送
+                      </button>
+                      <button type="button" className="small danger" onClick={() => void handleDeletePeer(peer.id)}>
+                        删除
+                      </button>
+                    </span>
+                  ))}
+                  <label>
+                    <input type="checkbox" checked={autoSync} onChange={(event) => setAutoSync(event.target.checked)} />
+                    每 60 秒自动拉取
+                  </label>
+                  <label>
+                    <input type="checkbox" checked={autoPush} onChange={(event) => setAutoPush(event.target.checked)} />
+                    每 60 秒自动推送
+                  </label>
+                </div>
+              </details>
+              <div className="maintenance-toggles">
+                <label>
+                  <input type="checkbox" checked={autoRefresh} onChange={(event) => setAutoRefresh(event.target.checked)} />
+                  30s 刷新
+                </label>
+                <label>
+                  <input type="checkbox" checked={liveRefresh} onChange={(event) => setLiveRefresh(event.target.checked)} />
+                  SSE 实时
+                </label>
+              </div>
+            </section>
+
+            <section className="maintenance-card">
+              <h3>安全与维护</h3>
+              <div className="maintenance-actions">
+                <button type="button" onClick={() => void handleRotateSessionKey()} disabled={busy}>
+                  轮换会话密钥
+                </button>
+                <button type="button" onClick={() => void handleGcAssets()} disabled={gcBusy}>
+                  {gcBusy ? "清理中…" : "清理未引用资产"}
+                </button>
+                <button type="button" onClick={() => void handleRebuildSearch()} disabled={rebuildBusy}>
+                  {rebuildBusy ? "重建中…" : "重建搜索索引"}
+                </button>
+                {rebuildBusy ? (
+                  <button type="button" className="danger" onClick={() => void handleCancelRebuild()}>
+                    取消重建
+                  </button>
+                ) : null}
+              </div>
+              {diagnostics ? (
+                <p className="hint">
+                  {diagnostics.items} 条目 / {diagnostics.events} 事件 / {diagnostics.assets} 资产 / DB{" "}
+                  {formatBytes(diagnostics.db_bytes)} / 索引 {formatBytes(diagnostics.index_bytes)} / Vault{" "}
+                  {formatBytes(diagnostics.vault_bytes)}
+                </p>
+              ) : null}
+            </section>
+          </div>
+          <input
+            ref={syncPackInput}
+            type="file"
+            accept=".json,application/json"
+            onChange={(event) => void handleImportSyncPack(event)}
+            hidden
+          />
+          <input
+            ref={bundleInput}
+            type="file"
+            accept=".tar,.tar.gz,.tgz,.age,application/x-tar,application/gzip,application/age"
+            onChange={(event) => void handleImportAssetBundle(event)}
+            hidden
+          />
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(event) => void handleImport(event)}
+          />
+          <input
+            ref={markdownInput}
+            type="file"
+            accept=".md,.markdown,text/markdown,text/plain"
+            multiple
+            onChange={(event) => void handleImportMarkdown(event)}
+            hidden
+          />
+        </Modal>
+      ) : null}
 
       {syncReport ? (
         <Modal

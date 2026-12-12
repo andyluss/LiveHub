@@ -116,6 +116,16 @@ test.describe("real daemon", () => {
     await expect(page.locator("p.status").getByText("已保存视图 “E2E 视图”")).toBeVisible();
   });
 
+  test("opens data maintenance from the activity column", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.locator(".utility-trigger").click();
+    const dialog = page.locator(".maintenance-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "数据主权、同步与维护" })).toBeVisible();
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {
     const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
     const create = await fetch(`${baseURL}/rpc`, {
