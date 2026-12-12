@@ -1772,6 +1772,7 @@ export default function App() {
       ) : null}
 
       <div className="workspace">
+        <div className="capture-column">
         <aside className="panel capture">
           <div className="capture-head">
             <div>
@@ -1942,6 +1943,51 @@ export default function App() {
             </div>
           </form>
 
+
+          <div className="divider" />
+
+          <h3>集合</h3>
+          <form className="collection-create" onSubmit={handleCreateCollection}>
+            <input
+              value={newCollection}
+              onChange={(event) => setNewCollection(event.target.value)}
+              placeholder="新集合名称"
+              aria-label="新集合名称"
+            />
+            <button type="submit" disabled={busy || !newCollection.trim()}>
+              创建
+            </button>
+          </form>
+          <div className="collection-list">
+            {collectionsList.length === 0 ? (
+              <p className="hint">还没有集合。</p>
+            ) : (
+              collectionsList.map((collection) => (
+                <div className="collection-row" key={collection.id}>
+                  <span>{collection.name}</span>
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => void handleRenameCollection(collection)}
+                    disabled={busy}
+                  >
+                    改名
+                  </button>
+                  <button
+                    type="button"
+                    className="small danger"
+                    onClick={() => void handleDeleteCollection(collection)}
+                    disabled={busy}
+                  >
+                    删除
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </aside>
+
+        <section className="panel capture-tools-panel">
           <details className="capture-tools">
             <summary>
               <span>数据主权、同步与维护</span>
@@ -2209,49 +2255,8 @@ export default function App() {
             ) : null}
           </div>
           </details>
-
-          <div className="divider" />
-
-          <h3>集合</h3>
-          <form className="collection-create" onSubmit={handleCreateCollection}>
-            <input
-              value={newCollection}
-              onChange={(event) => setNewCollection(event.target.value)}
-              placeholder="新集合名称"
-              aria-label="新集合名称"
-            />
-            <button type="submit" disabled={busy || !newCollection.trim()}>
-              创建
-            </button>
-          </form>
-          <div className="collection-list">
-            {collectionsList.length === 0 ? (
-              <p className="hint">还没有集合。</p>
-            ) : (
-              collectionsList.map((collection) => (
-                <div className="collection-row" key={collection.id}>
-                  <span>{collection.name}</span>
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => void handleRenameCollection(collection)}
-                    disabled={busy}
-                  >
-                    改名
-                  </button>
-                  <button
-                    type="button"
-                    className="small danger"
-                    onClick={() => void handleDeleteCollection(collection)}
-                    disabled={busy}
-                  >
-                    删除
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </aside>
+        </section>
+        </div>
 
         <main className="panel main">
           <div className="main-head">

@@ -281,6 +281,26 @@ textarea {
 .capture {
   box-shadow: var(--lh-shadow-raised);
 }
+.capture-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.capture-tools-panel {
+  padding: 0.15rem 1rem 0.85rem;
+  box-shadow: var(--lh-shadow-raised);
+}
+
+.capture-tools-panel .capture-tools {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.capture-tools-panel .capture-tools > summary {
+  padding: 0.8rem 0.1rem;
+}
 
 .capture-head {
   display: flex;
