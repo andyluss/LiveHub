@@ -1026,6 +1026,24 @@ button.small.danger {
   font-size: 0.85rem;
 }
 
+.utility-trigger-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  padding: 0 0.35rem;
+  border-radius: var(--lh-radius-full);
+  background: var(--lh-color-surface-muted);
+  color: var(--lh-color-text-muted);
+  font-family: var(--lh-font-mono);
+  font-size: 0.62rem;
+}
+
+.activity-trigger .utility-trigger-icon {
+  color: var(--lh-color-text-muted);
+}
+
+
 .activity {
   position: sticky;
   top: 1rem;
@@ -1423,6 +1441,100 @@ button.small.danger {
   padding: 0.9rem 1.1rem 1.1rem;
   overflow: auto;
 }
+
+.modal.activity-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 2rem));
+  max-height: 82vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.activity-dialog-body {
+  padding: 0.9rem 1.1rem 1.1rem;
+  overflow: auto;
+}
+
+.activity-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--lh-color-border);
+}
+
+.activity-dialog-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  color: var(--lh-color-text-muted);
+  font-size: 0.7rem;
+}
+
+.activity-dialog-count strong {
+  color: var(--lh-color-text);
+  font-family: var(--lh-font-mono);
+  font-size: 1.2rem;
+}
+
+.activity-dialog-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.activity-dialog .audit-result {
+  margin-top: 0.75rem;
+}
+
+.activity-list-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 1rem 0 0.45rem;
+}
+
+.activity-list-title h4 {
+  margin: 0;
+  color: var(--lh-color-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.activity-list-title span {
+  color: var(--lh-color-text-faint);
+  font-size: 0.64rem;
+}
+
+.activity-dialog .events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-dialog .events li {
+  padding: 0.45rem 0 0.45rem 0.6rem;
+  border-left: 2px solid var(--lh-color-border);
+}
+
+.activity-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 2rem 1rem;
+  color: var(--lh-color-text-faint);
+  text-align: center;
+  font-size: 0.74rem;
+}
+
+.activity-empty strong {
+  color: var(--lh-color-text-muted);
+  font-size: 0.82rem;
+}
+
 
 .maintenance-card {
   min-width: 0;

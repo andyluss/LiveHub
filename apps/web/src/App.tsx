@@ -228,6 +228,7 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncReport, setSyncReport] = useState<import("./api").SyncApplyReport | null>(null);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const [syncPeers, setSyncPeers] = useState<SyncPeer[]>([]);
   const [lastSyncPack, setLastSyncPack] = useState<SyncPack | null>(null);
   const [fieldChoices, setFieldChoices] = useState<
@@ -2475,7 +2476,7 @@ export default function App() {
         <div className="activity-column">
         <button
           type="button"
-          className="utility-trigger"
+          className="utility-trigger data-trigger"
           onClick={() => setMaintenanceOpen(true)}
         >
           <span className="utility-trigger-icon" aria-hidden="true">⌁</span>
@@ -2485,73 +2486,18 @@ export default function App() {
           </span>
           <span className="utility-trigger-arrow" aria-hidden="true">→</span>
         </button>
-        <aside className="panel activity">
-          <div className="activity-head">
-            <h2>活动 / 审计</h2>
-            <div className="activity-tools">
-              <span className="mono">{events.length}</span>
-              <button
-                type="button"
-                className="small"
-                onClick={() => void handleVerifyAudit()}
-                disabled={busy || auditBusy}
-              >
-                {auditBusy ? "校验中…" : "校验链"}
-              </button>
-              <button
-                type="button"
-                className="small"
-                onClick={() => void handleCreateCheckpoint()}
-                disabled={busy || checkpointBusy}
-                title="创建并下载审计锚点"
-              >
-                {checkpointBusy ? "锚定中…" : "锚定"}
-              </button>
-            </div>
-          </div>
-          {auditReport ? (
-            <div className={`audit-result ${auditReport.valid ? "ok" : "bad"}`}>
-              <div className="audit-summary">
-                <strong>{auditReport.valid ? "链完整" : "链异常"}</strong>
-                <span>{auditReport.checked} 事件</span>
-              </div>
-              {auditReport.head_hash ? (
-                <div className="mono">
-                  head {shortHash(auditReport.head_hash)}
-                  {auditReport.head_seq !== null ? ` · #${auditReport.head_seq}` : ""}
-                </div>
-              ) : null}
-              {auditReport.errors.length > 0 ? (
-                <ul className="audit-errors">
-                  {auditReport.errors.map((issue) => (
-                    <li key={`${issue.seq}-${issue.kind}-${issue.event_id}`}>
-                      #{issue.seq} {auditIssueLabel(issue.kind)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {auditReport.truncated ? (
-                <p className="hint">问题较多，仅展示前 50 个。</p>
-              ) : null}
-              <p className="hint">本机链完整不等于外部锚定；请对比 head hash。</p>
-            </div>
-          ) : null}
-          {events.length === 0 ? (
-            <p className="hint">创建条目后，这里会出现不可变事件记录。</p>
-          ) : (
-            <ol className="events">
-              {events.map((event) => (
-                <li key={event.event_id}>
-                  <div className="event-type">{event.event_type}</div>
-                  <div className="event-meta">
-                    <time>{formatDate(event.recorded_at)}</time>
-                    <span className="mono">{shortHash(event.hash)}</span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </aside>
+        <button
+          type="button"
+          className="utility-trigger activity-trigger"
+          onClick={() => setActivityOpen(true)}
+        >
+          <span className="utility-trigger-icon" aria-hidden="true">◷</span>
+          <span className="utility-trigger-copy">
+            <span className="eyebrow">Activity &amp; audit</span>
+            <strong>活动 / 审计</strong>
+          </span>
+          <span className="utility-trigger-count">{events.length}</span>
+        </button>
         </div>
       </div>
 
@@ -2829,6 +2775,114 @@ export default function App() {
             onChange={(event) => void handleImportMarkdown(event)}
             hidden
           />
+        </Modal>
+      ) : null}
+
+      {activityOpen ? (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setActivityOpen(false);
+          }}
+          className="activity-dialog"
+          ariaLabel="活动与审计"
+        >
+          <div className="maintenance-head">
+            <div>
+              <p className="eyebrow">Activity &amp; audit</p>
+              <h3>活动 / 审计</h3>
+              <p>最近事件、审计链校验与锚点都在这里。</p>
+            </div>
+            <button
+              type="button"
+              className="maintenance-close"
+              onClick={() => setActivityOpen(false)}
+            >
+              关闭
+            </button>
+          </div>
+          <div className="activity-dialog-body">
+            <div className="activity-dialog-toolbar">
+              <div className="activity-dialog-count">
+                <strong>{events.length}</strong>
+                <span>事件</span>
+              </div>
+              <div className="activity-dialog-actions">
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => void handleVerifyAudit()}
+                  disabled={busy || auditBusy}
+                >
+                  {auditBusy ? "校验中…" : "校验链"}
+                </button>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => void handleCreateCheckpoint()}
+                  disabled={busy || checkpointBusy}
+                  title="创建并下载审计锚点"
+                >
+                  {checkpointBusy ? "锚定中…" : "锚定"}
+                </button>
+              </div>
+            </div>
+
+            {auditReport ? (
+              <div className={`audit-result ${auditReport.valid ? "ok" : "bad"}`}>
+                <div className="audit-summary">
+                  <strong>{auditReport.valid ? "链完整" : "链异常"}</strong>
+                  <span>{auditReport.checked} 事件</span>
+                </div>
+                {auditReport.head_hash ? (
+                  <div className="mono">
+                    head {shortHash(auditReport.head_hash)}
+                    {auditReport.head_seq !== null ? ` · #${auditReport.head_seq}` : ""}
+                  </div>
+                ) : null}
+                {auditReport.errors.length > 0 ? (
+                  <ul className="audit-errors">
+                    {auditReport.errors.map((issue) => (
+                      <li key={`${issue.seq}-${issue.kind}-${issue.event_id}`}>
+                        #{issue.seq} {auditIssueLabel(issue.kind)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {auditReport.truncated ? (
+                  <p className="hint">问题较多，仅展示前 50 个。</p>
+                ) : null}
+                <p className="hint">本机链完整不等于外部锚定；请对比 head hash。</p>
+              </div>
+            ) : (
+              <p className="hint" style={{ margin: "0.8rem 0" }}>
+                还没有校验结果。点击“校验链”确认本机事件链是否自洽。
+              </p>
+            )}
+
+            <div className="activity-list-title">
+              <h4>最近事件</h4>
+              <span>不可变记录</span>
+            </div>
+            {events.length === 0 ? (
+              <div className="activity-empty">
+                <strong>还没有事件</strong>
+                <span>创建条目后，这里会显示不可变事件记录。</span>
+              </div>
+            ) : (
+              <ol className="events">
+                {events.map((event) => (
+                  <li key={event.event_id}>
+                    <div className="event-type">{event.event_type}</div>
+                    <div className="event-meta">
+                      <time>{formatDate(event.recorded_at)}</time>
+                      <span className="mono">{shortHash(event.hash)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
         </Modal>
       ) : null}
 

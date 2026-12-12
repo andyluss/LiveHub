@@ -116,9 +116,20 @@ test.describe("real daemon", () => {
     await expect(page.locator("p.status").getByText("已保存视图 “E2E 视图”")).toBeVisible();
   });
 
+  test("opens activity and audit from the activity column", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.locator(".activity-trigger").click();
+    const dialog = page.locator(".activity-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "活动 / 审计" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "校验链" })).toBeVisible();
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("opens data maintenance from the activity column", async ({ page }) => {
     await page.goto(baseURL);
-    await page.locator(".utility-trigger").click();
+    await page.locator(".data-trigger").click();
     const dialog = page.locator(".maintenance-dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "数据主权、同步与维护" })).toBeVisible();
