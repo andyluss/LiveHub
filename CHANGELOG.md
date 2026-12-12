@@ -96,6 +96,7 @@
 
 ### 改进
 
+- 快速捕获面板改版：Capture 标题、文件拖入式附件入口、全宽主按钮、可折叠的数据主权/同步工具。
 - 设计系统 CSS 迁移到 `--lh-*` 语义变量，新增设计 token CI 检查与 Playwright 视觉回归基线。
 - 新增 `design/` 设计系统：Quiet Instrument 方向、semantic tokens、foundations、组件/模式规格与静态样张。
 - 删除集合/视图/peer/条目改用统一确认对话框，替代系统 `window.confirm`；包含危险操作样式、取消与处理中状态。

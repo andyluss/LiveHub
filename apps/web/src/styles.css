@@ -278,6 +278,230 @@ textarea {
   top: 1rem;
 }
 
+.capture {
+  box-shadow: var(--lh-shadow-raised);
+}
+
+.capture-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.capture-head .eyebrow {
+  margin: 0 0 0.2rem;
+  color: var(--lh-color-accent);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.capture-head h2 {
+  font-size: 1.2rem;
+  letter-spacing: -0.01em;
+}
+
+.capture-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.76rem;
+}
+
+.capture-shortcut {
+  display: inline-flex;
+  gap: 0.18rem;
+  padding-top: 0.15rem;
+}
+
+.capture-shortcut kbd {
+  min-width: 1.35rem;
+  padding: 0.14rem 0.28rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: 5px;
+  background: var(--lh-color-surface-muted);
+  color: var(--lh-color-text-faint);
+  font-family: var(--lh-font-mono);
+  font-size: 0.62rem;
+  text-align: center;
+}
+
+.capture-form {
+  gap: 0.55rem;
+}
+
+.capture-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.capture-label-row label {
+  color: var(--lh-color-text);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.capture-label-row span {
+  color: var(--lh-color-text-faint);
+  font-size: 0.64rem;
+}
+
+.capture-title {
+  padding: 0.62rem 0.72rem;
+  border-color: var(--lh-color-border-strong);
+  background: var(--lh-color-surface-raised);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.capture-title::placeholder {
+  color: var(--lh-color-text-faint);
+  font-weight: 400;
+}
+
+.capture-editor .block-editor {
+  padding: 0.35rem 0 0;
+  border: 0;
+  background: transparent;
+}
+
+.capture-editor .block-input {
+  min-height: 6.5rem;
+  background: var(--lh-color-surface-raised);
+}
+
+.file-drop {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px dashed var(--lh-color-border-strong);
+  border-radius: var(--lh-radius-sm);
+  background: color-mix(in srgb, var(--lh-color-surface-muted) 60%, transparent);
+  color: var(--lh-color-text-muted);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.file-drop:hover {
+  border-color: var(--lh-color-accent);
+  background: color-mix(in srgb, var(--lh-color-accent) 6%, var(--lh-color-surface));
+}
+
+.file-drop.is-uploading {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.file-drop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.file-drop-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--lh-color-border);
+  border-radius: 8px;
+  background: var(--lh-color-surface);
+  color: var(--lh-color-accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.file-drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.file-drop-copy strong {
+  color: var(--lh-color-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.file-drop-copy small {
+  color: var(--lh-color-text-faint);
+  font-size: 0.64rem;
+}
+
+.capture-actions {
+  display: flex;
+  align-items: center;
+  margin-top: 0.15rem;
+}
+
+.capture-submit {
+  width: 100%;
+  min-height: 2.4rem;
+}
+
+.capture-tools {
+  margin-top: 1rem;
+  border-top: 1px solid var(--lh-color-border);
+}
+
+.capture-tools > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.1rem 0.4rem;
+  color: var(--lh-color-text-muted);
+  cursor: pointer;
+  font-size: 0.74rem;
+  list-style: none;
+}
+
+.capture-tools > summary::-webkit-details-marker {
+  display: none;
+}
+
+.capture-tools > summary::before {
+  content: "›";
+  display: inline-block;
+  margin-right: 0.25rem;
+  color: var(--lh-color-text-faint);
+  transition: transform 120ms ease;
+}
+
+.capture-tools[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.capture-tools > summary span {
+  flex: 1;
+}
+
+.capture-tools > summary small {
+  color: var(--lh-color-text-faint);
+  font-size: 0.62rem;
+}
+
+.capture-tools .divider {
+  display: none;
+}
+
+.capture-tools .stack {
+  padding-top: 0.1rem;
+}
+
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -556,8 +780,8 @@ button.chip.removable:hover {
   gap: 0.5rem;
   border: 1px solid var(--lh-color-border);
   border-radius: var(--lh-radius-sm);
-  padding: 0.55rem;
-  background: var(--lh-color-surface-raised);
+  padding: 0.6rem;
+  background: var(--lh-color-surface-muted);
 }
 
 .block-row {
@@ -574,15 +798,31 @@ button.chip.removable:hover {
 
 .block-controls select {
   flex: 0 0 auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--lh-color-text-muted);
   font-size: 0.7rem;
-  padding: 0.18rem 0.35rem;
+  padding: 0.18rem 0.3rem;
+}
+
+.block-controls select:hover {
+  border-color: var(--lh-color-border);
+  color: var(--lh-color-text);
 }
 
 .block-move,
 .block-remove {
+  border-color: transparent;
+  background: transparent;
+  color: var(--lh-color-text-faint);
   padding: 0.15rem 0.35rem;
   font-size: 0.7rem;
   line-height: 1;
+}
+
+.block-node:hover .block-move,
+.block-node:hover .block-remove {
+  color: var(--lh-color-text-muted);
 }
 
 .block-remove {
@@ -592,9 +832,16 @@ button.chip.removable:hover {
 
 .block-input {
   width: 100%;
+  min-height: 3.2rem;
   resize: vertical;
+  border-color: var(--lh-color-border);
+  background: var(--lh-color-surface);
   padding: 0.45rem 0.55rem;
   font-size: 0.82rem;
+}
+
+.block-input:focus {
+  border-color: var(--lh-color-accent);
 }
 
 .block-input.heading1 {
@@ -622,9 +869,18 @@ button.chip.removable:hover {
 }
 
 .block-add {
-  align-self: flex-start;
-  padding: 0.3rem 0.55rem;
+  align-self: stretch;
+  border-style: dashed;
+  background: transparent;
+  color: var(--lh-color-text-muted);
+  padding: 0.34rem 0.55rem;
   font-size: 0.72rem;
+}
+
+.block-add:hover:not(:disabled) {
+  border-color: var(--lh-color-accent);
+  color: var(--lh-color-accent);
+  background: color-mix(in srgb, var(--lh-color-accent) 6%, transparent);
 }
 
 .relation-editor {

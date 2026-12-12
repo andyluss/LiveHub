@@ -1773,27 +1773,58 @@ export default function App() {
 
       <div className="workspace">
         <aside className="panel capture">
-          <h2>{editing ? "编辑条目" : "快速捕获"}</h2>
+          <div className="capture-head">
+            <div>
+              <p className="eyebrow">{editing ? "Edit item" : "Capture"}</p>
+              <h2>{editing ? "编辑条目" : "快速捕获"}</h2>
+              <p className="capture-subtitle">
+                {editing ? "修改后保存为新版本" : "先记下来，整理可以稍后"}
+              </p>
+            </div>
+            <span className="capture-shortcut" title="保存快捷键">
+              <kbd>⌘</kbd><kbd>↵</kbd>
+            </span>
+          </div>
           {editing ? (
             <div className="editing-note">
-              正在编辑 v{editing.version}
+              <span>正在编辑 v{editing.version}</span>
               <button type="button" className="link-button" onClick={cancelEdit}>
-                取消
+                取消编辑
               </button>
             </div>
           ) : null}
-          <form onSubmit={handleSubmit} className="stack">
-            <label htmlFor="title">标题</label>
+          <form
+            onSubmit={handleSubmit}
+            className="stack capture-form"
+            onKeyDown={(event) => {
+              if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key === "Enter"
+              ) {
+                event.preventDefault();
+                event.currentTarget.requestSubmit();
+              }
+            }}
+          >
+            <div className="capture-label-row">
+              <label htmlFor="title">标题</label>
+              <span>必填</span>
+            </div>
             <input
               id="title"
               ref={titleInput}
+              className="capture-title"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="今天要记住什么？"
               maxLength={2000}
               autoFocus
             />
-            <label>内容（块编辑）</label>
+            <div className="capture-label-row">
+              <label>内容</label>
+              <span>块编辑器</span>
+            </div>
+            <div className="capture-editor">
             <BlockEditor
               key={editing?.id ?? "new"}
               blocks={editingBlocks}
@@ -1814,13 +1845,20 @@ export default function App() {
                 })
               }
             />
-            <label htmlFor="asset">附件</label>
-            <input
-              id="asset"
-              type="file"
-              onChange={(event) => void handleUploadAsset(event)}
-              disabled={uploading}
-            />
+            </div>
+            <label className={`file-drop${uploading ? " is-uploading" : ""}`} htmlFor="asset">
+              <input
+                id="asset"
+                type="file"
+                onChange={(event) => void handleUploadAsset(event)}
+                disabled={uploading}
+              />
+              <span className="file-drop-icon" aria-hidden="true">＋</span>
+              <span className="file-drop-copy">
+                <strong>{uploading ? "上传中…" : "添加附件"}</strong>
+                <small>图片、PDF 或任意文件</small>
+              </span>
+            </label>
             {editing ? (
               <>
                 <label htmlFor="tags">标签（逗号分隔）</label>
@@ -1897,10 +1935,18 @@ export default function App() {
                 </div>
               </>
             ) : null}
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
-            </button>
+            <div className="capture-actions">
+              <button type="submit" className="primary capture-submit" disabled={busy}>
+                {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
+              </button>
+            </div>
           </form>
+
+          <details className="capture-tools">
+            <summary>
+              <span>数据主权、同步与维护</span>
+              <small>导出 / 恢复 / 同步</small>
+            </summary>
 
           <div className="divider" />
 
@@ -2162,6 +2208,7 @@ export default function App() {
               </button>
             ) : null}
           </div>
+          </details>
 
           <div className="divider" />
 
