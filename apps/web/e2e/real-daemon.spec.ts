@@ -53,6 +53,11 @@ test.describe("real daemon", () => {
 
     await expect(page.getByText("UI created card")).toBeVisible();
     await expect(page.locator("#title")).toHaveValue("");
+
+    await page.getByRole("button", { name: "删除", exact: true }).first().click();
+    await expect(page.locator(".confirm-dialog")).toBeVisible();
+    await page.getByRole("button", { name: "移入回收站", exact: true }).click();
+    await expect(page.getByText("UI created card")).toHaveCount(0);
   });
 
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {

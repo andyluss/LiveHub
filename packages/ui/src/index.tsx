@@ -151,6 +151,55 @@ export function Modal({
   );
 }
 
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = "删除",
+  busy = false,
+  onConfirm,
+  onOpenChange,
+}: {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      className="confirm-dialog"
+      ariaLabel={title}
+    >
+      <div className="confirm-head">
+        <span className="confirm-icon" aria-hidden="true">!</span>
+        <div>
+          <p className="eyebrow">Confirm action</p>
+          <h3>{title}</h3>
+        </div>
+      </div>
+      <p className="confirm-message">{message}</p>
+      <div className="modal-actions">
+        <button type="button" onClick={() => onOpenChange(false)} disabled={busy}>
+          取消
+        </button>
+        <button
+          type="button"
+          className="danger-fill"
+          onClick={onConfirm}
+          disabled={busy}
+        >
+          {busy ? "处理中…" : confirmLabel}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function StatPill({ value, label }: { value: number; label: string }) {
   return (
     <XStack className="pill" items="center" gap={4}>

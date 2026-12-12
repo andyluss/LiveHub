@@ -94,6 +94,10 @@
 - 快照 schema v2，保留 lifecycle；v1 快照仍可导入。
 - ADR-0007、P1/P1.1 任务拆解与 UI 截图。
 
+### 改进
+
+- 删除集合/视图/peer/条目改用统一确认对话框，替代系统 `window.confirm`；包含危险操作样式、取消与处理中状态。
+
 ### 修复
 
 - 保存条目后页面空白：Tamagui 未配置动画驱动，Toast 触发 `Error 011`；补上 CSS animations driver，并增加 UI 保存回归 E2E。

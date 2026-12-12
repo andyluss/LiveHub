@@ -12,7 +12,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "pnpm dev --host 127.0.0.1 --port 4173",
+    command: "pnpm dev --host 127.0.0.1 --port 4173 --bypass-lock",
     url: "http://127.0.0.1:4173",
     reuseExistingServer: true,
     timeout: 60_000,

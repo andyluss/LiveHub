@@ -14,6 +14,7 @@ import {
   Badge,
   Banner,
   Brand,
+  ConfirmDialog,
   EmptyState,
   Modal,
   UiCheckbox,
@@ -185,6 +186,13 @@ function initialPalette(): Palette {
     : "livehub";
 }
 
+type ConfirmRequest = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  action: () => void | Promise<void>;
+};
+
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -283,6 +291,8 @@ export default function App() {
   const [view, setView] = useState<View>("active");
   const [editing, setEditing] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [status, setStatus] = useState("正在连接本地 daemon…");
   const [error, setError] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialThemeMode);
@@ -471,6 +481,23 @@ export default function App() {
     setActiveQuery("");
   }
 
+  function askConfirm(request: ConfirmRequest) {
+    setConfirmRequest(request);
+  }
+
+  async function handleConfirm() {
+    if (!confirmRequest) return;
+    setConfirmBusy(true);
+    try {
+      await confirmRequest.action();
+      setConfirmRequest(null);
+    } catch (err) {
+      setError(asMessage(err));
+    } finally {
+      setConfirmBusy(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!title.trim()) {
@@ -655,8 +682,14 @@ export default function App() {
     }
   }
 
-  async function handleDeleteCollection(collection: Collection) {
-    if (!window.confirm(`删除集合 “${collection.name}”？条目上的集合标记也会移除。`)) {
+  async function handleDeleteCollection(collection: Collection, confirmed = false) {
+    if (!confirmed) {
+      askConfirm({
+        title: "删除集合？",
+        message: `“${collection.name}”会从所有条目上移除，但条目本身会保留。`,
+        confirmLabel: "删除集合",
+        action: () => handleDeleteCollection(collection, true),
+      });
       return;
     }
     setBusy(true);
@@ -701,12 +734,21 @@ export default function App() {
     }
   }
 
-  async function handleDeleteView() {
+  async function handleDeleteView(confirmed = false) {
     if (!activeViewId) {
       return;
     }
     const view = views.find((candidate) => candidate.id === activeViewId);
-    if (!view || !window.confirm(`删除视图 “${view.name}”？`)) {
+    if (!view) {
+      return;
+    }
+    if (!confirmed) {
+      askConfirm({
+        title: "删除视图？",
+        message: `“${view.name}”的保存筛选和排序会被移除，条目不受影响。`,
+        confirmLabel: "删除视图",
+        action: () => handleDeleteView(true),
+      });
       return;
     }
     setBusy(true);
@@ -1108,8 +1150,16 @@ export default function App() {
     }
   }
 
-  async function handleDeletePeer(id: string) {
-    if (!window.confirm("删除这个 peer？")) return;
+  async function handleDeletePeer(id: string, confirmed = false) {
+    if (!confirmed) {
+      askConfirm({
+        title: "删除同步 peer？",
+        message: "只会移除本机保存的 peer 配置，不会删除远端数据。",
+        confirmLabel: "删除 peer",
+        action: () => handleDeletePeer(id, true),
+      });
+      return;
+    }
     try {
       await deleteSyncPeer(id);
       setSyncPeers(await listSyncPeers());
@@ -1425,11 +1475,15 @@ export default function App() {
   async function handleLifecycle(
     item: Item,
     action: "archive" | "trash" | "restore",
+    confirmed = false,
   ): Promise<void> {
-    if (
-      action === "trash" &&
-      !window.confirm(`将「${item.title}」移入回收站？`)
-    ) {
+    if (action === "trash" && !confirmed) {
+      askConfirm({
+        title: "移入回收站？",
+        message: `“${item.title}”会被移入回收站，之后仍可恢复。`,
+        confirmLabel: "移入回收站",
+        action: () => handleLifecycle(item, "trash", true),
+      });
       return;
     }
 
@@ -2589,6 +2643,18 @@ export default function App() {
           />
         </Suspense>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmRequest !== null}
+        title={confirmRequest?.title ?? ""}
+        message={confirmRequest?.message ?? ""}
+        confirmLabel={confirmRequest?.confirmLabel}
+        busy={confirmBusy || busy}
+        onConfirm={() => void handleConfirm()}
+        onOpenChange={(open) => {
+          if (!open && !confirmBusy) setConfirmRequest(null);
+        }}
+      />
 
       {syncReport ? (
         <Modal

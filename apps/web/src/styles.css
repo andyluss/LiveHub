@@ -960,7 +960,7 @@ button.small.danger {
   align-items: flex-start;
   justify-content: center;
   padding-top: 12vh;
-  background: rgb(0 0 0 / 55%);
+  background: rgb(0 0 0 / 55%) !important;
   backdrop-filter: blur(4px);
 }
 
@@ -1041,6 +1041,68 @@ button.small.danger {
   justify-content: flex-end;
   gap: 0.4rem;
   margin-top: 0.75rem;
+}
+
+.modal.confirm-dialog {
+  width: min(430px, calc(100vw - 2rem));
+  padding: 1.1rem;
+}
+
+.confirm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+
+.confirm-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.confirm-head .eyebrow {
+  margin: 0 0 0.2rem;
+  color: var(--danger);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.confirm-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.confirm-message {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.confirm-dialog .modal-actions {
+  margin-top: 1.05rem;
+}
+
+button.danger-fill {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--danger-bg);
+  font-weight: 700;
+}
+
+button.danger-fill:hover:not(:disabled) {
+  filter: brightness(0.92);
 }
 
 .backup-list {
@@ -1820,6 +1882,12 @@ button:not(.is_View).ghost {
 
 button:not(.is_View).danger {
   color: var(--danger) !important;
+}
+
+button:not(.is_View).danger-fill {
+  background: var(--danger) !important;
+  color: var(--danger-bg) !important;
+  border-color: var(--danger) !important;
 }
 
 button.link-button,
