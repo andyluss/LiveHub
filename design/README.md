@@ -1,6 +1,6 @@
 # LiveHub Design
 
-> 状态：方案草案，待项目发起人决策  
+> 状态：Accepted（2026-12-12）  
 > 主方案：[00-设计系统方案.md](00-设计系统方案.md)  
 > 关联：[UI 组件库选型](../docs/02-UI组件库选型方案.md) · [ADR-0009](../docs/adr/0009-react-native-tamagui-dual-ui.md) · [UI 规则](../rules/L3-product/R-PROD-003-ui-accessibility.md)
 
@@ -8,33 +8,43 @@
 
 ## 当前内容
 
-- [设计系统方案（含决策选项）](00-设计系统方案.md)
+- [设计系统方案](00-设计系统方案.md)
+- [设计原则](principles.md)
+- [Quiet Instrument 决策](decisions/DS-0001-quiet-instrument.md)
+- [静态样张](preview/index.html)
+- Foundations：[颜色](foundations/color.md) · [字体](foundations/typography.md) · [间距](foundations/spacing.md) · [动效](foundations/motion.md)
+- Components：[Button](components/button.md) · [Input](components/input.md) · [Dialog](components/dialog.md)
+- Patterns：[快速捕获](patterns/capture.md) · [搜索](patterns/search.md) · [破坏性操作](patterns/destructive.md)
 
-## 建议的后续结构
+## 当前落地范围
+
+已落地：
+
+- 设计原则与 Quiet Instrument 决策；
+- 颜色/字体/间距/动效 foundations；
+- Button / Input / Dialog 规格；
+- 捕获 / 搜索 / 破坏性操作 patterns；
+- `packages/tokens` 的 semantic colors、typography、shadows、motion、zIndex、breakpoints、density；
+- 可离线打开的 [静态样张](preview/index.html)。
+
+渐进落地：
+
+- `apps/web` 的历史 CSS 变量向 semantic token 迁移；
+- 更多 primitives/patterns 规格；
+- 视觉回归基线与设计评审门。
+
+## 结构
 
 ```text
 design/
   README.md
   00-设计系统方案.md
-  principles.md              # 设计原则与语气
-  foundations/
-    color.md                 # 颜色、语义色、对比度
-    typography.md            # 字体、字号、行高、中文排版
-    spacing.md               # 间距、密度、圆角、阴影
-    motion.md                # 动效、减少动态
-    iconography.md           # 图标与插画
-  components/
-    button.md
-    input.md
-    dialog.md
-    ...
-  patterns/
-    capture.md               # 快速捕获
-    search.md                # 搜索/筛选
-    destructive.md           # 删除/覆盖确认
-    ...
-  decisions/                 # 设计决策记录（DS-ADR）
-  preview/                   # 可离线打开的静态样张（可选）
+  principles.md
+  foundations/{color,typography,spacing,motion}.md
+  components/{button,input,dialog}.md
+  patterns/{capture,search,destructive}.md
+  decisions/
+  preview/
 ```
 
-第一阶段只写方案；结构在决策后按选项落地，不预先创建空目录。
+后续只新增真正有内容的目录，不预建空壳。

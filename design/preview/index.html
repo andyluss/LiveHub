@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="LiveHub Quiet Instrument 设计系统静态样张：原则、token、组件与模式。" />
+<title>LiveHub Design · Quiet Instrument</title>
+<style>
+/* Specimen only. Keep values mirrored with packages/tokens. */
+:root {
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --canvas: #f4f6f8;
+  --surface: #ffffff;
+  --surface-raised: #f7f9fb;
+  --surface-muted: #eef3f8;
+  --border: #dbe2ea;
+  --border-strong: #c2ccd8;
+  --text: #16202b;
+  --text-muted: #5c6a7a;
+  --text-faint: #8592a3;
+  --accent: #0369a1;
+  --accent-strong: #075985;
+  --accent-ink: #f0f9ff;
+  --danger: #b91c1c;
+  --danger-surface: #fef2f2;
+  --success: #15803d;
+  --shadow-raised: 0 8px 24px rgb(20 44 78 / 8%);
+  --shadow-overlay: 0 18px 50px rgb(20 44 78 / 14%);
+  --shadow-modal: 0 24px 70px rgb(0 0 0 / 32%);
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0b0d10;
+  --surface: #151a21;
+  --surface-raised: #12161b;
+  --surface-muted: #1a2028;
+  --border: #2a3440;
+  --border-strong: #3a4655;
+  --text: #e8edf3;
+  --text-muted: #8f9bab;
+  --text-faint: #667386;
+  --accent: #7dd3fc;
+  --accent-strong: #38bdf8;
+  --accent-ink: #06202b;
+  --danger: #fda4af;
+  --danger-surface: #3b1219;
+  --success: #86efac;
+  --shadow-raised: 0 8px 24px rgb(0 0 0 / 22%);
+  --shadow-overlay: 0 18px 50px rgb(0 0 0 / 35%);
+  --shadow-modal: 0 24px 70px rgb(0 0 0 / 55%);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); }
+.header {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 1rem;
+  min-height: 64px; padding: 0 1.5rem;
+  background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+.brand { display: flex; align-items: center; gap: .65rem; font-weight: 700; color: var(--text); text-decoration: none; }
+.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: .8rem; font-weight: 800; }
+.brand small { display: block; color: var(--text-muted); font-size: .62rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+.header nav { display: flex; gap: .35rem; margin-left: auto; }
+.header nav a { padding: .35rem .65rem; border-radius: var(--radius-full); color: var(--text-muted); text-decoration: none; font-size: .78rem; }
+.header nav a:hover { background: var(--surface-raised); color: var(--text); }
+.theme { border: 1px solid var(--border); border-radius: var(--radius-full); padding: .35rem .65rem; background: var(--surface); color: var(--text-muted); cursor: pointer; font: inherit; font-size: .72rem; }
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1280px; margin: 0 auto; }
+.sidebar { position: sticky; top: 64px; align-self: start; padding: 2rem 1rem 2rem 1.5rem; }
+.sidebar-label { margin: 0 0 .5rem; color: var(--text-faint); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; }
+.toc { display: flex; flex-direction: column; gap: .15rem; }
+.toc a { padding: .3rem .55rem; border-left: 2px solid transparent; color: var(--text-muted); text-decoration: none; font-size: .76rem; }
+.toc a:hover, .toc a.active { border-left-color: var(--accent); background: var(--surface-raised); color: var(--text); }
+.main { min-width: 0; padding: 2rem 1.5rem 5rem; }
+.hero { padding: 1.5rem 0 2.5rem; }
+.eyebrow { margin: 0 0 .7rem; color: var(--accent); font-size: .64rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+h1 { max-width: 14ch; margin: 0; font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1.1; letter-spacing: -.03em; }
+.gradient { color: var(--accent); }
+.lede { max-width: 62ch; margin: 1rem 0 1.2rem; color: var(--text-muted); font-size: .95rem; }
+.badges { display: flex; flex-wrap: wrap; gap: .4rem; }
+.badge { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .55rem; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--text-muted); font-size: .68rem; }
+.badge.accent { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--surface-muted); color: var(--accent); }
+.badge.good { color: var(--success); }
+section { padding: 1.6rem 0; border-top: 1px solid var(--border); }
+h2 { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .55rem; font-size: 1.2rem; }
+.num { color: var(--text-faint); font-family: var(--font-mono); font-size: .68rem; font-weight: 500; }
+.lead { max-width: 68ch; margin: 0 0 1rem; color: var(--text-muted); }
+.grid { display: grid; gap: .7rem; }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: .9rem; }
+.card h3 { margin: 0 0 .3rem; font-size: .88rem; }
+.card p { margin: 0; color: var(--text-muted); font-size: .78rem; }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.swatch { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.swatch-color { height: 46px; }
+.swatch-meta { padding: .4rem .5rem; }
+.swatch-meta strong { display: block; font-size: .68rem; }
+.swatch-meta code { color: var(--text-faint); font-size: .6rem; }
+.type-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px dashed var(--border); }
+.type-row:last-child { border-bottom: 0; }
+.type-sample.display { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.type-sample.title { font-size: 20px; font-weight: 650; }
+.type-sample.subtitle { font-size: 16px; font-weight: 600; }
+.type-sample.body { font-size: 14px; }
+.type-sample.caption { font-size: 11px; color: var(--text-muted); }
+.type-row code { color: var(--text-faint); font-size: .62rem; }
+.space-row { display: flex; align-items: center; gap: .7rem; padding: .35rem 0; }
+.space-bar { height: 10px; border-radius: 3px; background: var(--accent); opacity: .75; }
+.space-row code { width: 5.5rem; color: var(--text-faint); font-size: .65rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { font: inherit; cursor: pointer; }
+.btn { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: .48rem .8rem; background: var(--surface-muted); color: var(--text); font-size: .78rem; }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
+.btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+.btn.danger-fill { border-color: var(--danger); background: var(--danger); color: var(--danger-surface); font-weight: 700; }
+.field { display: flex; flex-direction: column; gap: .3rem; margin-bottom: .7rem; }
+.field label { color: var(--text-muted); font-size: .7rem; }
+.field input { width: 100%; padding: .55rem .65rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: .82rem; }
+.field input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field .hint { color: var(--text-faint); font-size: .68rem; }
+.dialog-demo { max-width: 420px; padding: 1rem; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-overlay); }
+.confirm-head { display: flex; gap: .7rem; align-items: flex-start; }
+.confirm-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--danger-surface); color: var(--danger); font-weight: 800; }
+.dialog-demo h3 { margin: .1rem 0 0; font-size: .95rem; }
+.dialog-demo p { margin: .65rem 0 0; color: var(--text-muted); font-size: .78rem; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .9rem; }
+.capture { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: .8rem; }
+.capture-panel { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: .9rem; }
+.capture-panel h3 { margin: 0 0 .5rem; font-size: .85rem; }
+.capture-panel .field:last-of-type { margin-bottom: .5rem; }
+.capture-panel textarea { min-height: 72px; resize: vertical; }
+.search-demo { display: flex; gap: .4rem; align-items: center; padding: .55rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-muted); font-size: .8rem; }
+.key { padding: .05rem .3rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-muted); color: var(--text-faint); font-family: var(--font-mono); font-size: .62rem; }
+.facets { display: flex; gap: .3rem; margin-top: .5rem; }
+.facet { padding: .18rem .45rem; border: 1px solid var(--border); border-radius: var(--radius-full); color: var(--text-muted); font-size: .65rem; }
+.facet.active { border-color: var(--accent); background: var(--surface-muted); color: var(--accent); }
+.hint { color: var(--text-faint); font-size: .72rem; }
+.code { padding: .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-muted); font-family: var(--font-mono); font-size: .68rem; overflow: auto; }
+.footer { max-width: 1280px; margin: 0 auto; padding: 1.5rem; border-top: 1px solid var(--border); color: var(--text-faint); font-size: .68rem; display: flex; justify-content: space-between; gap: 1rem; }
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; padding: 1rem 1.5rem 0; }
+  .toc { flex-direction: row; flex-wrap: wrap; }
+  .toc a { border-left: 0; border-bottom: 2px solid transparent; }
+  .toc a:hover, .toc a.active { border-left-color: transparent; border-bottom-color: var(--accent); }
+  .grid.three, .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .header { padding: 0 1rem; }
+  .header nav { display: none; }
+  .main { padding: 1.2rem 1rem 3rem; }
+  .grid.two, .grid.three, .capture { grid-template-columns: 1fr; }
+  .swatches { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="header">
+  <a class="brand" href="../README.md"><span class="brand-mark">LH</span><span>LiveHub <small>Design</small></span></a>
+  <nav aria-label="页面导航">
+    <a href="../00-设计系统方案.md">方案</a>
+    <a href="../principles.md">原则</a>
+    <a href="../foundations/color.md">Foundations</a>
+    <a href="../components/button.md">Components</a>
+  </nav>
+  <button class="theme" id="theme" type="button">深色</button>
+</header>
+<div class="shell">
+  <aside class="sidebar">
+    <p class="sidebar-label">本页目录</p>
+    <nav class="toc" aria-label="样张目录">
+      <a href="#principles">原则</a>
+      <a href="#color">颜色</a>
+      <a href="#type">字体</a>
+      <a href="#space">间距</a>
+      <a href="#buttons">按钮</a>
+      <a href="#forms">输入</a>
+      <a href="#dialogs">对话框</a>
+      <a href="#patterns">模式</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <section class="hero" id="principles">
+      <p class="eyebrow">Quiet Instrument · Design Specimen</p>
+      <h1>安静，清晰，<br /><span class="gradient">可恢复。</span></h1>
+      <p class="lede">LiveHub 的设计系统不是一套组件皮肤，而是一组关于信息、节奏和可信度的决策。低噪音表面、准确的状态色、键盘优先、破坏性操作可恢复。</p>
+      <div class="badges">
+        <span class="badge accent">Quiet Instrument</span>
+        <span class="badge">Token-first</span>
+        <span class="badge">Web / Tauri / Expo</span>
+        <span class="badge good">WCAG 2.2 AA</span>
+        <span class="badge">克制动效</span>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="num">01</span>原则</h2>
+      <p class="lead">任务优先于装饰；可读性优先于“高级感”；可恢复优先于炫技。</p>
+      <div class="grid three">
+        <div class="card"><h3>任务优先</h3><p>捕获、找到、理解、恢复更快。</p></div>
+        <div class="card"><h3>安静清晰</h3><p>层级靠间距、字号、边框，不靠堆阴影。</p></div>
+        <div class="card"><h3>可恢复</h3><p>删除/覆盖必须确认，错误给下一步。</p></div>
+        <div class="card"><h3>键盘与 IME</h3><p>关键路径可键盘完成，中文输入不误触。</p></div>
+        <div class="card"><h3>本地可信</h3><p>清楚展示本地/同步/审计状态。</p></div>
+        <div class="card"><h3>可演进</h3><p>token 有版本，组件有废弃路径。</p></div>
+      </div>
+    </section>
+
+    <section id="color">
+      <h2><span class="num">02</span>颜色</h2>
+      <p class="lead">语义色 <code>semanticColors</code> 是唯一入口；调色板只 remap 语义，不改组件。</p>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch-color" style="background:var(--canvas)"></div><div class="swatch-meta"><strong>canvas</strong><code>--lh-color-canvas</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--surface)"></div><div class="swatch-meta"><strong>surface</strong><code>--lh-color-surface</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--surface-raised)"></div><div class="swatch-meta"><strong>surfaceRaised</strong><code>--lh-color-surface-raised</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--surface-muted)"></div><div class="swatch-meta"><strong>surfaceMuted</strong><code>--lh-color-surface-muted</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--border)"></div><div class="swatch-meta"><strong>border</strong><code>--lh-color-border</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--text)"></div><div class="swatch-meta"><strong>text</strong><code>--lh-color-text</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--accent)"></div><div class="swatch-meta"><strong>accent</strong><code>--lh-color-accent</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--danger)"></div><div class="swatch-meta"><strong>danger</strong><code>--lh-color-danger</code></div></div>
+      </div>
+    </section>
+
+    <section id="type">
+      <h2><span class="num">03</span>字体</h2>
+      <div class="type-row"><span class="type-sample display">信息流</span><code>display · 26 / 1.2</code></div>
+      <div class="type-row"><span class="type-sample title">快速捕获</span><code>title · 20 / 1.3</code></div>
+      <div class="type-row"><span class="type-sample subtitle">今天要记住什么？</span><code>subtitle · 16 / 1.4</code></div>
+      <div class="type-row"><span class="type-sample body">中文正文保持 1.6 行高，长文本优先可读，不为“高级感”牺牲对比度。</span><code>body · 14 / 1.6</code></div>
+      <div class="type-row"><span class="type-sample caption">2026-12-12 · 本地优先</span><code>caption · 11 / 1.4</code></div>
+    </section>
+
+    <section id="space">
+      <h2><span class="num">04</span>间距与形状</h2>
+      <p class="lead">4px 基准；圆角 sm/md/lg/full；阴影只用于离开页面的层。</p>
+      <div class="space-row"><code>xs · 4</code><span class="space-bar" style="width:4px"></span></div>
+      <div class="space-row"><code>sm · 8</code><span class="space-bar" style="width:8px"></span></div>
+      <div class="space-row"><code>md · 12</code><span class="space-bar" style="width:12px"></span></div>
+      <div class="space-row"><code>lg · 16</code><span class="space-bar" style="width:16px"></span></div>
+      <div class="space-row"><code>xl · 24</code><span class="space-bar" style="width:24px"></span></div>
+      <div class="space-row"><code>xxl · 32</code><span class="space-bar" style="width:32px"></span></div>
+    </section>
+
+    <section id="buttons">
+      <h2><span class="num">05</span>按钮</h2>
+      <p class="lead">一屏一个 primary；危险操作使用文字动词，不只靠红色。</p>
+      <div class="buttons">
+        <button class="btn primary" type="button">保存条目</button>
+        <button class="btn" type="button">取消</button>
+        <button class="btn ghost" type="button">更多</button>
+        <button class="btn danger" type="button">移入回收站</button>
+        <button class="btn danger-fill" type="button">删除集合</button>
+        <button class="btn" type="button" disabled>处理中…</button>
+      </div>
+    </section>
+
+    <section id="forms">
+      <h2><span class="num">06</span>输入</h2>
+      <div class="grid two">
+        <div>
+          <div class="field"><label for="demo-title">标题</label><input id="demo-title" value="今天要记住什么？" /></div>
+          <div class="field"><label for="demo-search">搜索</label><input id="demo-search" value="tag:rust AND 本地优先" /></div>
+          <p class="hint">label 不依赖 placeholder；focus 使用 2px accent outline。</p>
+        </div>
+        <div class="capture-panel">
+          <h3>快速捕获</h3>
+          <div class="field"><label for="demo-body">内容</label><textarea id="demo-body" rows="4">空条目也应直接有一个可输入的段落块。</textarea></div>
+          <button class="btn primary" type="button">保存条目</button>
+          <p class="hint">保存失败保留全部输入；保存成功清空并回到标题。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="dialogs">
+      <h2><span class="num">07</span>对话框</h2>
+      <p class="lead">标题说明做什么，确认按钮使用动词，后果必须写清楚。</p>
+      <div class="dialog-demo">
+        <div class="confirm-head"><span class="confirm-icon">!</span><div><p class="eyebrow" style="margin-bottom:.15rem">Confirm action</p><h3>移入回收站？</h3></div></div>
+        <p>“项目周报”会被移入回收站，之后仍可恢复。</p>
+        <div class="dialog-actions"><button class="btn" type="button">取消</button><button class="btn danger-fill" type="button">移入回收站</button></div>
+      </div>
+    </section>
+
+    <section id="patterns">
+      <h2><span class="num">08</span>模式</h2>
+      <div class="capture">
+        <div class="capture-panel">
+          <h3>搜索与筛选</h3>
+          <div class="search-demo"><span>⌕</span><span>搜索… 支持 AND/OR/NOT</span><span class="key">/</span></div>
+          <div class="facets"><span class="facet active">active 8</span><span class="facet">archived 2</span><span class="facet">trashed 1</span></div>
+          <p class="hint">“全部”显式请求全部生命周期；facet 数字与列表必须一致。</p>
+        </div>
+        <div class="capture-panel">
+          <h3>本地可信</h3>
+          <p class="hint">本地 · 3 条目 / 5 事件<br />同步：已连接 · 向量 2 设备<br />审计链：完整</p>
+          <div class="code">head 8223e9 · #5</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<footer class="footer"><span>LiveHub Design · Quiet Instrument · v0.1</span><span>token-first · accessible · calm</span></footer>
+<script>
+(() => {
+  const root = document.documentElement;
+  const button = document.querySelector("#theme");
+  const saved = localStorage.getItem("livehub.design.theme");
+  if (saved === "dark" || saved === "light") root.dataset.theme = saved;
+  const update = () => {
+    const dark = root.dataset.theme === "dark";
+    button.textContent = dark ? "浅色" : "深色";
+  };
+  button.addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    localStorage.setItem("livehub.design.theme", next);
+    update();
+  });
+  update();
+  const links = [...document.querySelectorAll(".toc a")];
+  const sections = links.map((link) => document.querySelector(link.getAttribute("href"))).filter(Boolean);
+  if ("IntersectionObserver" in window && sections.length) {
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (!visible.length) return;
+      const id = `#${visible[0].target.id}`;
+      links.forEach((link) => link.classList.toggle("active", link.getAttribute("href") === id));
+    }, { rootMargin: "-18% 0px -70% 0px", threshold: [0, 1] });
+    sections.forEach((section) => observer.observe(section));
+  }
+})();
+</script>
+</body>
+</html>
