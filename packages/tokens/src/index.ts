@@ -266,6 +266,7 @@ export type SemanticColors = {
   danger: string;
   dangerSurface: string;
   success: string;
+  overlay: string;
 };
 
 function semanticFromBase(base: {
@@ -301,6 +302,7 @@ function semanticFromBase(base: {
     danger: base.danger,
     dangerSurface: base.dangerBackground,
     success: base.success,
+    overlay: "rgb(0 0 0 / 55%)",
   };
 }
 
@@ -321,6 +323,7 @@ function semanticFromPalette(base: PaletteColors): SemanticColors {
     danger: base.danger,
     dangerSurface: base.dangerBackground,
     success: base.success,
+    overlay: "rgb(0 0 0 / 55%)",
   };
 }
 
@@ -415,6 +418,7 @@ export function semanticCssVariables(colors: SemanticColors): Record<string, str
     "--lh-color-danger": colors.danger,
     "--lh-color-danger-surface": colors.dangerSurface,
     "--lh-color-success": colors.success,
+    "--lh-color-overlay": colors.overlay,
     "--lh-shadow-raised": shadows.raised,
     "--lh-shadow-overlay": shadows.overlay,
     "--lh-shadow-modal": shadows.modal,
