@@ -56,6 +56,7 @@ test.describe("real daemon", () => {
 
     await expect(page.getByText("UI created card")).toBeVisible();
     await expect(page.locator("#title")).toHaveValue("");
+    await expect(page.locator("#title")).toBeFocused();
 
     await page.getByRole("button", { name: "删除", exact: true }).first().click();
     await expect(page.locator(".confirm-dialog")).toBeVisible();

@@ -621,6 +621,7 @@ export default function App() {
       setEditing(null);
       setQuery("");
       await refresh();
+      window.requestAnimationFrame(() => titleInput.current?.focus());
     } catch (err) {
       setError(asMessage(err));
     } finally {
