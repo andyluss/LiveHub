@@ -258,7 +258,9 @@ textarea {
   top: calc(100% + 0.45rem);
   right: 0;
   z-index: 70;
-  width: min(320px, calc(100vw - 2rem));
+  width: min(380px, calc(100vw - 2rem));
+  max-height: 70vh;
+  overflow: auto;
   padding: 0.8rem;
   border: 1px solid var(--lh-color-border-strong);
   border-radius: var(--lh-radius-md);
@@ -303,6 +305,19 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.35rem;
   margin-top: 0.35rem;
+}
+
+.experience-options.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.experience-options.palettes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.experience-options.three .experience-option {
+  align-items: center;
+  text-align: center;
 }
 
 .experience-option {

@@ -1699,6 +1699,10 @@ export default function App() {
     );
   }
 
+  const themeModeLabel =
+    themeMode === "auto" ? "自动" : themeMode === "light" ? "浅色" : "深色";
+  const paletteLabel =
+    PALETTE_OPTIONS.find((option) => option.value === palette)?.label ?? "LiveHub";
   const providerTheme =
     palette === "livehub" ? theme : (`${palette}_${theme}` as string);
 
@@ -1735,16 +1739,6 @@ export default function App() {
           subtitle="local-first information hub · P1.95"
         />
         <div className="topbar-meta">
-          <label className="topbar-control">
-            <span>配色</span>
-            <UiSelect
-              ariaLabel="配色"
-              value={palette}
-              onChange={(value) => setPalette(value as Palette)}
-              width={132}
-              options={PALETTE_OPTIONS}
-            />
-          </label>
           <div className="topbar-control experience-control" ref={experienceRef}>
             <span>体验</span>
             <button
@@ -1754,6 +1748,10 @@ export default function App() {
               aria-expanded={experienceOpen}
               onClick={() => setExperienceOpen((open) => !open)}
             >
+              <span>{themeModeLabel}</span>
+              <span className="experience-separator" aria-hidden="true">·</span>
+              <span>{paletteLabel}</span>
+              <span className="experience-separator" aria-hidden="true">·</span>
               <span>{density === "comfortable" ? "舒适" : "紧凑"}</span>
               <span className="experience-separator" aria-hidden="true">·</span>
               <span>{liveliness === "calm" ? "安静" : "活泼"}</span>
@@ -1774,6 +1772,42 @@ export default function App() {
                     关闭
                   </button>
                 </div>
+                <fieldset className="experience-group">
+                  <legend>主题</legend>
+                  <div className="experience-options three">
+                    {([
+                      ["auto", "自动"],
+                      ["light", "浅色"],
+                      ["dark", "深色"],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`experience-option ${themeMode === value ? "active" : ""}`}
+                        aria-pressed={themeMode === value}
+                        onClick={() => setThemeMode(value)}
+                      >
+                        <strong>{label}</strong>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="experience-group">
+                  <legend>配色</legend>
+                  <div className="experience-options palettes">
+                    {PALETTE_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={`experience-option ${palette === option.value ? "active" : ""}`}
+                        aria-pressed={palette === option.value}
+                        onClick={() => setPalette(option.value)}
+                      >
+                        <strong>{option.label}</strong>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
                 <fieldset className="experience-group">
                   <legend>密度</legend>
                   <div className="experience-options">
@@ -1833,20 +1867,6 @@ export default function App() {
               </div>
             ) : null}
           </div>
-          <label className="topbar-control">
-            <span>主题</span>
-            <UiSelect
-              ariaLabel="主题"
-              value={themeMode}
-              onChange={(value) => setThemeMode(value as "auto" | "light" | "dark")}
-              width={96}
-              options={[
-                { value: "auto", label: "自动" },
-                { value: "light", label: "浅色" },
-                { value: "dark", label: "深色" },
-              ]}
-            />
-          </label>
           <details className="shortcut-settings">
             <summary className="ghost">快捷键</summary>
             <div className="shortcut-panel">

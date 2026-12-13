@@ -1,36 +1,39 @@
 import { expect, test } from "@playwright/test";
 
-test("switches theme auto, light and dark", async ({ page }) => {
-  await page.goto("/");
+async function openExperience(page: import("@playwright/test").Page) {
+  await page.locator(".experience-trigger").click();
+  return page.getByRole("dialog", { name: "体验设置" });
+}
 
-  const theme = page.getByRole("combobox", { name: "主题", exact: true });
-  await expect(theme).toContainText("自动");
+test("switches theme auto, light and dark from experience", async ({ page }) => {
+  await page.goto("/");
+  const trigger = page.locator(".experience-trigger");
+  await expect(trigger).toContainText("自动");
 
   const activeTab = page.getByRole("button", { name: "活跃" });
   await expect(activeTab).toHaveCSS("color", "rgb(255, 255, 255)");
 
-  await theme.click();
-  await page.getByText("浅色", { exact: true }).last().click();
+  const panel = await openExperience(page);
+  await panel.getByRole("button", { name: /^浅色/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-  await theme.click();
-  await page.getByText("深色", { exact: true }).last().click();
+  await panel.getByRole("button", { name: /^深色/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-  await theme.click();
-  await page.getByText("自动", { exact: true }).last().click();
+  await panel.getByRole("button", { name: /^自动/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
-test("switches palette and persists it", async ({ page }) => {
+test("switches palette and persists it from experience", async ({ page }) => {
   await page.goto("/");
-  const palette = page.getByLabel("配色");
-  await expect(palette).toHaveText(/LiveHub/);
+  const trigger = page.locator(".experience-trigger");
+  await expect(trigger).toContainText("LiveHub");
 
-  await palette.click();
-  await page.getByText("Nord", { exact: true }).last().click();
+  const panel = await openExperience(page);
+  await panel.getByRole("button", { name: /^Nord/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-palette", "nord");
 
   await page.reload();
-  await expect(page.getByLabel("配色")).toHaveText(/Nord/);
+  await expect(trigger).toContainText("Nord");
   await expect(page.locator("html")).toHaveAttribute("data-palette", "nord");
 });
