@@ -1947,6 +1947,7 @@ button.danger-fill:hover:not(:disabled) {
 
 .layout-switch {
   display: inline-flex;
+  gap: 2px;
   padding: 2px;
   border: 1px solid var(--lh-color-border);
   border-radius: 8px;

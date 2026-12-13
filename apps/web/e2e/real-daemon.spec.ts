@@ -238,7 +238,8 @@ test.describe("real daemon", () => {
     await expect(card).toBeVisible();
 
     await page.getByRole("button", { name: "看板" }).click();
-    await page.getByLabel("分组").selectOption("tag");
+    await page.getByRole("combobox", { name: "分组" }).click();
+    await page.getByText("标签", { exact: true }).last().click();
     await expect(page.getByRole("heading", { name: "rust" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "已归档" })).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: "显示 #rust 列" })).toBeVisible();

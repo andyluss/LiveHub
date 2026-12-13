@@ -2398,19 +2398,21 @@ export default function App() {
           {layout === "board" ? (
             <div className="board-toolbar" role="group" aria-label="看板设置">
               <div className="toolbar-group">
-                <label className="toolbar-label" htmlFor="group-by">分组</label>
-                <select
-                  id="group-by"
+                <span className="toolbar-label">分组</span>
+                <UiSelect
+                  ariaLabel="分组"
                   value={groupBy}
-                  onChange={(event) => {
-                    setGroupBy(event.target.value as BoardGroupBy);
+                  onChange={(value) => {
+                    setGroupBy(value as BoardGroupBy);
                     setVisibleGroupColumns([]);
                   }}
-                >
-                  <option value="lifecycle">状态</option>
-                  <option value="tag">标签</option>
-                  <option value="collection">集合</option>
-                </select>
+                  width={110}
+                  options={[
+                    { value: "lifecycle", label: "状态" },
+                    { value: "tag", label: "标签" },
+                    { value: "collection", label: "集合" },
+                  ]}
+                />
               </div>
               <div className="toolbar-group">
                 <span className="toolbar-label">列</span>
