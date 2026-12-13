@@ -11,6 +11,7 @@ LiveHub 是一个 local-first、可审计、可组合的个人与小团队“信
 - API 参考：[docs/api.md](docs/api.md)
 - 当前可用：[docs/01-当前可用.md](docs/01-当前可用.md)
 - 理论文章：[docs/theory/README.md](docs/theory/README.md)
+- 未来提案：[docs/proposals/README.md](docs/proposals/README.md)
 - 演示文档：[使用指南](brief/GUIDE.html) · [项目概览](brief/PROJECT.html)
 - 发布文档：[docs/release.md](docs/release.md) · [更新/签名脚手架](docs/release-updater.md)
 - 规则中心：[rules/README.md](rules/README.md)
