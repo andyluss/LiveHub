@@ -255,7 +255,6 @@ export default function App() {
   const [sort, setSort] = useState("updated");
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
-  const [filterCollectionId, setFilterCollectionId] = useState("");
   const [facets, setFacets] = useState<Facets | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<("active" | "archived" | "trashed")[]>(
     () => {
@@ -482,7 +481,7 @@ export default function App() {
 
   useEffect(() => {
     void refresh(view);
-  }, [view, sort, filterTag, filterCollection, filterCollectionId]);
+  }, [view, sort, filterTag, filterCollection]);
 
   async function refresh(currentView: View = view): Promise<void> {
     try {
@@ -501,8 +500,7 @@ export default function App() {
           listItems({
             lifecycle: currentView,
             tag: filterTag || undefined,
-            collection: filterCollectionId ? undefined : filterCollection || undefined,
-            collectionId: filterCollectionId || undefined,
+            collection: filterCollection || undefined,
             sort,
             limit: 100,
           }),
@@ -641,9 +639,7 @@ export default function App() {
     setQuery(trimmed);
     const filters: string[] = [];
     if (filterTag) filters.push(`tag:${filterTag}`);
-    if (filterCollectionId) {
-      filters.push(`collection_id:${filterCollectionId}`);
-    } else if (filterCollection) {
+    if (filterCollection) {
       filters.push(`collection:${filterCollection}`);
     }
     const effective = filters.length
@@ -1690,6 +1686,46 @@ export default function App() {
   const displayItems: SearchPageItem[] = activeQuery
     ? searchResults
     : items.map((item) => ({ item, score: 0, highlights: [] }));
+  const lifecycleCounts = new Map(
+    (facets?.lifecycle ?? []).map((facet) => [facet.value, facet.count]),
+  );
+  const allLifecycleCount = (facets?.lifecycle ?? []).reduce(
+    (total, facet) => total + facet.count,
+    0,
+  );
+  const tagCounts = new Map((facets?.tags ?? []).map((facet) => [facet.value, facet.count]));
+  const tagOptions = [
+    { value: "__all", label: "全部标签" },
+    ...(facets?.tags ?? []).map((facet) => ({
+      value: facet.value,
+      label: `#${facet.value} (${facet.count})`,
+    })),
+    ...(filterTag && !tagCounts.has(filterTag)
+      ? [{ value: filterTag, label: filterTag }]
+      : []),
+  ];
+  const collectionCounts = new Map(
+    (facets?.collections ?? []).map((facet) => [facet.value, facet.count]),
+  );
+  const collectionOptions = [
+    { value: "__all", label: "全部集合" },
+    ...collectionsList.map((collection) => ({
+      value: collection.name,
+      label: collectionCounts.has(collection.name)
+        ? `${collection.name} (${collectionCounts.get(collection.name)})`
+        : collection.name,
+    })),
+    ...(filterCollection &&
+    !collectionsList.some((collection) => collection.name === filterCollection)
+      ? [{ value: filterCollection, label: filterCollection }]
+      : []),
+  ];
+  const hasActiveFilters = Boolean(filterTag || filterCollection);
+  const clearFilters = () => {
+    setFilterTag("");
+    setFilterCollection("");
+    setActiveViewId(null);
+  };
 
   const paletteCommands: PaletteCommand[] = [
     { label: "新建条目", key: "N", run: newItem },
@@ -2141,43 +2177,113 @@ export default function App() {
           </div>
 
           <nav className="view-tabs" aria-label="条目状态">
-            {VIEWS.map((candidate) => (
-              <UiButton
-                key={candidate.id}
-                className={view === candidate.id ? "active" : ""}
-                ariaPressed={view === candidate.id}
-                active={view === candidate.id}
-                onPress={() => changeView(candidate.id)}
-              >
-                {candidate.label}
-              </UiButton>
-            ))}
+            {VIEWS.map((candidate) => {
+              const count =
+                candidate.id === "all"
+                  ? allLifecycleCount
+                  : lifecycleCounts.get(candidate.id);
+              return (
+                <UiButton
+                  key={candidate.id}
+                  className={view === candidate.id ? "active" : ""}
+                  ariaPressed={view === candidate.id}
+                  ariaLabel={count !== undefined ? `${candidate.label}，${count} 条` : candidate.label}
+                  active={view === candidate.id}
+                  onPress={() => changeView(candidate.id)}
+                >
+                  {candidate.label}
+                  {count !== undefined ? (
+                    <span className="view-tab-count">{count}</span>
+                  ) : null}
+                </UiButton>
+              );
+            })}
           </nav>
 
-          <div className="view-bar">
-            <UiSelect
-              value={activeViewId ?? "temp"}
-              onChange={(value) => applyView(value === "temp" ? "" : value)}
-              ariaLabel="保存视图"
-              width={160}
-              options={[
-                { value: "temp", label: "临时视图" },
-                ...views.map((saved) => ({ value: saved.id, label: saved.name })),
-              ]}
-            />
-            <button type="button" className="small" onClick={() => void handleSaveView()} disabled={busy}>
-              保存视图
-            </button>
-            <button
-              type="button"
-              className="small danger"
-              onClick={() => void handleDeleteView()}
-              disabled={busy || !activeViewId}
-            >
-              删除视图
-            </button>
-            <label>
-              排序
+          <div className="view-toolbar" role="group" aria-label="视图工具">
+            <div className="toolbar-group">
+              <span className="toolbar-label">视图</span>
+              <UiSelect
+                value={activeViewId ?? "temp"}
+                onChange={(value) => applyView(value === "temp" ? "" : value)}
+                ariaLabel="保存视图"
+                width={110}
+                options={[
+                  { value: "temp", label: "临时视图" },
+                  ...views.map((saved) => ({ value: saved.id, label: saved.name })),
+                ]}
+              />
+              <button
+                type="button"
+                className="small"
+                aria-label="保存当前视图"
+                onClick={() => void handleSaveView()}
+                disabled={busy}
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                className="small danger"
+                aria-label="删除当前视图"
+                onClick={() => void handleDeleteView()}
+                disabled={busy || !activeViewId}
+              >
+                删除
+              </button>
+            </div>
+
+            <div className="toolbar-group">
+              <span className="toolbar-label">布局</span>
+              <div className="layout-switch" role="group" aria-label="视图布局">
+                {(["list", "table", "board"] as const).map((value) => (
+                  <UiButton
+                    key={value}
+                    className={layout === value ? "active" : ""}
+                    ariaPressed={layout === value}
+                    active={layout === value}
+                    onPress={() => {
+                      setLayout(value);
+                      if (value === "board" && view !== "all") changeView("all");
+                    }}
+                  >
+                    {value === "list" ? "列表" : value === "table" ? "表格" : "看板"}
+                  </UiButton>
+                ))}
+              </div>
+            </div>
+
+          </div>
+
+          <div className="filter-toolbar" role="group" aria-label="筛选">
+            <div className="toolbar-group">
+              <span className="toolbar-label">标签</span>
+              <UiSelect
+                value={filterTag || "__all"}
+                onChange={(value) => {
+                  setFilterTag(value === "__all" ? "" : value);
+                  setActiveViewId(null);
+                }}
+                ariaLabel="标签筛选"
+                width={160}
+                options={tagOptions}
+              />
+            </div>
+            <div className="toolbar-group">
+              <span className="toolbar-label">集合</span>
+              <UiSelect
+                value={filterCollection || "__all"}
+                onChange={(value) => {
+                  setFilterCollection(value === "__all" ? "" : value);
+                  setActiveViewId(null);
+                }}
+                ariaLabel="集合筛选"
+                width={160}
+                options={collectionOptions}
+              />
+            </div>
+            <div className="toolbar-group">
+              <span className="toolbar-label">排序</span>
               <UiSelect
                 value={sort}
                 onChange={(value) => {
@@ -2185,7 +2291,7 @@ export default function App() {
                   setActiveViewId(null);
                 }}
                 ariaLabel="排序"
-                width={140}
+                width={100}
                 options={[
                   { value: "updated", label: "更新时间" },
                   { value: "created", label: "创建时间" },
@@ -2193,64 +2299,68 @@ export default function App() {
                   { value: "relevance", label: "相关度（搜索）" },
                 ]}
               />
-            </label>
-            <div className="layout-switch" role="group" aria-label="视图布局">
-              <UiButton
-                className={layout === "list" ? "active" : ""}
-                ariaPressed={layout === "list"}
-                active={layout === "list"}
-                onPress={() => setLayout("list")}
-              >
-                列表
-              </UiButton>
-              <UiButton
-                className={layout === "table" ? "active" : ""}
-                ariaPressed={layout === "table"}
-                active={layout === "table"}
-                onPress={() => setLayout("table")}
-              >
-                表格
-              </UiButton>
-              <UiButton
-                className={layout === "board" ? "active" : ""}
-                ariaPressed={layout === "board"}
-                active={layout === "board"}
-                onPress={() => {
-                  setLayout("board");
-                  if (view !== "all") changeView("all");
-                }}
-              >
-                看板
-              </UiButton>
             </div>
-            {layout === "board" ? (
-              <>
-                <span className="column-config">
-                  列：
-                  {(["active", "archived", "trashed"] as const).map((column) => (
-                    <label key={column}>
-                      <UiCheckbox
-                        checked={visibleColumns.includes(column)}
-                        ariaLabel={`显示 ${column} 列`}
-                        onCheckedChange={(checked) => {
-                          setVisibleColumns((previous) => {
-                            const next = checked
-                              ? [...new Set([...previous, column])]
-                              : previous.filter((value) => value !== column);
-                            return next.length > 0 ? next : previous;
-                          });
-                        }}
-                      />
-                      {column === "active" ? "活跃" : column === "archived" ? "归档" : "回收站"}
-                    </label>
-                  ))}
-                </span>
-              </>
+            {hasActiveFilters ? (
+              <div className="filter-summary" aria-label="当前筛选">
+                {filterTag ? (
+                  <button
+                    type="button"
+                    className="filter-chip"
+                    onClick={() => {
+                      setFilterTag("");
+                      setActiveViewId(null);
+                    }}
+                    aria-label={`移除标签筛选 ${filterTag}`}
+                  >
+                    #{filterTag} <span aria-hidden="true">×</span>
+                  </button>
+                ) : null}
+                {filterCollection ? (
+                  <button
+                    type="button"
+                    className="filter-chip"
+                    onClick={() => {
+                      setFilterCollection("");
+                      setActiveViewId(null);
+                    }}
+                    aria-label={`移除集合筛选 ${filterCollection}`}
+                  >
+                    {filterCollection} <span aria-hidden="true">×</span>
+                  </button>
+                ) : null}
+                <button type="button" className="filter-clear" onClick={clearFilters}>
+                  清除全部
+                </button>
+              </div>
             ) : null}
-            {layout === "board" ? (
-              <label>
-                分组
+          </div>
+
+          {layout === "board" ? (
+            <div className="board-toolbar" role="group" aria-label="看板设置">
+              <div className="toolbar-group">
+                <span className="toolbar-label">列</span>
+                {(["active", "archived", "trashed"] as const).map((column) => (
+                  <label key={column} className="column-option">
+                    <UiCheckbox
+                      checked={visibleColumns.includes(column)}
+                      ariaLabel={`显示 ${column} 列`}
+                      onCheckedChange={(checked) => {
+                        setVisibleColumns((previous) => {
+                          const next = checked
+                            ? [...new Set([...previous, column])]
+                            : previous.filter((value) => value !== column);
+                          return next.length > 0 ? next : previous;
+                        });
+                      }}
+                    />
+                    {column === "active" ? "活跃" : column === "archived" ? "归档" : "回收站"}
+                  </label>
+                ))}
+              </div>
+              <div className="toolbar-group">
+                <label className="toolbar-label" htmlFor="group-by">分组</label>
                 <select
+                  id="group-by"
                   value={groupBy}
                   onChange={(event) => setGroupBy(event.target.value as BoardGroupBy)}
                 >
@@ -2258,102 +2368,9 @@ export default function App() {
                   <option value="tag">标签</option>
                   <option value="collection">集合</option>
                 </select>
-              </label>
-            ) : null}
-            <input
-              value={filterTag}
-              onChange={(event) => {
-                setFilterTag(event.target.value);
-                setActiveViewId(null);
-              }}
-              placeholder="标签筛选"
-              list="filter-tag-options"
-              aria-label="标签筛选"
-            />
-            <datalist id="filter-tag-options">
-              {Array.from(new Set(items.flatMap((item) => item.tags))).map((tag) => (
-                <option key={tag} value={tag} />
-              ))}
-            </datalist>
-            <input
-              value={filterCollection}
-              onChange={(event) => {
-                setFilterCollection(event.target.value);
-                setFilterCollectionId("");
-                setActiveViewId(null);
-              }}
-              placeholder="集合筛选"
-              list="collection-options"
-              aria-label="集合筛选"
-            />
-            <UiSelect
-              value={filterCollectionId || "by-name"}
-              onChange={(id) => {
-                if (id === "by-name") {
-                  setFilterCollectionId("");
-                  setFilterCollection("");
-                } else {
-                  setFilterCollectionId(id);
-                  setFilterCollection(
-                    collectionsList.find((collection) => collection.id === id)?.name ?? "",
-                  );
-                }
-                setActiveViewId(null);
-              }}
-              ariaLabel="按集合 ID 筛选"
-              width={160}
-              options={[
-                { value: "by-name", label: "按名称筛选" },
-                ...collectionsList.map((collection) => ({
-                  value: collection.id,
-                  label: collection.name,
-                })),
-              ]}
-            />
-            {facets ? (
-              <div className="facet-bar" aria-label="筛选 facet">
-                {facets.lifecycle.map((facet) => (
-                  <button
-                    key={`life-${facet.value}`}
-                    type="button"
-                    className={`facet ${view === facet.value ? "active" : ""}`}
-                    onClick={() => changeView(facet.value as typeof view)}
-                  >
-                    {facet.value} <span>{facet.count}</span>
-                  </button>
-                ))}
-                {facets.tags.slice(0, 8).map((facet) => (
-                  <button
-                    key={`tag-${facet.value}`}
-                    type="button"
-                    className={`facet ${filterTag === facet.value ? "active" : ""}`}
-                    onClick={() =>
-                      setFilterTag((previous) =>
-                        previous === facet.value ? "" : facet.value,
-                      )
-                    }
-                  >
-                    #{facet.value} <span>{facet.count}</span>
-                  </button>
-                ))}
-                {facets.collections.slice(0, 5).map((facet) => (
-                  <button
-                    key={`col-${facet.value}`}
-                    type="button"
-                    className={`facet ${filterCollection === facet.value ? "active" : ""}`}
-                    onClick={() => {
-                      setFilterCollectionId("");
-                      setFilterCollection((previous) =>
-                        previous === facet.value ? "" : facet.value,
-                      );
-                    }}
-                  >
-                    {facet.value} <span>{facet.count}</span>
-                  </button>
-                ))}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
 
           <div className="list" aria-live="polite">
             {layout === "table" ? (

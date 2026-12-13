@@ -100,7 +100,7 @@ test.describe("real daemon", () => {
     }
 
     await page.goto(baseURL);
-    await page.getByRole("button", { name: "全部", exact: true }).click();
+    await page.getByRole("button", { name: /^全部/ }).click();
     await expect(page.getByText("Facet active")).toBeVisible();
     await expect(page.getByText("Facet archived")).toBeVisible();
     await expect(page.getByText("Facet trashed")).toBeVisible();
@@ -108,7 +108,7 @@ test.describe("real daemon", () => {
 
   test("uses a custom prompt for saved views", async ({ page }) => {
     await page.goto(baseURL);
-    await page.getByRole("button", { name: "保存视图", exact: true }).click();
+    await page.getByRole("button", { name: "保存当前视图", exact: true }).click();
     const dialog = page.locator(".prompt-dialog");
     await expect(dialog).toBeVisible();
     await dialog.locator("#prompt-input").fill("E2E 视图");
@@ -165,6 +165,26 @@ test.describe("real daemon", () => {
     await expect(dialog).toContainText(`${stats.events}事件总数`);
     await expect(dialog).toContainText("下方显示最近 30 条");
     await expect(dialog).toContainText(`共 ${stats.events} 条`);
+  });
+
+  test("filters by tag and clears the active filter", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.locator("#title").fill("Tag filter item");
+    await page.getByRole("button", { name: "保存条目" }).click();
+    const card = page.locator(".item").filter({ hasText: "Tag filter item" });
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.locator("#tags").fill("rust");
+    await page.getByRole("button", { name: "保存修改" }).click();
+    await expect(card).toBeVisible();
+
+    await page.getByRole("combobox", { name: "标签筛选" }).click();
+    await page.getByText("#rust (1)", { exact: true }).last().click();
+    await expect(page.getByRole("button", { name: "移除标签筛选 rust" })).toBeVisible();
+    await expect(card).toBeVisible();
+    await page.getByRole("button", { name: "清除全部" }).click();
+    await expect(page.getByRole("button", { name: "移除标签筛选 rust" })).toHaveCount(0);
+    await expect(card).toBeVisible();
   });
 
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {

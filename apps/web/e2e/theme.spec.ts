@@ -10,7 +10,7 @@ test("switches theme auto, light and dark from experience", async ({ page }) => 
   const trigger = page.locator(".experience-trigger");
   await expect(trigger).toContainText("自动");
 
-  const activeTab = page.getByRole("button", { name: "活跃" });
+  const activeTab = page.getByRole("button", { name: /^活跃/ });
   await expect(activeTab).toHaveCSS("color", "rgb(255, 255, 255)");
 
   const panel = await openExperience(page);

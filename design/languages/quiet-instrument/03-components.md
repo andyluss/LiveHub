@@ -371,11 +371,13 @@ Patterns           Capture / FilterBar / ViewBar / Maintenance / History / Board
 
 ### ViewBar / FilterBar
 
-实现：`.view-bar` / facet row
+实现：`.view-toolbar` / `.filter-toolbar`
 
-- 视图选择、保存、删除、排序、布局、筛选分开；
+- 视图选择、保存、删除、布局在视图工具条；
+- 标签、集合、排序、当前筛选摘要在筛选工具条；
+- 生命周期 tabs 直接显示计数；
 - 过滤条件可见、可清除；
-- facet 数字与列表一致；
+- 计数与列表一致；
 - 不把 8 个控件挤成一行不换行。
 
 ### ActivityPanel / Audit
