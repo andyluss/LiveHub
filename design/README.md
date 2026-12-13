@@ -10,6 +10,7 @@
 
 - [设计系统方案](00-设计系统方案.md)
 - [设计原则](principles.md)
+- [设计语言](languages/README.md) · [Quiet Instrument](languages/quiet-instrument.md)
 - [Quiet Instrument 决策](decisions/DS-0001-quiet-instrument.md)
 - [静态样张](preview/index.html)
 - Foundations：[颜色](foundations/color.md) · [字体](foundations/typography.md) · [间距](foundations/spacing.md) · [动效](foundations/motion.md)
@@ -40,6 +41,7 @@ design/
   README.md
   00-设计系统方案.md
   principles.md
+  languages/{README,quiet-instrument}.md
   foundations/{color,typography,spacing,motion}.md
   components/{button,input,dialog}.md
   patterns/{capture,search,destructive}.md
