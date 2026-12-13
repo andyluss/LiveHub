@@ -2406,7 +2406,7 @@ export default function App() {
                     setGroupBy(value as BoardGroupBy);
                     setVisibleGroupColumns([]);
                   }}
-                  width={110}
+                  width={80}
                   options={[
                     { value: "lifecycle", label: "状态" },
                     { value: "tag", label: "标签" },
