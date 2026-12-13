@@ -21,7 +21,6 @@ import {
   UiCheckbox,
   UiSelect,
   SearchBar,
-  StatPill,
   TamaguiProvider,
   ToastHost,
   UiButton,
@@ -123,6 +122,7 @@ const PALETTE_OPTIONS: { value: Palette; label: string }[] = [
 type View = Lifecycle | "all";
 
 const PAGE_SIZE = 20;
+const RECENT_EVENT_LIMIT = 30;
 const EMPTY_STATS: Stats = { items: 0, events: 0 };
 const VIEWS: { id: View; label: string }[] = [
   { id: "active", label: "活跃" },
@@ -458,7 +458,7 @@ export default function App() {
             sort,
             limit: 100,
           }),
-          recentEvents(30),
+          recentEvents(RECENT_EVENT_LIMIT),
           getStats(),
           listCollections(),
           listViews(),
@@ -1670,8 +1670,6 @@ export default function App() {
     );
   }
 
-  const themeModeLabel =
-    themeMode === "auto" ? "自动" : themeMode === "light" ? "浅色" : "深色";
   const providerTheme =
     palette === "livehub" ? theme : (`${palette}_${theme}` as string);
 
@@ -1708,31 +1706,43 @@ export default function App() {
           subtitle="local-first information hub · P1.95"
         />
         <div className="topbar-meta">
-          <StatPill value={stats.items} label="条目" />
-          <StatPill value={stats.events} label="事件" />
-          <UiSelect
-            ariaLabel="配色"
-            value={palette}
-            onChange={(value) => setPalette(value as Palette)}
-            width={140}
-            options={PALETTE_OPTIONS}
-          />
-          <UiSelect
-            ariaLabel="密度"
-            value={density}
-            onChange={(value) => setDensity(value as "comfortable" | "compact")}
-            options={[
-              { value: "comfortable", label: "舒适" },
-              { value: "compact", label: "紧凑" },
-            ]}
-          />
-          <UiButton
-            ghost
-            onPress={cycleTheme}
-            ariaLabel={`切换主题（当前${themeModeLabel}）`}
-          >
-            主题·{themeModeLabel}
-          </UiButton>
+          <label className="topbar-control">
+            <span>配色</span>
+            <UiSelect
+              ariaLabel="配色"
+              value={palette}
+              onChange={(value) => setPalette(value as Palette)}
+              width={132}
+              options={PALETTE_OPTIONS}
+            />
+          </label>
+          <label className="topbar-control">
+            <span>密度</span>
+            <UiSelect
+              ariaLabel="密度"
+              value={density}
+              onChange={(value) => setDensity(value as "comfortable" | "compact")}
+              width={102}
+              options={[
+                { value: "comfortable", label: "舒适" },
+                { value: "compact", label: "紧凑" },
+              ]}
+            />
+          </label>
+          <label className="topbar-control">
+            <span>主题</span>
+            <UiSelect
+              ariaLabel="主题"
+              value={themeMode}
+              onChange={(value) => setThemeMode(value as "auto" | "light" | "dark")}
+              width={96}
+              options={[
+                { value: "auto", label: "自动" },
+                { value: "light", label: "浅色" },
+                { value: "dark", label: "深色" },
+              ]}
+            />
+          </label>
           <details className="shortcut-settings">
             <summary className="ghost">快捷键</summary>
             <div className="shortcut-panel">
@@ -2490,13 +2500,14 @@ export default function App() {
           type="button"
           className="utility-trigger activity-trigger"
           onClick={() => setActivityOpen(true)}
+          title={`共 ${stats.events} 个事件，查看最近 ${events.length} 条`}
         >
           <span className="utility-trigger-icon" aria-hidden="true">◷</span>
           <span className="utility-trigger-copy">
             <span className="eyebrow">Activity &amp; audit</span>
             <strong>活动 / 审计</strong>
           </span>
-          <span className="utility-trigger-count">{events.length}</span>
+          <span className="utility-trigger-count">{stats.events}</span>
         </button>
         </div>
       </div>
@@ -2804,8 +2815,8 @@ export default function App() {
           <div className="activity-dialog-body">
             <div className="activity-dialog-toolbar">
               <div className="activity-dialog-count">
-                <strong>{events.length}</strong>
-                <span>事件</span>
+                <strong>{stats.events}</strong>
+                <span>事件总数</span>
               </div>
               <div className="activity-dialog-actions">
                 <button
@@ -2827,6 +2838,11 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            <p className="activity-dialog-scope">
+              下方显示最近 {events.length} 条
+              {stats.events > events.length ? `（共 ${stats.events} 条）` : "（已显示全部）"}。
+            </p>
 
             {auditReport ? (
               <div className={`audit-result ${auditReport.valid ? "ok" : "bad"}`}>
@@ -2862,7 +2878,11 @@ export default function App() {
 
             <div className="activity-list-title">
               <h4>最近事件</h4>
-              <span>不可变记录</span>
+              <span>
+                {stats.events > events.length
+                  ? `显示 ${events.length} / 共 ${stats.events}`
+                  : `共 ${stats.events} 条`}
+              </span>
             </div>
             {events.length === 0 ? (
               <div className="activity-empty">

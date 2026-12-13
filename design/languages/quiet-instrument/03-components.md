@@ -382,7 +382,7 @@ Patterns           Capture / FilterBar / ViewBar / Maintenance / History / Board
 
 实现：`activity-trigger` + `activity-dialog`
 
-- 事件数、校验、锚点、最近事件；
+- 事件总数、最近显示范围、校验、锚点、最近事件；
 - 入口按钮 + 弹窗，不常驻；
 - 明确“本机链完整 ≠ 外部锚定”。
 

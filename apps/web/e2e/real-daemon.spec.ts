@@ -137,6 +137,35 @@ test.describe("real daemon", () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test("shows total events while listing only recent events", async ({ page }) => {
+    const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
+    const call = async <T>(method: string, params: Record<string, unknown>): Promise<T> => {
+      const response = await fetch(`${baseURL}/rpc`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: method, method, params }),
+      });
+      const payload = (await response.json()) as { result: T; error?: unknown };
+      expect(payload.error).toBeUndefined();
+      return payload.result;
+    };
+    for (let index = 0; index < 31; index += 1) {
+      await call("items.create", { title: `Event volume ${index}`, body: "" });
+    }
+    const stats = await call<{ events: number }>("data.stats", {});
+    await page.goto(baseURL);
+    const trigger = page.locator(".activity-trigger");
+    await expect(trigger.locator(".utility-trigger-count")).toHaveText(String(stats.events));
+    await trigger.click();
+    const dialog = page.locator(".activity-dialog");
+    await expect(dialog).toContainText(`${stats.events}事件总数`);
+    await expect(dialog).toContainText("下方显示最近 30 条");
+    await expect(dialog).toContainText(`共 ${stats.events} 条`);
+  });
+
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {
     const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
     const create = await fetch(`${baseURL}/rpc`, {
