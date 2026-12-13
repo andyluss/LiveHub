@@ -340,6 +340,7 @@ export default function App() {
   const titleInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<SearchBarHandle>(null);
   const experienceRef = useRef<HTMLDivElement>(null);
+  const shortcutRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -387,6 +388,24 @@ export default function App() {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [experienceOpen]);
+
+  useEffect(() => {
+    const closeOnOutside = (event: PointerEvent) => {
+      const details = shortcutRef.current;
+      if (details?.open && !details.contains(event.target as Node)) {
+        details.open = false;
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") shortcutRef.current?.removeAttribute("open");
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
 
   useEffect(() => {
     window.localStorage.setItem("livehub.shortcuts", JSON.stringify(shortcuts));
@@ -1851,7 +1870,7 @@ export default function App() {
               </div>
             ) : null}
           </div>
-          <details className="shortcut-settings">
+          <details className="shortcut-settings" ref={shortcutRef}>
             <summary className="ghost">快捷键</summary>
             <div className="shortcut-panel">
               {(
