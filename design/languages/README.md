@@ -38,6 +38,7 @@
 | Editorial Archive | Reference（未采用） | [editorial-archive.md](editorial-archive.md) | 编辑感、纸张、强排版 |
 | Signal Console | Reference（未采用） | [signal-console.md](signal-console.md) | 仪表、数据密集、暗色 |
 | Palette-led | Reference（未采用） | [palette-led.md](palette-led.md) | 调色板驱动、结构中性 |
+| Lattice | Reference（未采用） | [lattice.md](lattice.md) | 网格空间、可调卡片、秩序与灵活 |
 
 候选语言只在需要时建独立文档；不要为“可能”预建空文件。
 
