@@ -35,9 +35,9 @@
 | 语言 | 状态 | 文件 | 关键词 |
 |---|---|---|---|
 | Quiet Instrument | Accepted | [quiet-instrument.md](quiet-instrument.md) | 安静、精确、可信、键盘优先 |
-| Editorial Archive | 候选，未采用 | — | 编辑感、纸张、强排版 |
-| Signal Console | 候选，未采用 | — | 仪表、数据密集、暗色 |
-| Palette-led | 候选，未采用 | — | 调色板驱动、结构中性 |
+| Editorial Archive | Reference（未采用） | [editorial-archive.md](editorial-archive.md) | 编辑感、纸张、强排版 |
+| Signal Console | Reference（未采用） | [signal-console.md](signal-console.md) | 仪表、数据密集、暗色 |
+| Palette-led | Reference（未采用） | [palette-led.md](palette-led.md) | 调色板驱动、结构中性 |
 
 候选语言只在需要时建独立文档；不要为“可能”预建空文件。
 

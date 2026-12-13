@@ -23,9 +23,9 @@ LiveHub 已有 tokens、Tamagui 组件和大量手写 CSS，但缺少统一的�
 
 ## 不采用
 
-- Editorial Archive：更适合阅读产品，弱于高密度工作台；
-- Signal Console：技术感强但压迫普通用户；
-- Palette-led：容易像主题演示，缺少识别度。
+- [Editorial Archive](../languages/editorial-archive.md)：更适合阅读产品，弱于高密度工作台；
+- [Signal Console](../languages/signal-console.md)：技术感强但压迫普通用户；
+- [Palette-led](../languages/palette-led.md)：容易像主题演示，缺少识别度。
 
 ## 后果
 
