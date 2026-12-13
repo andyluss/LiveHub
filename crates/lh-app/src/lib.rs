@@ -38,6 +38,8 @@ pub enum AppError {
     EmptyQuery,
     #[error("invalid collection name")]
     InvalidCollection,
+    #[error("collection already exists: {0}")]
+    CollectionExists(String),
     #[error("invalid asset")]
     InvalidAsset,
     #[error("invalid saved view")]
@@ -307,6 +309,14 @@ impl<S: ItemStore + 'static> ItemService<S> {
         if name.is_empty() || name.chars().count() > 64 {
             return Err(AppError::InvalidCollection);
         }
+        if self
+            .store
+            .list_collections()?
+            .iter()
+            .any(|existing| existing.name == name)
+        {
+            return Err(AppError::CollectionExists(name.to_owned()));
+        }
         Ok(self.store.create_collection(name, &now_rfc3339())?)
     }
 
@@ -332,7 +342,7 @@ impl<S: ItemStore + 'static> ItemService<S> {
             .iter()
             .any(|existing| existing.name == name && existing.id != id)
         {
-            return Err(AppError::InvalidCollection);
+            return Err(AppError::CollectionExists(name.to_owned()));
         }
 
         self.replace_collection_name(&collection.name, name)?;

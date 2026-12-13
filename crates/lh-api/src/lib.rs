@@ -1107,6 +1107,11 @@ fn map_app_error(error: AppError) -> RpcError {
         AppError::NotFound(id) => RpcError::new(-32004, format!("item not found: {id}"), None),
         AppError::EmptyQuery => RpcError::invalid_params("query must not be empty"),
         AppError::InvalidCollection => RpcError::invalid_params("invalid collection name"),
+        AppError::CollectionExists(name) => RpcError::new(
+            -32010,
+            format!("collection already exists: {name}"),
+            Some(json!({ "kind": "collection_exists", "name": name })),
+        ),
         AppError::InvalidAsset => RpcError::invalid_params("invalid asset"),
         AppError::InvalidView => RpcError::invalid_params("invalid saved view"),
         AppError::NoHistory => RpcError::invalid_params("item has no previous version"),
@@ -1889,7 +1894,9 @@ fn now_rfc3339() -> String {
 fn api_error(error: AppError) -> Response {
     let status = match &error {
         AppError::NotFound(_) | AppError::Domain(DomainError::NotFound(_)) => StatusCode::NOT_FOUND,
-        AppError::Store(StoreError::NotEmpty) => StatusCode::CONFLICT,
+        AppError::Store(StoreError::NotEmpty) | AppError::CollectionExists(_) => {
+            StatusCode::CONFLICT
+        }
         AppError::Domain(DomainError::VersionConflict { .. })
         | AppError::Domain(DomainError::InvalidTransition { .. }) => StatusCode::CONFLICT,
         AppError::Domain(_)

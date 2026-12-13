@@ -167,6 +167,19 @@ test.describe("real daemon", () => {
     await expect(dialog).toContainText(`共 ${stats.events} 条`);
   });
 
+  test("rejects a duplicate collection name with an inline message", async ({ page }) => {
+    await page.goto(baseURL);
+    const input = page.getByLabel("新集合名称");
+    await input.fill("duplicate-e2e");
+    await page.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(page.locator(".collection-row").getByText("duplicate-e2e", { exact: true })).toBeVisible();
+
+    await input.fill("duplicate-e2e");
+    await page.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText("该集合名称已存在，请换一个名称。");
+    await expect(input).toHaveValue("duplicate-e2e");
+  });
+
   test("filters by collection name and clears the active filter", async ({ page }) => {
     await page.goto(baseURL);
     await page.getByLabel("新集合名称").fill("collection-e2e");

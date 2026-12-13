@@ -1181,6 +1181,13 @@ button.small.danger {
   font-size: 0.75rem;
 }
 
+.collection-error {
+  grid-column: 1 / -1;
+  margin: 0.1rem 0 0;
+  color: var(--lh-color-danger);
+  font-size: 0.68rem;
+}
+
 .backlinks {
   display: flex;
   flex-wrap: wrap;

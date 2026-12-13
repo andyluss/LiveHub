@@ -215,6 +215,7 @@ export default function App() {
   const [checkpointBusy, setCheckpointBusy] = useState(false);
   const [collectionsList, setCollectionsList] = useState<Collection[]>([]);
   const [newCollection, setNewCollection] = useState("");
+  const [collectionError, setCollectionError] = useState<string | null>(null);
   const [backlinksByItem, setBacklinksByItem] = useState<Record<string, Backlink[]>>({});
   const [backlinkBusy, setBacklinkBusy] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -732,14 +733,21 @@ export default function App() {
     }
     setBusy(true);
     setError(null);
+    setCollectionError(null);
     try {
       const collection = await createCollection(newCollection.trim());
       setNewCollection("");
+      setCollectionError(null);
       await refresh();
       setStatus(`已创建集合 “${collection.name}”`);
       notify(`已创建集合 “${collection.name}”`);
     } catch (err) {
-      setError(asMessage(err));
+      const message = asMessage(err);
+      if (message.includes("collection already exists")) {
+        setCollectionError("该集合名称已存在，请换一个名称。");
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -768,7 +776,12 @@ export default function App() {
       await refresh();
       setStatus(`集合已重命名为 “${name}”`);
     } catch (err) {
-      setError(asMessage(err));
+      const message = asMessage(err);
+      setError(
+        message.includes("collection already exists")
+          ? "该集合名称已存在，请换一个名称。"
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -2155,13 +2168,23 @@ export default function App() {
           <form className="collection-create" onSubmit={handleCreateCollection}>
             <input
               value={newCollection}
-              onChange={(event) => setNewCollection(event.target.value)}
+              onChange={(event) => {
+                setNewCollection(event.target.value);
+                setCollectionError(null);
+              }}
               placeholder="新集合名称"
               aria-label="新集合名称"
+              aria-invalid={collectionError ? true : undefined}
+              aria-describedby={collectionError ? "collection-error" : undefined}
             />
             <button type="submit" disabled={busy || !newCollection.trim()}>
               创建
             </button>
+            {collectionError ? (
+              <p id="collection-error" className="collection-error" role="alert">
+                {collectionError}
+              </p>
+            ) : null}
           </form>
           <div className="collection-list">
             {collectionsList.length === 0 ? (

@@ -2076,8 +2076,7 @@ impl ItemStore for SqliteStore {
         let conn = self.connect()?;
         conn.execute(
             "INSERT INTO collections (id, name, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?3)
-             ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at",
+             VALUES (?1, ?2, ?3, ?3)",
             params![ulid::Ulid::new().to_string(), name, now],
         )
         .map_err(db_error)?;
