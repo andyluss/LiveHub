@@ -1961,6 +1961,7 @@ button.danger-fill:hover:not(:disabled) {
   background: transparent;
   color: var(--lh-color-text-muted);
   font-size: 0.68rem;
+  min-height: unset;
 }
 
 .layout-switch button.active {
