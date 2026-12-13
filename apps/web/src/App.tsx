@@ -1778,10 +1778,6 @@ export default function App() {
             </button>
             {experienceOpen ? (
               <div className="experience-panel" role="dialog" aria-label="体验设置">
-                <div className="experience-panel-head">
-                  <p className="eyebrow">Experience</p>
-                  <strong>体验</strong>
-                </div>
                 <fieldset className="experience-group">
                   <legend>主题</legend>
                   <div className="experience-options three">
