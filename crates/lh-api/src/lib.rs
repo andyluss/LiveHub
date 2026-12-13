@@ -490,19 +490,24 @@ fn dispatch<S: ItemStore + 'static>(
         "items.list" => {
             let params: ListParams = parse_params(params)?;
             let lifecycle = parse_lifecycle(params.lifecycle)?;
-            let items = state
-                .service
-                .list_filtered_by_collection_id(
+            let items = if let Some(collection_id) = params.collection_id.as_deref() {
+                state.service.list_filtered_by_collection_id(
                     lifecycle,
                     params.tag.as_deref(),
-                    params
-                        .collection_id
-                        .as_deref()
-                        .or(params.collection.as_deref()),
+                    Some(collection_id),
                     params.sort.as_deref(),
                     params.limit,
                 )
-                .map_err(map_app_error)?;
+            } else {
+                state.service.list_filtered(
+                    lifecycle,
+                    params.tag.as_deref(),
+                    params.collection.as_deref(),
+                    params.sort.as_deref(),
+                    params.limit,
+                )
+            }
+            .map_err(map_app_error)?;
             let values: Result<Vec<Value>, RpcError> = items
                 .iter()
                 .map(|item| item_json(&state.service, item))

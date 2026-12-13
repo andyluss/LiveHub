@@ -32,6 +32,7 @@ describe("BoardView", () => {
         busy={false}
         groupBy="lifecycle"
         visibleColumns={["active", "archived", "trashed"]}
+        visibleGroupColumns={[]}
         onEdit={() => {}}
         onHistory={() => {}}
         onMove={() => {}}
@@ -56,6 +57,7 @@ describe("BoardView", () => {
         busy={false}
         groupBy="tag"
         visibleColumns={["active", "archived", "trashed"]}
+        visibleGroupColumns={[]}
         onEdit={() => {}}
         onHistory={() => {}}
         onMove={() => {}}
@@ -67,6 +69,27 @@ describe("BoardView", () => {
     expect(screen.getByRole("heading", { name: "未分类" })).toBeInTheDocument();
   });
 
+  it("filters tag columns by the selected group columns", () => {
+    render(
+      <BoardView
+        items={[
+          item({ id: "a", title: "Rust item", tags: ["rust"] }),
+          item({ id: "b", title: "Go item", tags: ["go"] }),
+        ]}
+        busy={false}
+        groupBy="tag"
+        visibleColumns={["active", "archived", "trashed"]}
+        visibleGroupColumns={["rust"]}
+        onEdit={() => {}}
+        onHistory={() => {}}
+        onMove={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "rust" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "go" })).not.toBeInTheDocument();
+  });
+
   it("calls onMove when a card is dropped on another lifecycle column", () => {
     const onMove = vi.fn();
     render(
@@ -75,6 +98,7 @@ describe("BoardView", () => {
         busy={false}
         groupBy="lifecycle"
         visibleColumns={["active", "archived", "trashed"]}
+        visibleGroupColumns={[]}
         onEdit={() => {}}
         onHistory={() => {}}
         onMove={onMove}
@@ -106,6 +130,7 @@ describe("BoardView", () => {
         busy={false}
         groupBy="lifecycle"
         visibleColumns={["active", "archived", "trashed"]}
+        visibleGroupColumns={[]}
         onEdit={onEdit}
         onHistory={onHistory}
         onMove={() => {}}

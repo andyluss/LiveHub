@@ -337,7 +337,7 @@ Patterns           Capture / FilterBar / ViewBar / Maintenance / History / Board
 实现：`.list` / `BoardView`
 
 - 列表：标题、状态、时间、操作；
-- 看板：按状态/标签/集合分组，拖拽 + 键盘替代；
+- 看板：分组选择在列选择之前；状态分组显示生命周期列，标签/集合分组显示对应分组列；拖拽 + 键盘替代；
 - 拖拽有落位/插入提示；
 - 移动端单列/横向滚动，不隐藏关键操作。
 

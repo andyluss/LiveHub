@@ -272,6 +272,7 @@ export default function App() {
       }
     },
   );
+  const [visibleGroupColumns, setVisibleGroupColumns] = useState<string[]>([]);
   const [groupBy, setGroupBy] = useState<BoardGroupBy>(() =>
     window.localStorage.getItem("livehub.board.group") === "tag"
       ? "tag"
@@ -1727,6 +1728,37 @@ export default function App() {
     setActiveViewId(null);
   };
 
+  const boardGroupValues = Array.from(
+    new Set(
+      displayItems.flatMap(({ item }) =>
+        groupBy === "tag" ? item.tags : item.collections,
+      ),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+  const boardGroupColumns = [
+    ...(displayItems.some(
+      ({ item }) =>
+        (groupBy === "tag" ? item.tags : item.collections).length === 0,
+    )
+      ? [{ id: "未分类", label: "未分类" }]
+      : []),
+    ...boardGroupValues.map((value) => ({
+      id: value,
+      label: groupBy === "tag" ? `#${value}` : value,
+    })),
+  ];
+  const allBoardGroupIds = boardGroupColumns.map((column) => column.id);
+  const isGroupColumnVisible = (id: string) =>
+    visibleGroupColumns.length === 0 || visibleGroupColumns.includes(id);
+  const toggleGroupColumn = (id: string, checked: boolean) => {
+    const current =
+      visibleGroupColumns.length === 0 ? allBoardGroupIds : visibleGroupColumns;
+    const next = checked
+      ? [...new Set([...current, id])]
+      : current.filter((value) => value !== id);
+    if (next.length > 0) setVisibleGroupColumns(next);
+  };
+
   const paletteCommands: PaletteCommand[] = [
     { label: "新建条目", key: "N", run: newItem },
     {
@@ -2338,36 +2370,54 @@ export default function App() {
           {layout === "board" ? (
             <div className="board-toolbar" role="group" aria-label="看板设置">
               <div className="toolbar-group">
-                <span className="toolbar-label">列</span>
-                {(["active", "archived", "trashed"] as const).map((column) => (
-                  <label key={column} className="column-option">
-                    <UiCheckbox
-                      checked={visibleColumns.includes(column)}
-                      ariaLabel={`显示 ${column} 列`}
-                      onCheckedChange={(checked) => {
-                        setVisibleColumns((previous) => {
-                          const next = checked
-                            ? [...new Set([...previous, column])]
-                            : previous.filter((value) => value !== column);
-                          return next.length > 0 ? next : previous;
-                        });
-                      }}
-                    />
-                    {column === "active" ? "活跃" : column === "archived" ? "归档" : "回收站"}
-                  </label>
-                ))}
-              </div>
-              <div className="toolbar-group">
                 <label className="toolbar-label" htmlFor="group-by">分组</label>
                 <select
                   id="group-by"
                   value={groupBy}
-                  onChange={(event) => setGroupBy(event.target.value as BoardGroupBy)}
+                  onChange={(event) => {
+                    setGroupBy(event.target.value as BoardGroupBy);
+                    setVisibleGroupColumns([]);
+                  }}
                 >
                   <option value="lifecycle">状态</option>
                   <option value="tag">标签</option>
                   <option value="collection">集合</option>
                 </select>
+              </div>
+              <div className="toolbar-group">
+                <span className="toolbar-label">列</span>
+                {groupBy === "lifecycle"
+                  ? (["active", "archived", "trashed"] as const).map((column) => (
+                      <label key={column} className="column-option">
+                        <UiCheckbox
+                          checked={visibleColumns.includes(column)}
+                          ariaLabel={`显示 ${column} 列`}
+                          onCheckedChange={(checked) => {
+                            setVisibleColumns((previous) => {
+                              const next = checked
+                                ? [...new Set([...previous, column])]
+                                : previous.filter((value) => value !== column);
+                              return next.length > 0 ? next : previous;
+                            });
+                          }}
+                        />
+                        {column === "active" ? "活跃" : column === "archived" ? "归档" : "回收站"}
+                      </label>
+                    ))
+                  : boardGroupColumns.length > 0
+                    ? boardGroupColumns.map((column) => (
+                        <label key={column.id} className="column-option">
+                          <UiCheckbox
+                            checked={isGroupColumnVisible(column.id)}
+                            ariaLabel={`显示 ${column.label} 列`}
+                            onCheckedChange={(checked) =>
+                              toggleGroupColumn(column.id, checked)
+                            }
+                          />
+                          {column.label}
+                        </label>
+                      ))
+                    : <span className="hint">暂无可分组列</span>}
               </div>
             </div>
           ) : null}
@@ -2443,6 +2493,7 @@ export default function App() {
                 busy={busy}
                 groupBy={groupBy}
                 visibleColumns={visibleColumns}
+                visibleGroupColumns={visibleGroupColumns}
                 onEdit={startEdit}
                 onHistory={(item) => void handleOpenHistory(item)}
                 onMove={(item, lifecycle) => {

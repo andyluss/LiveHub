@@ -20,6 +20,7 @@ type Props = {
   busy: boolean;
   groupBy: BoardGroupBy;
   visibleColumns: Lifecycle[];
+  visibleGroupColumns: string[];
   onEdit: (item: Item) => void;
   onHistory: (item: Item) => void;
   onMove: (item: Item, lifecycle: Lifecycle) => void;
@@ -29,6 +30,7 @@ function buildColumns(
   items: Item[],
   groupBy: BoardGroupBy,
   visibleColumns: Lifecycle[],
+  visibleGroupColumns: string[],
 ): Column[] {
   if (groupBy === "lifecycle") {
     return LIFECYCLE_COLUMNS.filter((column) =>
@@ -55,9 +57,12 @@ function buildColumns(
       labels.set(value, bucket);
     }
   }
-  return Array.from(labels.entries())
+  const columns = Array.from(labels.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([label, columnItems]) => ({ id: label, label, items: columnItems }));
+  if (visibleGroupColumns.length === 0) return columns;
+  const visible = columns.filter((column) => visibleGroupColumns.includes(column.id));
+  return visible.length > 0 ? visible : columns;
 }
 
 export default function BoardView({
@@ -65,11 +70,12 @@ export default function BoardView({
   busy,
   groupBy,
   visibleColumns,
+  visibleGroupColumns,
   onEdit,
   onHistory,
   onMove,
 }: Props) {
-  const columns = buildColumns(items, groupBy, visibleColumns);
+  const columns = buildColumns(items, groupBy, visibleColumns, visibleGroupColumns);
   return (
     <div className={`board board-${groupBy}`} aria-label="看板">
       {columns.map((column) => (

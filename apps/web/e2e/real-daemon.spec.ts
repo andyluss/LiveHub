@@ -167,6 +167,38 @@ test.describe("real daemon", () => {
     await expect(dialog).toContainText(`共 ${stats.events} 条`);
   });
 
+  test("filters by collection name and clears the active filter", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.getByLabel("新集合名称").fill("collection-e2e");
+    await page.getByRole("button", { name: "创建", exact: true }).click();
+
+    for (const title of ["Collection item", "Other item"]) {
+      await page.locator("#title").fill(title);
+      await page.getByRole("button", { name: "保存条目" }).click();
+      await page.waitForTimeout(200);
+    }
+
+    const card = page.locator(".item").filter({ hasText: "Collection item" });
+    await card.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.locator("#collections").fill("collection-e2e");
+    await page.getByRole("button", { name: "保存修改" }).click();
+    await expect(card).toBeVisible();
+
+    await page.getByRole("combobox", { name: "集合筛选" }).click();
+    await page.getByText("collection-e2e (1)", { exact: true }).last().click();
+    await expect(page.getByRole("button", { name: "移除集合筛选 collection-e2e" })).toBeVisible();
+    await expect(card).toBeVisible();
+    await expect(
+      page.locator(".item").filter({ hasText: "Other item" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "清除全部" }).click();
+    await expect(page.getByRole("button", { name: "移除集合筛选 collection-e2e" })).toHaveCount(0);
+    await expect(
+      page.locator(".item").filter({ hasText: "Other item" }),
+    ).toBeVisible();
+  });
+
   test("filters by tag and clears the active filter", async ({ page }) => {
     await page.goto(baseURL);
     await page.locator("#title").fill("Tag filter item");
@@ -185,6 +217,12 @@ test.describe("real daemon", () => {
     await page.getByRole("button", { name: "清除全部" }).click();
     await expect(page.getByRole("button", { name: "移除标签筛选 rust" })).toHaveCount(0);
     await expect(card).toBeVisible();
+
+    await page.getByRole("button", { name: "看板" }).click();
+    await page.getByLabel("分组").selectOption("tag");
+    await expect(page.getByRole("heading", { name: "rust" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "已归档" })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: "显示 #rust 列" })).toBeVisible();
   });
 
   test("creates an item through RPC and archives it by dragging", async ({ page }) => {
