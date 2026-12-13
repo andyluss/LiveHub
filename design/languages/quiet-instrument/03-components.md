@@ -375,6 +375,7 @@ Patterns           Capture / FilterBar / ViewBar / Maintenance / History / Board
 
 - 视图选择、保存、删除、布局在视图工具条；
 - 标签、集合、排序、当前筛选摘要在筛选工具条；
+- 标签/集合下拉只显示计数 > 0 的项；
 - 生命周期 tabs 直接显示计数；
 - 过滤条件可见、可清除；
 - 计数与列表一致；

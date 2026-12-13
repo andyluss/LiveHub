@@ -485,6 +485,18 @@ export default function App() {
     void refresh(view);
   }, [view, sort, filterTag, filterCollection]);
 
+  useEffect(() => {
+    if (!filterCollection || !facets) return;
+    if (
+      !facets.collections.some(
+        (facet) => facet.value === filterCollection && facet.count > 0,
+      )
+    ) {
+      setFilterCollection("");
+      setActiveViewId(null);
+    }
+  }, [filterCollection, facets]);
+
   async function refresh(currentView: View = view): Promise<void> {
     try {
       const [
@@ -1718,21 +1730,14 @@ export default function App() {
       ? [{ value: filterTag, label: filterTag }]
       : []),
   ];
-  const collectionCounts = new Map(
-    (facets?.collections ?? []).map((facet) => [facet.value, facet.count]),
-  );
   const collectionOptions = [
     { value: "__all", label: "全部集合" },
-    ...collectionsList.map((collection) => ({
-      value: collection.name,
-      label: collectionCounts.has(collection.name)
-        ? `${collection.name} (${collectionCounts.get(collection.name)})`
-        : collection.name,
-    })),
-    ...(filterCollection &&
-    !collectionsList.some((collection) => collection.name === filterCollection)
-      ? [{ value: filterCollection, label: filterCollection }]
-      : []),
+    ...(facets?.collections ?? [])
+      .filter((facet) => facet.count > 0)
+      .map((facet) => ({
+        value: facet.value,
+        label: `${facet.value} (${facet.count})`,
+      })),
   ];
   const hasActiveFilters = Boolean(filterTag || filterCollection);
   const clearFilters = () => {
