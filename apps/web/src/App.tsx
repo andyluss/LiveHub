@@ -1760,17 +1760,8 @@ export default function App() {
             {experienceOpen ? (
               <div className="experience-panel" role="dialog" aria-label="体验设置">
                 <div className="experience-panel-head">
-                  <div>
-                    <p className="eyebrow">Experience</p>
-                    <strong>体验</strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => setExperienceOpen(false)}
-                  >
-                    关闭
-                  </button>
+                  <p className="eyebrow">Experience</p>
+                  <strong>体验</strong>
                 </div>
                 <fieldset className="experience-group">
                   <legend>主题</legend>
@@ -1857,13 +1848,6 @@ export default function App() {
                 <p className="experience-note">
                   活泼只增加氛围与轻微反馈，不改变布局和可读性。
                 </p>
-                <button
-                  type="button"
-                  className="small experience-done"
-                  onClick={() => setExperienceOpen(false)}
-                >
-                  完成
-                </button>
               </div>
             ) : null}
           </div>
