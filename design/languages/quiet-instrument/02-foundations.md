@@ -52,3 +52,24 @@ danger / dangerSurface / success
 - 尊重 `prefers-reduced-motion`；
 - 不做视差、无限动画、弹跳。
 
+
+## 5. 活跃度变体
+
+Quiet Instrument 默认是「安静」：平面 canvas、边框、克制动效。
+
+可选「活泼」：只改变氛围，不改变布局/语义：
+
+- 轻量环境色渐变；
+- 极淡点阵；
+- 卡片/工具入口 hover 轻微浮起；
+- 选中态轻微 accent 光晕；
+- 品牌标记使用更明显的 accent 渐变。
+
+底线：
+
+- 不增加第二个主强调色；
+- 不影响正文/边框对比度；
+- 不改变控件尺寸/布局；
+- `prefers-reduced-motion` 下取消位移与光晕；
+- 默认保持安静。
+

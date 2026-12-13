@@ -225,6 +225,206 @@ textarea {
   white-space: nowrap;
 }
 
+.experience-control {
+  position: relative;
+}
+
+.experience-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 2rem;
+  padding: 0.28rem 0.5rem;
+  border: 1px solid var(--lh-color-border-strong);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface);
+  color: var(--lh-color-text);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.experience-trigger:hover:not(:disabled) {
+  border-color: var(--lh-color-accent);
+  background: var(--lh-color-surface-muted);
+}
+
+.experience-separator,
+.experience-chevron {
+  color: var(--lh-color-text-faint);
+}
+
+.experience-panel {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 70;
+  width: min(320px, calc(100vw - 2rem));
+  padding: 0.8rem;
+  border: 1px solid var(--lh-color-border-strong);
+  border-radius: var(--lh-radius-md);
+  background: var(--lh-color-surface);
+  box-shadow: var(--lh-shadow-overlay);
+}
+
+.experience-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.experience-panel-head .eyebrow {
+  margin: 0 0 0.1rem;
+  color: var(--lh-color-text-faint);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+}
+
+.experience-panel-head strong {
+  font-size: 0.82rem;
+}
+
+.experience-group {
+  min-width: 0;
+  margin: 0 0 0.65rem;
+  padding: 0;
+  border: 0;
+}
+
+.experience-group legend {
+  padding: 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.66rem;
+}
+
+.experience-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.experience-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-raised);
+  text-align: left;
+}
+
+.experience-option strong {
+  color: var(--lh-color-text);
+  font-size: 0.72rem;
+}
+
+.experience-option small {
+  color: var(--lh-color-text-faint);
+  font-size: 0.6rem;
+  line-height: 1.35;
+}
+
+.experience-option.active {
+  border-color: var(--lh-color-accent);
+  background: color-mix(in srgb, var(--lh-color-accent) 8%, var(--lh-color-surface));
+}
+
+.experience-option.active strong {
+  color: var(--lh-color-accent);
+}
+
+.experience-note {
+  margin: 0.1rem 0 0.65rem;
+  color: var(--lh-color-text-faint);
+  font-size: 0.64rem;
+  line-height: 1.45;
+}
+
+.experience-done {
+  display: block;
+  margin-left: auto;
+}
+
+/* Liveliness is an opt-in variant, not the default. It adds ambient color and
+ * small hover responses without changing layout, semantics or readability. */
+html[data-liveliness="lively"] body {
+  background:
+    radial-gradient(
+      1100px 620px at 15% -12%,
+      color-mix(in srgb, var(--lh-color-accent) 18%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 500px at 100% 0%,
+      color-mix(in srgb, var(--lh-color-success) 9%, transparent),
+      transparent 56%
+    ),
+    radial-gradient(
+      700px 500px at 50% 110%,
+      color-mix(in srgb, var(--lh-color-accent) 8%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      circle at 1px 1px,
+      color-mix(in srgb, var(--lh-color-text) 5%, transparent) 1px,
+      transparent 0
+    ),
+    var(--lh-color-canvas);
+  background-size: auto, auto, auto, 22px 22px, auto;
+}
+
+html[data-liveliness="lively"] .brand-mark {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--lh-color-accent) 30%, var(--lh-color-surface)),
+    var(--lh-color-surface)
+  );
+}
+
+html[data-liveliness="lively"] .panel {
+  border-color: color-mix(in srgb, var(--lh-color-border) 88%, var(--lh-color-accent));
+}
+
+html[data-liveliness="lively"] .item,
+html[data-liveliness="lively"] .utility-trigger {
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+html[data-liveliness="lively"] .item:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--lh-shadow-raised);
+  border-color: color-mix(in srgb, var(--lh-color-accent) 30%, var(--lh-color-border));
+}
+
+html[data-liveliness="lively"] .utility-trigger:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--lh-shadow-raised);
+}
+
+html[data-liveliness="lively"] .view-tabs button.active,
+html[data-liveliness="lively"] .facet.active {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lh-color-accent) 28%, transparent),
+    0 8px 22px color-mix(in srgb, var(--lh-color-accent) 22%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-liveliness="lively"] .item:hover,
+  html[data-liveliness="lively"] .utility-trigger:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
 .pill {
   border: 1px solid var(--lh-color-border);
   background: color-mix(in srgb, var(--lh-color-surface) 82%, transparent);

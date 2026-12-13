@@ -110,6 +110,7 @@ import {
 type Theme = "dark" | "light";
 type ThemeMode = Theme | "auto";
 type Palette = "livehub" | "nord" | "catppuccin" | "tokyo" | "solarized" | "rosepine";
+type Liveliness = "calm" | "lively";
 
 const PALETTE_OPTIONS: { value: Palette; label: string }[] = [
   { value: "livehub", label: "LiveHub" },
@@ -320,6 +321,10 @@ export default function App() {
       ? "compact"
       : "comfortable",
   );
+  const [liveliness, setLiveliness] = useState<Liveliness>(() =>
+    window.localStorage.getItem("livehub.liveliness") === "lively" ? "lively" : "calm",
+  );
+  const [experienceOpen, setExperienceOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState<Shortcuts>(loadShortcuts);
   const [dragActive, setDragActive] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(
@@ -334,6 +339,7 @@ export default function App() {
   const syncPackInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<SearchBarHandle>(null);
+  const experienceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -358,6 +364,29 @@ export default function App() {
     document.documentElement.dataset.density = density;
     window.localStorage.setItem("livehub.density", density);
   }, [density]);
+
+  useEffect(() => {
+    document.documentElement.dataset.liveliness = liveliness;
+    window.localStorage.setItem("livehub.liveliness", liveliness);
+  }, [liveliness]);
+
+  useEffect(() => {
+    if (!experienceOpen) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!experienceRef.current?.contains(event.target as Node)) {
+        setExperienceOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExperienceOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [experienceOpen]);
 
   useEffect(() => {
     window.localStorage.setItem("livehub.shortcuts", JSON.stringify(shortcuts));
@@ -1716,19 +1745,94 @@ export default function App() {
               options={PALETTE_OPTIONS}
             />
           </label>
-          <label className="topbar-control">
-            <span>密度</span>
-            <UiSelect
-              ariaLabel="密度"
-              value={density}
-              onChange={(value) => setDensity(value as "comfortable" | "compact")}
-              width={102}
-              options={[
-                { value: "comfortable", label: "舒适" },
-                { value: "compact", label: "紧凑" },
-              ]}
-            />
-          </label>
+          <div className="topbar-control experience-control" ref={experienceRef}>
+            <span>体验</span>
+            <button
+              type="button"
+              className="experience-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={experienceOpen}
+              onClick={() => setExperienceOpen((open) => !open)}
+            >
+              <span>{density === "comfortable" ? "舒适" : "紧凑"}</span>
+              <span className="experience-separator" aria-hidden="true">·</span>
+              <span>{liveliness === "calm" ? "安静" : "活泼"}</span>
+              <span className="experience-chevron" aria-hidden="true">▾</span>
+            </button>
+            {experienceOpen ? (
+              <div className="experience-panel" role="dialog" aria-label="体验设置">
+                <div className="experience-panel-head">
+                  <div>
+                    <p className="eyebrow">Experience</p>
+                    <strong>体验</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setExperienceOpen(false)}
+                  >
+                    关闭
+                  </button>
+                </div>
+                <fieldset className="experience-group">
+                  <legend>密度</legend>
+                  <div className="experience-options">
+                    <button
+                      type="button"
+                      className={`experience-option ${density === "comfortable" ? "active" : ""}`}
+                      aria-pressed={density === "comfortable"}
+                      onClick={() => setDensity("comfortable")}
+                    >
+                      <strong>舒适</strong>
+                      <small>更多留白，适合阅读</small>
+                    </button>
+                    <button
+                      type="button"
+                      className={`experience-option ${density === "compact" ? "active" : ""}`}
+                      aria-pressed={density === "compact"}
+                      onClick={() => setDensity("compact")}
+                    >
+                      <strong>紧凑</strong>
+                      <small>更高密度，适合浏览</small>
+                    </button>
+                  </div>
+                </fieldset>
+                <fieldset className="experience-group">
+                  <legend>活跃度</legend>
+                  <div className="experience-options">
+                    <button
+                      type="button"
+                      className={`experience-option ${liveliness === "calm" ? "active" : ""}`}
+                      aria-pressed={liveliness === "calm"}
+                      onClick={() => setLiveliness("calm")}
+                    >
+                      <strong>安静</strong>
+                      <small>平面、低噪音、专注</small>
+                    </button>
+                    <button
+                      type="button"
+                      className={`experience-option ${liveliness === "lively" ? "active" : ""}`}
+                      aria-pressed={liveliness === "lively"}
+                      onClick={() => setLiveliness("lively")}
+                    >
+                      <strong>活泼</strong>
+                      <small>环境色、轻微浮起</small>
+                    </button>
+                  </div>
+                </fieldset>
+                <p className="experience-note">
+                  活泼只增加氛围与轻微反馈，不改变布局和可读性。
+                </p>
+                <button
+                  type="button"
+                  className="small experience-done"
+                  onClick={() => setExperienceOpen(false)}
+                >
+                  完成
+                </button>
+              </div>
+            ) : null}
+          </div>
           <label className="topbar-control">
             <span>主题</span>
             <UiSelect
