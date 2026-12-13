@@ -27,7 +27,7 @@ LiveHub 不是展示型网站，也不是聊天玩具。它是每天打开、长
 |---|---|---|
 | 身份与命题 | 一句话、命题、视觉签名、气质 | [01-identity.md](quiet-instrument/01-identity.md) |
 | 基础 | 颜色、字体、间距/形状/层级、动效 | [02-foundations.md](quiet-instrument/02-foundations.md) |
-| 组件语气 | Button、Input、Dialog、Select/Tabs/Toast | [03-components.md](quiet-instrument/03-components.md) |
+| 组件与控件 | 操作/输入/反馈/覆盖层/数据/复合/计划组件 | [03-components.md](quiet-instrument/03-components.md) |
 | 页面骨架与模板 | 页面层级、应用骨架、6 类模板、布局选择、区域 | [04-page-shell.md](quiet-instrument/04-page-shell.md) |
 | 信息流/详情/捕获/覆盖层 | 区域细则、覆盖层尺寸与层级 | [05-page-patterns.md](quiet-instrument/05-page-patterns.md) |
 | 状态/响应式/验收 | 状态反馈、响应式、导航、开发者清单 | [06-page-states.md](quiet-instrument/06-page-states.md) |
