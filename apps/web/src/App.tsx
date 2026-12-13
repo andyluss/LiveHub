@@ -1705,7 +1705,7 @@ export default function App() {
       <header className="topbar">
         <Brand
           name="LiveHub"
-          subtitle="local-first information hub · P1.63"
+          subtitle="local-first information hub · P1.95"
         />
         <div className="topbar-meta">
           <StatPill value={stats.items} label="条目" />
@@ -3227,7 +3227,7 @@ export default function App() {
       ) : null}
 
       <footer className="footer">
-        <span>LiveHub P1.37 skeleton</span>
+        <span>LiveHub · P1.95</span>
         <span>SQLite journal + projection · Tantivy search · React</span>
       </footer>
       </div>

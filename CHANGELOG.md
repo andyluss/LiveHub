@@ -96,6 +96,7 @@
 
 ### 改进
 
+- 按 Quiet Instrument 完成一次 Web UI 审视：移除页面径向光晕、品牌渐变、面板/卡片阴影，改为平面表面 + 边框；调整页面间距与版本文案。
 - 设计语言独立成文：`design/languages/`，Quiet Instrument 详细规范、四种参考语言（含 Lattice 网格卡片）与未来融合规则。
 - Quiet Instrument 组件文档扩展：覆盖现有 primitives/compound、计划组件、状态矩阵、API 原则与测试要求。
 - Quiet Instrument 文档目录化：保留入口页，拆分为身份、基础、组件、页面骨架、页面区域、状态、语气/无障碍、平台/实现、融合/评审 9 个章节。
