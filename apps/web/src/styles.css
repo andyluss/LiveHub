@@ -683,6 +683,12 @@ html[data-liveliness="lively"] .view-tabs button.active {
   min-height: 2.4rem;
 }
 
+.capture-cancel {
+  flex: 0 0 auto;
+  min-height: 2.4rem;
+  padding: 0.6rem 1rem;
+}
+
 
 
 .stack {

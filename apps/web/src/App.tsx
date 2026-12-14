@@ -2074,7 +2074,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className="link-button"
+                  className="small danger-fill"
                   onClick={requestCancelEdit}
                 >
                   取消编辑
@@ -2245,7 +2245,7 @@ export default function App() {
               {editing ? (
                 <button
                   type="button"
-                  className="small"
+                  className="danger-fill capture-cancel"
                   onClick={requestCancelEdit}
                   disabled={busy}
                 >
