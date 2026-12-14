@@ -10,6 +10,7 @@ members = [
     "crates/lh-index-tantivy",
     "crates/lh-api",
     "crates/lh-server",
+    "crates/lh-cli",
 ]
 default-members = ["crates/lh-server"]
 

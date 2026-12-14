@@ -1496,6 +1496,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lh-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "lh-domain"
 version = "0.1.0"
 dependencies = [

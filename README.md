@@ -57,6 +57,22 @@ pnpm --filter livehub-web dev
 # http://127.0.0.1:5173，Vite 代理 /rpc /api /health 到 8787
 ```
 
+## CLI 客户端
+
+无需 Web UI，可直接通过 `livehub` 调用 daemon：
+
+```bash
+cargo build -p lh-cli --release
+
+./target/release/livehub health
+./target/release/livehub create '标题' --body '正文' --tag rust
+./target/release/livehub list --lifecycle active --limit 20
+./target/release/livehub search 'tag:rust' --json
+./target/release/livehub request data.stats '{}'
+```
+
+默认从 `vault/session-token` 读取 token；也支持 `--url` / `--vault` / `--token` 和环境变量 `LIVEHUB_URL` / `LIVEHUB_VAULT` / `LIVEHUB_TOKEN`。完整用法见 [CLI 文档](crates/lh-cli/README.md)。
+
 ## API 速查
 
 ```bash
@@ -99,6 +115,7 @@ crates/lh-store-sqlite  SQLite 事件日志、投影、生命周期迁移、哈�
 crates/lh-index-tantivy Tantivy 全文索引与中文字/二元组 tokenizer
 crates/lh-api           JSON-RPC / HTTP / session auth / 静态资源
 crates/lh-server        livehubd、token 生命周期
+crates/lh-cli           livehub CLI 客户端（JSON-RPC / REST）
 apps/web                React + TypeScript + Vite
 docs                    方案、ADR、P0/P1 计划
 ```

@@ -9,6 +9,7 @@
 
 ### 新增
 
+- `lh-cli` / `livehub` CLI 客户端：JSON-RPC 条目、搜索、生命周期、集合、视图、资产、审计、备份、导入导出与通用 request。
 - `brief/API.html`：无前端 API 参考与在线 JSON-RPC 测试器；配套 `brief/api-gateway.mjs` 本地网关。
 - 本地 session 认证：仅 loopback 的 Bearer token + HttpOnly/SameSite cookie，
   CSRF 自定义请求头校验，token 以 `0600` 权限持久化。
