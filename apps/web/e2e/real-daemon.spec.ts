@@ -265,10 +265,15 @@ test.describe("real daemon", () => {
     await page.locator("#collections").fill("collection-e2e");
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(card).toBeVisible();
+    await expect(
+      page.locator(".collection-row").filter({ hasText: "collection-e2e" }).locator(".collection-count"),
+    ).toHaveText("1");
 
     await page.getByLabel("新集合名称").fill("empty-e2e");
     await page.getByRole("button", { name: "创建", exact: true }).click();
-    await page.waitForTimeout(300);
+    await expect(
+      page.locator(".collection-row").filter({ hasText: "empty-e2e" }).locator(".collection-count"),
+    ).toHaveText("0");
 
     await page.getByRole("combobox", { name: "集合筛选" }).click();
     await expect(page.getByText("collection-e2e (1)", { exact: true })).toBeVisible();

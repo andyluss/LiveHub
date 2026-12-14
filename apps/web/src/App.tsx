@@ -264,6 +264,7 @@ export default function App() {
   const [filterTag, setFilterTag] = useState("");
   const [filterCollection, setFilterCollection] = useState("");
   const [facets, setFacets] = useState<Facets | null>(null);
+  const [collectionTotals, setCollectionTotals] = useState<Record<string, number>>({});
   const [visibleColumns, setVisibleColumns] = useState<("active" | "archived" | "trashed")[]>(
     () => {
       const saved = window.localStorage.getItem("livehub.board.columns");
@@ -517,6 +518,7 @@ export default function App() {
         nextDiagnostics,
         nextSyncStatus,
         nextFacets,
+        nextAllFacets,
         nextPeers,
       ] = await Promise.all([
           listItems({
@@ -534,6 +536,7 @@ export default function App() {
           getDiagnostics(),
           getSyncStatus().catch(() => null),
           getFacets(currentView).catch(() => null),
+          getFacets("all").catch(() => null),
           listSyncPeers().catch(() => []),
         ]);
       setItems(nextItems);
@@ -545,6 +548,11 @@ export default function App() {
       setDiagnostics(nextDiagnostics);
       setSyncStatus(nextSyncStatus);
       setFacets(nextFacets);
+      setCollectionTotals(
+        Object.fromEntries(
+          (nextAllFacets?.collections ?? []).map((facet) => [facet.value, facet.count]),
+        ),
+      );
       setSyncPeers(Array.isArray(nextPeers) ? nextPeers : []);
       setBacklinksByItem({});
       clearSearchState();
@@ -2246,27 +2254,35 @@ export default function App() {
             {collectionsList.length === 0 ? (
               <p className="hint">还没有集合。</p>
             ) : (
-              collectionsList.map((collection) => (
-                <div className="collection-row" key={collection.id}>
-                  <span>{collection.name}</span>
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => void handleRenameCollection(collection)}
-                    disabled={busy}
-                  >
-                    改名
-                  </button>
-                  <button
-                    type="button"
-                    className="small danger"
-                    onClick={() => void handleDeleteCollection(collection)}
-                    disabled={busy}
-                  >
-                    删除
-                  </button>
-                </div>
-              ))
+              collectionsList.map((collection) => {
+                const count = collectionTotals[collection.name] ?? 0;
+                return (
+                  <div className="collection-row" key={collection.id}>
+                    <span className="collection-label">
+                      <span className="collection-name">{collection.name}</span>
+                      <span className="collection-count" aria-label={`${count} 个条目`}>
+                        {count}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void handleRenameCollection(collection)}
+                      disabled={busy}
+                    >
+                      改名
+                    </button>
+                    <button
+                      type="button"
+                      className="small danger"
+                      onClick={() => void handleDeleteCollection(collection)}
+                      disabled={busy}
+                    >
+                      删除
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
         </aside>
