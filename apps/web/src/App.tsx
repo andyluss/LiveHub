@@ -30,7 +30,13 @@ import {
 } from "@livehub/ui";
 import { config } from "@livehub/ui/config";
 
-import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
+import {
+  blocksToMarkdown,
+  emptyBlock,
+  normalizeBlocks,
+  normalizeMediaBlocks,
+  toBlockDocument,
+} from "./blocks";
 import {
   itemMedia,
   itemPreviewText,
@@ -1631,9 +1637,11 @@ export default function App() {
     setEditingRelations(item.relations);
     setEditingBlocks(
       normalizeBlocks(
-        item.blocks?.blocks?.length
-          ? item.blocks.blocks
-          : toBlockDocument(item.body).blocks,
+        normalizeMediaBlocks(
+          item.blocks?.blocks?.length
+            ? item.blocks.blocks
+            : toBlockDocument(item.body).blocks,
+        ),
       ),
     );
     setRelationTarget("");

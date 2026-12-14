@@ -15,6 +15,7 @@ export type BlockKind =
 export type Block = {
   kind: BlockKind;
   text: string;
+  data?: StructuredBlock["data"];
 };
 
 const EMPTY_BLOCK: Block = { kind: "paragraph", text: "" };
@@ -23,7 +24,7 @@ const EMPTY_BLOCK: Block = { kind: "paragraph", text: "" };
  * P1.12 的块编辑器以 Markdown 为持久化格式：
  * - 每个非空行是一个块；
  * - 支持标题、引用、列表、代码块；
- * - 暂不支持嵌套列表、表格、图片等富块。
+ * - 识别图片与附件标记，避免编辑旧条目时把它们当成普通段落文本。
  */
 export function parseBlocks(markdown: string): Block[] {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
@@ -66,6 +67,34 @@ export function parseBlocks(markdown: string): Block[] {
       blocks.push({ kind: "bullet", text: line.slice(2) });
       continue;
     }
+    const image = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (image) {
+      blocks.push({
+        kind: "image",
+        text: "",
+        data: {
+          type: "image",
+          src: image[2],
+          alt: image[1],
+          caption: "",
+        },
+      });
+      continue;
+    }
+    const attachment = trimmed.match(/^\[attachment:([^\]]*)\]\(([^)\s]+)\)$/);
+    if (attachment) {
+      blocks.push({
+        kind: "attachment",
+        text: "",
+        data: {
+          type: "attachment",
+          name: attachment[1],
+          path: attachment[2],
+          mime: "",
+        },
+      });
+      continue;
+    }
     blocks.push({ kind: "paragraph", text: line });
   }
 
@@ -95,10 +124,19 @@ export function serializeBlocks(blocks: Block[]): string {
       case "code":
         lines.push("```\n" + block.text + "\n```");
         break;
+      case "image": {
+        const data = block.data as { src?: string; alt?: string; caption?: string } | undefined;
+        lines.push(`![${data?.alt ?? ""}](${data?.src ?? ""})`);
+        if (data?.caption) lines.push(data.caption);
+        break;
+      }
+      case "attachment": {
+        const data = block.data as { name?: string; path?: string } | undefined;
+        lines.push(`[attachment:${data?.name ?? ""}](${data?.path ?? ""})`);
+        break;
+      }
       case "paragraph":
       case "table":
-      case "image":
-      case "attachment":
       case "callout":
         lines.push(block.text);
         break;
@@ -131,11 +169,54 @@ export function toBlockDocument(
         kind: block.kind,
         text: block.text,
         marks: reusable ? previous.marks : [],
-        data: { type: "none" },
+        data: block.data ?? { type: "none" },
         children: [],
       };
     }),
   };
+}
+
+export function normalizeMediaBlocks(blocks: StructuredBlock[]): StructuredBlock[] {
+  return blocks.map((block) => {
+    const image = block.kind === "paragraph"
+      ? block.text.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/)
+      : null;
+    if (image) {
+      return {
+        ...block,
+        kind: "image",
+        text: "",
+        data: {
+          type: "image",
+          src: image[2],
+          alt: image[1],
+          caption: "",
+        },
+        children: [],
+      };
+    }
+    const attachment = block.kind === "paragraph"
+      ? block.text.trim().match(/^\[attachment:([^\]]*)\]\(([^)\s]+)\)$/)
+      : null;
+    if (attachment) {
+      return {
+        ...block,
+        kind: "attachment",
+        text: "",
+        data: {
+          type: "attachment",
+          name: attachment[1],
+          path: attachment[2],
+          mime: "",
+        },
+        children: [],
+      };
+    }
+    return {
+      ...block,
+      children: normalizeMediaBlocks(block.children),
+    };
+  });
 }
 
 export type RichBlock = StructuredBlock;

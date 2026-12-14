@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseBlocks, serializeBlocks, toBlockDocument } from "./blocks";
+import {
+  normalizeMediaBlocks,
+  parseBlocks,
+  serializeBlocks,
+  toBlockDocument,
+} from "./blocks";
 import type { StructuredBlock } from "./api";
 
 describe("blocks", () => {
@@ -32,6 +37,53 @@ describe("blocks", () => {
   it("keeps a single empty paragraph for empty input", () => {
     const blocks = parseBlocks("");
     expect(blocks).toEqual([{ kind: "paragraph", text: "" }]);
+  });
+
+  it("repairs flattened media paragraphs when loading an item", () => {
+    const repaired = normalizeMediaBlocks([
+      {
+        id: "image-paragraph",
+        kind: "paragraph",
+        text: "![photo](/api/assets/photo)",
+        marks: [],
+        data: { type: "none" },
+        children: [],
+      },
+      {
+        id: "attachment-paragraph",
+        kind: "paragraph",
+        text: "[attachment:notes.pdf](/api/assets/notes)",
+        marks: [],
+        data: { type: "none" },
+        children: [],
+      },
+    ]);
+    expect(repaired[0]).toMatchObject({
+      kind: "image",
+      data: { type: "image", src: "/api/assets/photo", alt: "photo" },
+    });
+    expect(repaired[1]).toMatchObject({
+      kind: "attachment",
+      data: { type: "attachment", name: "notes.pdf", path: "/api/assets/notes" },
+    });
+  });
+
+  it("restores image and attachment blocks from legacy Markdown", () => {
+    const document = toBlockDocument(
+      "![photo](/api/assets/photo)\n\n[attachment:notes.pdf](/api/assets/notes)",
+    );
+
+    expect(document.blocks.map((block) => block.kind)).toEqual(["image", "attachment"]);
+    expect(document.blocks[0]?.data).toMatchObject({
+      type: "image",
+      src: "/api/assets/photo",
+      alt: "photo",
+    });
+    expect(document.blocks[1]?.data).toMatchObject({
+      type: "attachment",
+      name: "notes.pdf",
+      path: "/api/assets/notes",
+    });
   });
 
   it("reuses ids for unchanged blocks and creates new ids for changed blocks", () => {

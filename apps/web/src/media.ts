@@ -1,4 +1,5 @@
 import type { Item, StructuredBlock } from "./api";
+import { normalizeMediaBlocks } from "./blocks";
 
 export type MediaImage = {
   id: string;
@@ -66,7 +67,7 @@ export function itemMedia(item: Item): ItemMedia {
 
   const images: MediaImage[] = [];
   const attachments: MediaAttachment[] = [];
-  for (const block of flattenBlocks(blocks)) {
+  for (const block of flattenBlocks(normalizeMediaBlocks(blocks))) {
     const data = block.data as Record<string, unknown>;
     if (block.kind === "image") {
       const src = String(data.src ?? "").trim();
@@ -96,7 +97,7 @@ export function itemMedia(item: Item): ItemMedia {
 export function itemPreviewText(item: Item, limit = 240): string {
   const blocks = item.blocks?.blocks ?? [];
   if (blocks.length > 0) {
-    const text = flattenBlocks(blocks)
+    const text = flattenBlocks(normalizeMediaBlocks(blocks))
       .filter((block) =>
         ["paragraph", "heading1", "heading2", "quote", "bullet", "callout"].includes(
           block.kind,
