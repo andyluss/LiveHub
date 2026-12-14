@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="LiveHub 无前端 API：认证、JSON-RPC、REST、方法参考、错误码与在线 API 测试。"
+    />
+    <title>LiveHub API</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .api-kicker {
+        display: inline-flex;
+        gap: 0.35rem;
+        align-items: center;
+        color: var(--accent-strong);
+        font-size: 0.72rem;
+        font-weight: 750;
+        letter-spacing: 0.04em;
+      }
+      .api-tester {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+      .api-tester-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 1rem 1.1rem;
+        border-bottom: 1px solid var(--border);
+        background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+      }
+      .api-tester-head h3 {
+        margin: 0;
+        font-size: 1rem;
+      }
+      .api-tester-body {
+        display: grid;
+        gap: 0.7rem;
+        padding: 1rem 1.1rem 1.1rem;
+      }
+      .api-fields {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: 0.55rem;
+      }
+      .api-field {
+        display: grid;
+        gap: 0.25rem;
+        min-width: 0;
+        color: var(--muted);
+        font-size: 0.72rem;
+        font-weight: 650;
+      }
+      .api-field input,
+      .api-field select,
+      .api-field textarea {
+        width: 100%;
+        min-width: 0;
+        border: 1px solid var(--border-strong);
+        border-radius: 9px;
+        background: var(--surface);
+        color: var(--text);
+        padding: 0.5rem 0.6rem;
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        font-weight: 400;
+      }
+      .api-field textarea {
+        min-height: 8.5rem;
+        resize: vertical;
+        line-height: 1.5;
+      }
+      .api-field input:focus,
+      .api-field select:focus,
+      .api-field textarea:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .api-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        align-items: center;
+      }
+      .api-actions button {
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text);
+        padding: 0.42rem 0.8rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+      .api-actions button:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .api-actions button.primary {
+        border-color: transparent;
+        background: var(--accent);
+        color: #04111f;
+      }
+      .api-actions button.primary:hover {
+        filter: brightness(1.05);
+        color: #04111f;
+      }
+      .api-actions button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .api-actions .api-spacer {
+        flex: 1;
+      }
+      .api-note {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.74rem;
+      }
+      .api-result {
+        display: none;
+        gap: 0.45rem;
+        padding-top: 0.2rem;
+      }
+      .api-result.visible {
+        display: grid;
+      }
+      .api-result-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        align-items: center;
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+      }
+      .api-status {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0.2rem 0.5rem;
+        color: var(--muted);
+        background: var(--surface-2);
+      }
+      .api-status.ok {
+        border-color: color-mix(in srgb, var(--green) 35%, var(--border));
+        background: var(--green-soft);
+        color: var(--green);
+      }
+      .api-status.bad {
+        border-color: color-mix(in srgb, var(--red) 35%, var(--border));
+        background: var(--red-soft);
+        color: var(--red);
+      }
+      .api-status.pending {
+        border-color: color-mix(in srgb, var(--amber) 35%, var(--border));
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+      .api-response {
+        margin: 0;
+        max-height: 28rem;
+        overflow: auto;
+        padding: 0.8rem;
+        border: 1px solid var(--code-border);
+        border-radius: 10px;
+        background: var(--code-bg);
+        color: var(--code-text);
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .api-curl {
+        margin-top: 0.2rem;
+      }
+      .api-curl summary {
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 0.75rem;
+        font-weight: 650;
+      }
+      .api-curl pre {
+        margin: 0.45rem 0 0;
+        padding: 0.75rem;
+        overflow: auto;
+        border: 1px solid var(--code-border);
+        border-radius: 10px;
+        background: var(--code-bg);
+        color: var(--code-text);
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        line-height: 1.55;
+        white-space: pre;
+      }
+      .api-gateway {
+        margin: 0.8rem 0 0;
+      }
+      .api-method-group {
+        margin-top: 1.1rem;
+      }
+      .api-method-group h3 {
+        margin: 0 0 0.25rem;
+        font-size: 0.95rem;
+      }
+      .api-method-group .table-wrap {
+        margin-top: 0.45rem;
+      }
+      .api-method-name {
+        white-space: nowrap;
+        font-family: var(--font-mono);
+        font-size: 0.75em;
+      }
+      .api-inline-note {
+        color: var(--faint);
+        font-size: 0.78rem;
+      }
+      @media (max-width: 760px) {
+        .api-fields {
+          grid-template-columns: 1fr;
+        }
+        .api-tester-head {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+    </style>
+    <script>
+      try {
+        const saved = localStorage.getItem("livehub.brief.theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    </script>
+  </head>
+  <body>
+    <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+
+    <header class="site-header">
+      <a class="brand" href="GUIDE.html">
+        <span class="brand-mark">LH</span>
+        <span>LiveHub <small>Brief</small></span>
+      </a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="GUIDE.html">使用指南</a>
+        <a href="PROJECT.html">项目概览</a>
+        <a href="RULES.html">规则体系</a>
+        <a href="API.html" aria-current="page">API</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="主题">
+        <button type="button" data-theme-choice="auto" aria-pressed="true" title="跟随系统主题">
+          <span class="icon" aria-hidden="true">◐</span><span class="label">自动</span>
+        </button>
+        <button type="button" data-theme-choice="light" aria-pressed="false" title="浅色主题">
+          <span class="icon" aria-hidden="true">☼</span><span class="label">浅色</span>
+        </button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false" title="深色主题">
+          <span class="icon" aria-hidden="true">☾</span><span class="label">深色</span>
+        </button>
+      </div>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">☰</button>
+    </header>
+
+    <div class="page-shell">
+      <aside class="sidebar" id="sidebar">
+        <p class="sidebar-label">本页目录</p>
+        <nav class="toc" aria-label="API 目录">
+          <a href="#overview">无前端 API</a>
+          <a href="#quickstart">快速开始</a>
+          <a href="#auth">认证与安全</a>
+          <a href="#rpc">JSON-RPC</a>
+          <a href="#rest">HTTP / REST</a>
+          <a href="#methods">方法参考</a>
+          <a href="#errors">错误码</a>
+          <a href="#limits">限制与边界</a>
+          <a href="#tester">API 测试器</a>
+          <a href="#objects">对象模型</a>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <section class="hero" id="overview">
+          <p class="eyebrow">Headless API · JSON-RPC 2.0 · Local-first</p>
+          <h1>没有前端，<br /><span class="gradient">也能完整使用。</span></h1>
+          <p class="lede">
+            LiveHub 的 daemon 是一个独立的本地服务。Web UI 只是它的一个客户端；CLI、脚本、采集器、自动化测试和其他工具都可以通过
+            <strong>JSON-RPC 2.0</strong> 与少量 HTTP/REST 端点读写 vault。
+          </p>
+          <div class="hero-actions">
+            <a class="btn primary" href="#tester">打开 API 测试器 →</a>
+            <a class="btn" href="#quickstart">复制 curl 示例</a>
+          </div>
+          <div class="meta-row">
+            <span class="badge good">默认仅 loopback</span>
+            <span class="badge accent">Bearer token</span>
+            <span class="badge">JSON-RPC 2.0</span>
+            <span class="badge">无 CORS</span>
+            <span class="badge">SQLite + Tantivy</span>
+          </div>
+        </section>
+
+        <section id="quickstart">
+          <h2><span class="num">01</span>快速开始</h2>
+          <p class="lead">
+            daemon 默认监听 <code>http://127.0.0.1:8787</code>，默认 vault 为当前目录的 <code>vault/</code>。
+            token 在 <code>vault/session-token</code>，权限为 <code>0600</code>。
+          </p>
+
+          <div class="steps">
+            <div class="step">
+              <div>
+                <h4>启动 daemon</h4>
+                <p>不需要先构建 Web 才能使用 API。</p>
+                <div class="code-block">
+                  <div class="code-head"><span>bash</span></div>
+                  <pre><code># 默认 vault = ./vault
+cargo run -p lh-server --bin livehubd
+
+# 自定义数据目录
+LIVEHUB_VAULT=~/LiveHubData \
+LIVEHUB_ADDR=127.0.0.1:8787 \
+cargo run -p lh-server --bin livehubd</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="step">
+              <div>
+                <h4>取得 token</h4>
+                <p>脚本使用 Bearer token；浏览器使用 session cookie + CSRF header。</p>
+                <div class="code-block">
+                  <div class="code-head"><span>bash</span></div>
+                  <pre><code>BASE=http://127.0.0.1:8787
+TOKEN=$(tr -d '\n' &lt; vault/session-token)
+curl -s "$BASE/health"</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="step">
+              <div>
+                <h4>调用 JSON-RPC</h4>
+                <p>所有业务方法都走 <code>POST /rpc</code>，结束于一个统一响应。</p>
+                <div class="code-block">
+                  <div class="code-head"><span>bash</span></div>
+                  <pre><code>curl -s "$BASE/rpc" \
+  -H 'content-type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'X-LiveHub-Request: 1' \
+  -d '{"jsonrpc":"2.0","id":"1","method":"items.create","params":{"title":"Hello API","body":"From curl"}}'</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout good">
+            <span class="callout-icon">✓</span>
+            <p><strong>无前端路径：</strong>创建条目、搜索、读历史、校验审计、创建备份、导入导出、同步 pack 都不需要 Web UI。Web UI 只是调用同一组方法。</p>
+          </div>
+        </section>
+
+        <section id="auth">
+          <h2><span class="num">02</span>认证与安全</h2>
+          <p class="lead">API 的安全边界是本机 loopback 和 vault token，不是云端账号。</p>
+
+          <div class="grid two">
+            <div class="card">
+              <h3>Bearer token（脚本/CLI）</h3>
+              <p>读取 <code>vault/session-token</code>，放到 <code>Authorization: Bearer …</code>。Bearer 请求不需要 CSRF header。</p>
+            </div>
+            <div class="card">
+              <h3>Cookie（浏览器）</h3>
+              <p>先 <code>GET /api/session</code> 获得 HttpOnly cookie；写操作再带 <code>X-LiveHub-Request: 1</code>。</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>认证方式</th><th>Header</th><th>写操作 CSRF</th><th>适用</th></tr></thead>
+              <tbody>
+                <tr><td>Bearer</td><td><code>Authorization: Bearer &lt;token&gt;</code></td><td>不需要</td><td>CLI、脚本、测试</td></tr>
+                <tr><td>Cookie</td><td><code>Cookie: livehub_session=…</code></td><td><code>X-LiveHub-Request: 1</code></td><td>Web UI</td></tr>
+                <tr><td>无认证</td><td>—</td><td>—</td><td>仅 <code>/health</code>、<code>/api/session</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>最小安全底线</h3>
+          <ul>
+            <li>默认只监听 <code>127.0.0.1</code>；不要暴露到公网。</li>
+            <li>不记录 token、密钥、用户数据到日志。</li>
+            <li>token 文件权限是 <code>0600</code>；不要提交 vault。</li>
+            <li>daemon 不开放 CORS；跨源浏览器页面不能直接读取 API 响应。</li>
+            <li>cookie 写操作缺少 <code>X-LiveHub-Request</code> 返回 <code>403</code>。</li>
+            <li>审计链校验只证明本机事件链自洽，不证明外部真实性。</li>
+          </ul>
+
+          <div class="callout warn">
+            <span class="callout-icon">!</span>
+            <p><strong>浏览器测试请用同源网关。</strong>直接双击本页（<code>file://</code>）或从另一个端口打开时，浏览器会因 CORS 阻止读取 daemon 响应。启动 <code>node brief/api-gateway.mjs --vault vault</code>，再打开 <code>http://127.0.0.1:8790/API.html?same-origin=1</code>。</p>
+          </div>
+
+          <div class="code-block">
+            <div class="code-head"><span>bash</span></div>
+            <pre><code>TOKEN=$(tr -d '\n' &lt; vault/session-token)
+
+# 直接校验 token 是否可用
+curl -s http://127.0.0.1:8787/rpc \
+  -H 'content-type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"jsonrpc":"2.0","id":"health","method":"health","params":{}}'</code></pre>
+          </div>
+        </section>
+
+        <section id="rpc">
+          <h2><span class="num">03</span>JSON-RPC 2.0</h2>
+          <p class="lead">请求固定为 <code>POST /rpc</code>；成功返回 <code>result</code>，失败返回 <code>error</code>。</p>
+
+          <div class="grid two">
+            <div class="code-block">
+              <div class="code-head"><span>request</span></div>
+              <pre><code>{
+  "jsonrpc": "2.0",
+  "id": "req-1",
+  "method": "items.search_page",
+  "params": {
+    "query": "tag:rust",
+    "lifecycle": "active",
+    "limit": 20
+  }
+}</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-head"><span>response</span></div>
+              <pre><code>{
+  "jsonrpc": "2.0",
+  "id": "req-1",
+  "result": {
+    "items": [],
+    "total": 0,
+    "offset": 0,
+    "limit": 20,
+    "has_more": false,
+    "next_cursor": null
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="code-block">
+              <div class="code-head"><span>error</span></div>
+              <pre><code>{
+  "jsonrpc": "2.0",
+  "id": "req-2",
+  "error": {
+    "code": -32005,
+    "message": "version conflict: expected 2, actual 3",
+    "data": {
+      "kind": "version_conflict",
+      "expected": 2,
+      "actual": 3
+    }
+  }
+}</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-head"><span>notes</span></div>
+              <pre><code>• id 可以是字符串或数字
+• params 可省略（等价于 {}）
+• JSON-RPC 业务错误通常仍返回 HTTP 200
+• 401/403 是认证/CSRF，不是 RPC error
+• 业务方法名见下方方法参考</code></pre>
+            </div>
+          </div>
+
+          <ul>
+            <li><code>items.list</code> 的 <code>collection</code> 按集合<strong>名称</strong>过滤；按 ID 请用 <code>collection_id</code>。</li>
+            <li><code>lifecycle</code> 省略时默认 <code>active</code>；要全部生命周期请显式传 <code>all</code>。</li>
+            <li><code>items.update</code> 必须带 <code>expected_version</code>；冲突返回 <code>-32005</code>。</li>
+            <li><code>items.search_page</code> 的 cursor 带索引代际；重建索引后旧 cursor 返回 <code>-32008</code>。</li>
+            <li>没有 <code>Access-Control-Allow-*</code>；脚本/服务端调用不受浏览器 CORS 限制。</li>
+          </ul>
+        </section>
+
+        <section id="rest">
+          <h2><span class="num">04</span>HTTP / REST 端点</h2>
+          <p class="lead">除 <code>/health</code> 与 <code>/api/session</code> 外，<code>/api/*</code> 需要认证。</p>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td><code>GET</code></td><td><code>/health</code></td><td>健康检查，无需认证</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/session</code></td><td>设置 session cookie</td></tr>
+                <tr><td><code>POST</code></td><td><code>/rpc</code></td><td>JSON-RPC 入口</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/export</code></td><td>下载完整 snapshot JSON</td></tr>
+                <tr><td><code>POST</code></td><td><code>/api/import</code></td><td>导入 snapshot（空 vault）</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/stats</code></td><td>items/events 统计</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/audit/verify</code></td><td>校验事件哈希链</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/audit/checkpoints</code></td><td>checkpoint 列表</td></tr>
+                <tr><td><code>POST</code></td><td><code>/api/audit/checkpoint</code></td><td>创建 checkpoint</td></tr>
+                <tr><td><code>POST</code></td><td><code>/api/audit/checkpoint/verify</code></td><td>校验 checkpoint</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/assets</code></td><td>资产列表</td></tr>
+                <tr><td><code>POST</code></td><td><code>/api/assets</code></td><td>上传资产（JSON base64，body limit 16MB）</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/assets/bundle</code></td><td>下载 tar/gzip/age/disk 资产包</td></tr>
+                <tr><td><code>POST</code></td><td><code>/api/assets/bundle</code></td><td>导入资产包</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/assets/{id}</code></td><td>下载原资产</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/assets/{id}/thumbnail</code></td><td>缩略图；不可解码图片回退原图</td></tr>
+                <tr><td><code>GET</code></td><td><code>/api/events/stream</code></td><td>SSE tick 流，每 15 秒一个 tick</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="code-block">
+            <div class="code-head"><span>bash · REST + SSE</span></div>
+            <pre><code>TOKEN=$(tr -d '\n' &lt; vault/session-token)
+BASE=http://127.0.0.1:8787
+
+# 下载快照
+curl -s "$BASE/api/export" -H "Authorization: Bearer $TOKEN" -o snapshot.json
+
+# 订阅 SSE tick
+curl -N "$BASE/api/events/stream" -H "Authorization: Bearer $TOKEN"</code></pre>
+          </div>
+        </section>
+
+        <section id="methods">
+          <h2><span class="num">05</span>方法参考</h2>
+          <p class="lead">
+            参数默认都可省略（除必填项外）。返回类型见 <a href="#objects">对象模型</a>。
+          </p>
+
+          <div class="api-method-group">
+            <h3>条目与搜索</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>方法</th><th>params</th><th>返回</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td class="api-method-name">items.create</td><td><code>{title, body?, blocks?}</code></td><td><code>Item</code></td><td>创建条目；提交通常会在创建时生成事件和投影</td></tr>
+                  <tr><td class="api-method-name">items.import_bulk</td><td><code>{items:[{title,body}]}</code></td><td><code>{imported}</code></td><td>1..=10000 条</td></tr>
+                  <tr><td class="api-method-name">items.update</td><td><code>{id,title,body?,tags?,collections?,relations?,blocks?,expected_version}</code></td><td><code>Item</code></td><td>乐观版本；冲突 <code>-32005</code></td></tr>
+                  <tr><td class="api-method-name">items.archive</td><td><code>{id,expected_version}</code></td><td><code>Item</code></td><td>活跃 → 已归档</td></tr>
+                  <tr><td class="api-method-name">items.trash</td><td><code>{id,expected_version}</code></td><td><code>Item</code></td><td>移入回收站</td></tr>
+                  <tr><td class="api-method-name">items.restore</td><td><code>{id,expected_version}</code></td><td><code>Item</code></td><td>恢复生命周期</td></tr>
+                  <tr><td class="api-method-name">items.get</td><td><code>{id}</code></td><td><code>Item</code></td><td>按 ID 读取</td></tr>
+                  <tr><td class="api-method-name">items.list</td><td><code>{lifecycle?,tag?,collection?,collection_id?,sort?,limit?}</code></td><td><code>Item[]</code></td><td>collection 名称 / collection_id 分开；limit 上限 200</td></tr>
+                  <tr><td class="api-method-name">items.facets</td><td><code>{lifecycle?}</code></td><td><code>Facets</code></td><td>生命周期/标签/集合计数</td></tr>
+                  <tr><td class="api-method-name">items.search</td><td><code>{query,lifecycle?,limit?}</code></td><td><code>Item[]</code></td><td>兼容旧接口，不返回分页元信息</td></tr>
+                  <tr><td class="api-method-name">items.search_page</td><td><code>{query,lifecycle?,cursor?,offset?,limit?,sort?}</code></td><td><code>SearchPage</code></td><td>支持 cursor、sort、高亮和 total</td></tr>
+                  <tr><td class="api-method-name">items.history</td><td><code>{id}</code></td><td><code>ItemVersion[]</code></td><td>版本历史</td></tr>
+                  <tr><td class="api-method-name">items.restore_version</td><td><code>{id,version}</code></td><td><code>Item</code></td><td>恢复指定版本</td></tr>
+                  <tr><td class="api-method-name">items.undo</td><td><code>{id}</code></td><td><code>Item</code></td><td>恢复到上一版本并生成新事件</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="api-inline-note">搜索语法支持 <code>AND/OR/NOT</code>、<code>title:</code>/<code>body:</code>、<code>tag:</code>/<code>collection:</code>、引号短语和转义。</p>
+          </div>
+
+          <div class="api-method-group">
+            <h3>事件、审计与系统</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>方法</th><th>params</th><th>返回</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td class="api-method-name">health</td><td><code>{}</code></td><td><code>{status,service,version}</code></td><td>RPC 走认证；另有无需认证的 GET /health</td></tr>
+                  <tr><td class="api-method-name">events.list</td><td><code>{limit?}</code></td><td><code>AuditEvent[]</code></td><td>最近事件；审计链仍是完整事件流</td></tr>
+                  <tr><td class="api-method-name">data.stats</td><td><code>{}</code></td><td><code>{items,events}</code></td><td>全局统计</td></tr>
+                  <tr><td class="api-method-name">diagnostics.get</td><td><code>{}</code></td><td><code>Diagnostics</code></td><td>条目/事件/资产/DB 大小</td></tr>
+                  <tr><td class="api-method-name">audit.verify</td><td><code>{}</code></td><td><code>AuditVerification</code></td><td>重算哈希链，报告 head/问题</td></tr>
+                  <tr><td class="api-method-name">audit.checkpoint</td><td><code>{note?}</code></td><td><code>AuditCheckpoint</code></td><td>创建锚点</td></tr>
+                  <tr><td class="api-method-name">audit.checkpoints</td><td><code>{limit?}</code></td><td><code>AuditCheckpoint[]</code></td><td>锚点列表</td></tr>
+                  <tr><td class="api-method-name">audit.verify_checkpoint</td><td><code>AuditCheckpoint</code></td><td><code>CheckpointVerification</code></td><td>校验锚点是否匹配当前链</td></tr>
+                  <tr><td class="api-method-name">search.rebuild</td><td><code>{}</code></td><td><code>RebuildStatus</code></td><td>同步重建搜索索引</td></tr>
+                  <tr><td class="api-method-name">search.rebuild_async</td><td><code>{}</code></td><td><code>RebuildStatus</code></td><td>后台重建</td></tr>
+                  <tr><td class="api-method-name">search.rebuild_status</td><td><code>{}</code></td><td><code>RebuildStatus</code></td><td>进度查询</td></tr>
+                  <tr><td class="api-method-name">search.rebuild_cancel</td><td><code>{}</code></td><td><code>RebuildStatus</code></td><td>取消后台重建</td></tr>
+                  <tr><td class="api-method-name">connectors.rss</td><td><code>{url}</code></td><td><code>{entries:[{title,body}]}</code></td><td>抓取 RSS/Atom，最多 50 条；网络错误 <code>-32012</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="api-method-group">
+            <h3>集合、关系与视图</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>方法</th><th>params</th><th>返回</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td class="api-method-name">collections.create</td><td><code>{name}</code></td><td><code>Collection</code></td><td>重名返回 <code>-32010</code></td></tr>
+                  <tr><td class="api-method-name">collections.list</td><td><code>{}</code></td><td><code>Collection[]</code></td><td>含空集合</td></tr>
+                  <tr><td class="api-method-name">collections.rename</td><td><code>{id,name}</code></td><td><code>Collection</code></td><td>重名返回 <code>-32010</code></td></tr>
+                  <tr><td class="api-method-name">collections.delete</td><td><code>{id}</code></td><td><code>{deleted}</code></td><td>从条目上移除引用，条目不删除</td></tr>
+                  <tr><td class="api-method-name">relations.backlinks</td><td><code>{item_id}</code></td><td><code>Backlink[]</code></td><td>反向关系</td></tr>
+                  <tr><td class="api-method-name">views.list</td><td><code>{}</code></td><td><code>SavedView[]</code></td><td>保存视图</td></tr>
+                  <tr><td class="api-method-name">views.create</td><td><code>{name,query?,lifecycle?,tag?,collection?,sort?,layout?,columns?}</code></td><td><code>SavedView</code></td><td>保存查询/布局</td></tr>
+                  <tr><td class="api-method-name">views.delete</td><td><code>{id}</code></td><td><code>{deleted}</code></td><td>删除保存视图</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="api-method-group">
+            <h3>资产</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>方法</th><th>params</th><th>返回</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td class="api-method-name">assets.upload</td><td><code>{name,mime?,data}</code></td><td><code>Asset</code></td><td>data 为 base64；单文件 ≤10MB；BLAKE3 内容去重</td></tr>
+                  <tr><td class="api-method-name">assets.list</td><td><code>{limit?}</code></td><td><code>Asset[]</code></td><td>资产列表</td></tr>
+                  <tr><td class="api-method-name">assets.gc</td><td><code>{}</code></td><td><code>{removed}</code></td><td>清理未被引用的资产</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="api-method-group">
+            <h3>备份、同步与导入</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>方法</th><th>params</th><th>返回</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td class="api-method-name">backups.create</td><td><code>{keep?}</code></td><td><code>Backup</code></td><td>创建快照</td></tr>
+                  <tr><td class="api-method-name">backups.list</td><td><code>{}</code></td><td><code>Backup[]</code></td><td>备份列表</td></tr>
+                  <tr><td class="api-method-name">backups.inspect</td><td><code>{name}</code></td><td><code>RestoreManifest</code></td><td>恢复预览与 changes/plan_token</td></tr>
+                  <tr><td class="api-method-name">backups.restore</td><td><code>{name,replace?,merge?,overwrite_conflicts?,plan_token?}</code></td><td>恢复报告</td><td>replace 默认只允许空 vault；覆盖前生成 pre-restore</td></tr>
+                  <tr><td class="api-method-name">sync.plan</td><td><code>{name}</code></td><td><code>EventSyncPlan</code></td><td>备份/同步计划</td></tr>
+                  <tr><td class="api-method-name">sync.apply</td><td><code>{name,conflict_policy?}</code></td><td><code>SyncApplyReport</code></td><td>策略：skip / theirs / fields / lww / field_lww</td></tr>
+                  <tr><td class="api-method-name">sync.status</td><td><code>{}</code></td><td><code>{device_id,items,events,head_seq,head_hash}</code></td><td>设备与 head 状态</td></tr>
+                  <tr><td class="api-method-name">sync.pack</td><td><code>{since?}</code></td><td><code>{device_id,from_seq,to_seq,items,events}</code></td><td>导出增量 pack</td></tr>
+                  <tr><td class="api-method-name">sync.apply_pack</td><td><code>{pack,conflict_policy?,field_choices?}</code></td><td><code>SyncApplyReport</code></td><td>应用 pack</td></tr>
+                  <tr><td class="api-method-name">sync.peers.list</td><td><code>{}</code></td><td><code>SyncPeer[]</code></td><td>同步 peer 列表</td></tr>
+                  <tr><td class="api-method-name">sync.peers.save</td><td><code>{id?,name,url,token,since_seq?,remote_head?,enabled?,last_synced_at?,last_error?}</code></td><td><code>SyncPeer</code></td><td>创建/更新 peer</td></tr>
+                  <tr><td class="api-method-name">sync.peers.delete</td><td><code>{id}</code></td><td><code>{deleted}</code></td><td>删除 peer</td></tr>
+                  <tr><td class="api-method-name">sync.push_peer</td><td><code>{id}</code></td><td><code>SyncApplyReport</code></td><td>推送到 peer；失败 <code>-32013</code></td></tr>
+                  <tr><td class="api-method-name">sync.pull</td><td><code>{peer_url,token,since?,conflict_policy?,peer_id?}</code></td><td><code>SyncApplyReport</code></td><td>从 peer 拉取；失败 <code>-32011</code></td></tr>
+                  <tr><td class="api-method-name">sync.apply_snapshot</td><td><code>{snapshot,conflict_policy?}</code></td><td><code>SyncApplyReport</code></td><td>应用同步快照</td></tr>
+                  <tr><td class="api-method-name">data.export</td><td><code>{}</code></td><td><code>Snapshot</code></td><td>导出快照（含事件）</td></tr>
+                  <tr><td class="api-method-name">data.import</td><td><code>Snapshot</code></td><td><code>{items,events}</code></td><td>仅空 vault 可导入</td></tr>
+                  <tr><td class="api-method-name">auth.rotate</td><td><code>{}</code></td><td><code>{rotated:true}</code></td><td>轮换 session key；失败 <code>-32010</code>，旧会话失效</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="errors">
+          <h2><span class="num">06</span>错误码</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>code</th><th>含义</th><th>常见触发</th></tr></thead>
+              <tbody>
+                <tr><td><code>-32600</code></td><td>无效请求</td><td><code>jsonrpc</code> 不是 2.0</td></tr>
+                <tr><td><code>-32601</code></td><td>方法不存在</td><td>拼错 method</td></tr>
+                <tr><td><code>-32602</code></td><td>参数无效</td><td>缺少必填字段、类型不匹配、非法 lifecycle</td></tr>
+                <tr><td><code>-32603</code></td><td>内部错误</td><td>域决策未产生事件等</td></tr>
+                <tr><td><code>-32001</code></td><td>领域校验失败</td><td>标题/内容/状态不合法</td></tr>
+                <tr><td><code>-32002</code></td><td>存储错误</td><td>数据库/文件 I/O</td></tr>
+                <tr><td><code>-32003</code></td><td>搜索错误</td><td>索引异常</td></tr>
+                <tr><td><code>-32004</code></td><td>资源不存在</td><td>item/collection/asset 找不到</td></tr>
+                <tr><td><code>-32005</code></td><td>版本冲突</td><td><code>expected_version</code> 与当前版本不一致</td></tr>
+                <tr><td><code>-32006</code></td><td>非法生命周期转换</td><td>非活跃条目归档</td></tr>
+                <tr><td><code>-32008</code></td><td>搜索 cursor 过期</td><td>索引代际变化</td></tr>
+                <tr><td><code>-32009</code></td><td>恢复/同步预览过期</td><td><code>plan_token</code> 不匹配</td></tr>
+                <tr><td><code>-32010</code></td><td>集合冲突 / 轮换失败</td><td>集合重名、<code>auth.rotate</code> 文件错误</td></tr>
+                <tr><td><code>-32011</code></td><td>同步拉取失败</td><td>peer 网络/响应错误</td></tr>
+                <tr><td><code>-32012</code></td><td>RSS 抓取失败</td><td>网络/解析错误</td></tr>
+                <tr><td><code>-32013</code></td><td>同步推送失败</td><td>peer 网络/响应错误</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="api-inline-note">HTTP 层还会返回 <code>401</code>（缺 token/cookie）、<code>403</code>（cookie 写操作缺 CSRF header）、<code>409</code>（部分预览/冲突）和 <code>413</code>（body 超限）。</p>
+        </section>
+
+        <section id="limits">
+          <h2><span class="num">07</span>限制与边界</h2>
+          <div class="grid three">
+            <div class="card">
+              <h3>上传</h3>
+              <p>单文件 10MB；RPC/REST JSON body 16MB。文件用 base64 传输，体积约放大 33%。</p>
+            </div>
+            <div class="card">
+              <h3>批量</h3>
+              <p><code>items.import_bulk</code> 1..=10000；列表 limit 上限 200；RSS 最多 50 条。</p>
+            </div>
+            <div class="card">
+              <h3>网络</h3>
+              <p>默认 loopback；无 CORS；SSE tick 15 秒；远端 peer 需要显式 token/URL。</p>
+            </div>
+          </div>
+          <div class="callout">
+            <span class="callout-icon">i</span>
+            <p>同步是显式策略合并，不是 CRDT。冲突策略见 ADR-0008；HLC 是排序/合并依据，但不是“全局强一致”。</p>
+          </div>
+        </section>
+
+        <section id="tester">
+          <h2><span class="num">08</span>API 测试器</h2>
+          <p class="lead">
+            这是一个纯前端请求构造器：填入 base URL、token（可选）和 JSON 参数，直接发起 JSON-RPC。不会上传到第三方。
+          </p>
+
+          <div class="api-tester">
+            <div class="api-tester-head">
+              <div>
+                <p class="api-kicker">LIVEHUB · RPC PLAYGROUND</p>
+                <h3>逐条测试 daemon API</h3>
+              </div>
+              <span class="badge good" id="api-mode-badge">同源网关 / 直连</span>
+            </div>
+            <div class="api-tester-body">
+              <div class="api-fields">
+                <label class="api-field">
+                  Base URL
+                  <input id="api-base" type="url" value="http://127.0.0.1:8787" spellcheck="false" autocomplete="off" />
+                </label>
+                <label class="api-field">
+                  Bearer token（可选）
+                  <input id="api-token" type="password" placeholder="vault/session-token；使用网关时可留空" autocomplete="off" />
+                </label>
+              </div>
+              <div class="api-fields">
+                <label class="api-field">
+                  预设
+                  <select id="api-preset">
+                    <option value="health">health -- 健康检查</option>
+                    <option value="items.list">items.list -- 列出条目</option>
+                    <option value="items.create">items.create -- 创建条目</option>
+                    <option value="items.search_page">items.search_page -- 搜索</option>
+                    <option value="items.facets">items.facets -- 生命周期/标签/集合计数</option>
+                    <option value="data.stats">data.stats -- 统计</option>
+                    <option value="events.list">events.list -- 最近事件</option>
+                    <option value="audit.verify">audit.verify -- 校验审计链</option>
+                    <option value="collections.list">collections.list -- 集合</option>
+                    <option value="views.list">views.list -- 保存视图</option>
+                    <option value="assets.list">assets.list -- 资产</option>
+                    <option value="diagnostics.get">diagnostics.get -- 诊断</option>
+                    <option value="sync.status">sync.status -- 同步状态</option>
+                    <option value="custom">custom -- 自定义方法</option>
+                  </select>
+                </label>
+                <label class="api-field">
+                  method
+                  <input id="api-method" list="api-method-list" value="health" spellcheck="false" autocomplete="off" />
+                  <datalist id="api-method-list">
+                    <option value="health"></option>
+                    <option value="items.list"></option>
+                    <option value="items.get"></option>
+                    <option value="items.create"></option>
+                    <option value="items.update"></option>
+                    <option value="items.archive"></option>
+                    <option value="items.trash"></option>
+                    <option value="items.restore"></option>
+                    <option value="items.search"></option>
+                    <option value="items.search_page"></option>
+                    <option value="items.facets"></option>
+                    <option value="items.history"></option>
+                    <option value="items.undo"></option>
+                    <option value="events.list"></option>
+                    <option value="data.stats"></option>
+                    <option value="audit.verify"></option>
+                    <option value="audit.checkpoint"></option>
+                    <option value="audit.checkpoints"></option>
+                    <option value="collections.list"></option>
+                    <option value="collections.create"></option>
+                    <option value="relations.backlinks"></option>
+                    <option value="views.list"></option>
+                    <option value="assets.list"></option>
+                    <option value="backups.list"></option>
+                    <option value="diagnostics.get"></option>
+                    <option value="sync.status"></option>
+                    <option value="sync.pack"></option>
+                  </datalist>
+                </label>
+              </div>
+              <label class="api-field">
+                params（JSON 对象）
+                <textarea id="api-params" spellcheck="false">{
+  "lifecycle": "active",
+  "limit": 5
+}</textarea>
+              </label>
+              <div class="api-actions">
+                <button class="primary" type="button" id="api-send">发送请求</button>
+                <button type="button" id="api-copy-curl">复制 curl</button>
+                <button type="button" id="api-current-origin">使用当前页同源</button>
+                <button type="button" id="api-clear">清空</button>
+                <span class="api-spacer"></span>
+                <span class="api-note" id="api-transport-note"></span>
+              </div>
+
+              <div class="callout warn" id="api-cors-note" style="display: none">
+                <span class="callout-icon">!</span>
+                <p>
+                  当前页面不是 daemon 同源，浏览器可能因 CORS 无法读取响应。请使用本地网关：
+                  <code>node brief/api-gateway.mjs --vault vault</code>，然后打开
+                  <code>http://127.0.0.1:8790/API.html?same-origin=1</code>。
+                </p>
+              </div>
+
+              <div class="api-result" id="api-result">
+                <div class="api-result-head">
+                  <span class="api-status" id="api-status">等待请求</span>
+                  <span id="api-duration"></span>
+                </div>
+                <pre class="api-response" id="api-response" aria-live="polite">尚未发送请求。</pre>
+              </div>
+
+              <details class="api-curl" id="api-curl-wrap">
+                <summary>curl 命令（复制到终端可绕过浏览器 CORS）</summary>
+                <pre id="api-curl-output">尚未生成。</pre>
+              </details>
+            </div>
+          </div>
+
+          <div class="card api-gateway">
+            <h3>为什么需要网关？</h3>
+            <p>
+              daemon 不开放 CORS（ADR-0007）。因此从 <code>file://</code> 或另一个端口打开本页时，浏览器不能读取
+              <code>/rpc</code> 的响应，但脚本和 curl 不受影响。网关只监听 <code>127.0.0.1</code>，同源提供本页并转发 API，
+              同时从 vault 读取 bearer token。
+            </p>
+            <div class="code-block">
+              <div class="code-head"><span>bash</span></div>
+              <pre><code>node brief/api-gateway.mjs --vault vault
+# 打开 http://127.0.0.1:8790/API.html?same-origin=1</code></pre>
+            </div>
+            <p class="api-inline-note">这是本地开发/测试工具，不要暴露到公网；完整说明见 <code>brief/README.md</code>。</p>
+          </div>
+        </section>
+
+        <section id="objects">
+          <h2><span class="num">09</span>对象模型</h2>
+          <div class="grid two">
+            <div class="card">
+              <h3>Item</h3>
+              <p><code>id, title, body, created_at, updated_at, version, lifecycle, tags[], collections[], relations[], blocks</code>，列表响应可带 <code>collection_ids[]</code>。</p>
+            </div>
+            <div class="card">
+              <h3>BlockDocument</h3>
+              <p><code>{schema_version, blocks[]}</code>；块有 <code>id, kind, text, marks, data, children</code>。图片/附件通过 data 引用资产 URL。</p>
+            </div>
+            <div class="card">
+              <h3>SearchPage</h3>
+              <p><code>items[{item,score,highlights}], total, offset, limit, has_more, next_cursor</code>。</p>
+            </div>
+            <div class="card">
+              <h3>Asset</h3>
+              <p><code>id, name, mime, size, created_at, url, thumbnail_url</code>；内容哈希去重。</p>
+            </div>
+            <div class="card">
+              <h3>AuditVerification</h3>
+              <p><code>valid, checked, head_seq, head_hash, errors[{seq,event_id,kind,expected,actual}]</code>。</p>
+            </div>
+            <div class="card">
+              <h3>Snapshot</h3>
+              <p>当前 schema v5；包含 items、events、assets（base64）、版本与导出时间。导入限于空 vault。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+      (() => {
+        const baseInput = document.querySelector("#api-base");
+        const tokenInput = document.querySelector("#api-token");
+        const preset = document.querySelector("#api-preset");
+        const methodInput = document.querySelector("#api-method");
+        const paramsInput = document.querySelector("#api-params");
+        const sendButton = document.querySelector("#api-send");
+        const copyCurlButton = document.querySelector("#api-copy-curl");
+        const originButton = document.querySelector("#api-current-origin");
+        const clearButton = document.querySelector("#api-clear");
+        const result = document.querySelector("#api-result");
+        const status = document.querySelector("#api-status");
+        const duration = document.querySelector("#api-duration");
+        const responseOutput = document.querySelector("#api-response");
+        const curlOutput = document.querySelector("#api-curl-output");
+        const transportNote = document.querySelector("#api-transport-note");
+        const corsNote = document.querySelector("#api-cors-note");
+        const modeBadge = document.querySelector("#api-mode-badge");
+        if (!baseInput || !sendButton) return;
+
+        const presets = {
+          health: { method: "health", params: {} },
+          "items.list": { method: "items.list", params: { lifecycle: "active", limit: 5 } },
+          "items.create": {
+            method: "items.create",
+            params: { title: "From API", body: "Created by the API playground" },
+          },
+          "items.search_page": {
+            method: "items.search_page",
+            params: { query: "tag:rust", lifecycle: "active", limit: 20 },
+          },
+          "items.facets": { method: "items.facets", params: { lifecycle: "active" } },
+          "data.stats": { method: "data.stats", params: {} },
+          "events.list": { method: "events.list", params: { limit: 10 } },
+          "audit.verify": { method: "audit.verify", params: {} },
+          "collections.list": { method: "collections.list", params: {} },
+          "views.list": { method: "views.list", params: {} },
+          "assets.list": { method: "assets.list", params: { limit: 20 } },
+          "diagnostics.get": { method: "diagnostics.get", params: {} },
+          "sync.status": { method: "sync.status", params: {} },
+        };
+
+        const sameOrigin =
+          new URLSearchParams(location.search).has("same-origin") ||
+          (location.protocol.startsWith("http") && location.port === "8790");
+
+        function initialBase() {
+          if (sameOrigin) return location.origin;
+          try {
+            const saved = localStorage.getItem("livehub.brief.apiBase");
+            if (saved) return saved;
+          } catch (_) {}
+          return "http://127.0.0.1:8787";
+        }
+
+        function normalizeBase(value) {
+          const trimmed = value.trim().replace(/\/+$/, "");
+          return trimmed || "http://127.0.0.1:8787";
+        }
+
+        function setPreset(name) {
+          const item = presets[name];
+          if (!item) return;
+          methodInput.value = item.method;
+          paramsInput.value = JSON.stringify(item.params, null, 2);
+        }
+
+        function parseParams() {
+          const raw = paramsInput.value.trim();
+          if (!raw) return {};
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("params 必须是 JSON 对象");
+          }
+          return parsed;
+        }
+
+        function requestBody() {
+          return {
+            jsonrpc: "2.0",
+            id: `brief-${Date.now()}`,
+            method: methodInput.value.trim(),
+            params: parseParams(),
+          };
+        }
+
+        function buildCurl() {
+          const base = normalizeBase(baseInput.value);
+          let body;
+          try {
+            body = requestBody();
+          } catch (error) {
+            return `# ${error.message}`;
+          }
+          const payload = JSON.stringify(body);
+          return [
+            "curl -s " + JSON.stringify(base + "/rpc"),
+            "  -H 'content-type: application/json'",
+            "  -H \"Authorization: Bearer $LIVEHUB_TOKEN\"",
+            "  -H 'X-LiveHub-Request: 1'",
+            "  -d " + JSON.stringify(payload),
+          ].join(" \\\n");
+        }
+
+        function refreshCurl() {
+          curlOutput.textContent = buildCurl();
+        }
+
+        function updateTransportHint() {
+          const base = normalizeBase(baseInput.value);
+          const target = (() => {
+            try {
+              return new URL(base);
+            } catch (_) {
+              return null;
+            }
+          })();
+          const isLocal =
+            target &&
+            ["127.0.0.1", "localhost", "::1"].includes(target.hostname) &&
+            target.protocol.startsWith("http");
+          const isSame = target && target.origin === location.origin;
+          transportNote.textContent = isSame
+            ? "同源：cookie/网关注入均可"
+            : isLocal
+              ? "直连：需要 token（跨源读取可能被浏览器阻止）"
+              : "非本机地址：请确认你信任该服务";
+          modeBadge.textContent = isSame ? "同源" : "跨源 / 直连";
+          modeBadge.className = "badge " + (isSame ? "good" : "amber");
+          const blocked = location.protocol === "file:" || !isSame;
+          corsNote.style.display = blocked ? "" : "none";
+        }
+
+        async function send() {
+          let body;
+          try {
+            body = requestBody();
+          } catch (error) {
+            result.classList.add("visible");
+            status.textContent = "参数错误";
+            status.className = "api-status bad";
+            responseOutput.textContent = error.message;
+            return;
+          }
+
+          const base = normalizeBase(baseInput.value);
+          const headers = {
+            "content-type": "application/json",
+            "X-LiveHub-Request": "1",
+          };
+          const token = tokenInput.value.trim();
+          if (token) headers.Authorization = `Bearer ${token}`;
+
+          sendButton.disabled = true;
+          status.textContent = "请求中…";
+          status.className = "api-status pending";
+          duration.textContent = "";
+          responseOutput.textContent = "";
+          result.classList.add("visible");
+          refreshCurl();
+
+          const started = performance.now();
+          try {
+            const controller = new AbortController();
+            const timer = window.setTimeout(() => controller.abort(), 15000);
+            const response = await fetch(base + "/rpc", {
+              method: "POST",
+              headers,
+              body: JSON.stringify(body),
+              signal: controller.signal,
+            });
+            window.clearTimeout(timer);
+            const text = await response.text();
+            const elapsed = Math.max(1, Math.round(performance.now() - started));
+            duration.textContent = `${elapsed} ms`;
+            let parsed;
+            try {
+              parsed = JSON.parse(text);
+            } catch (_) {
+              parsed = text;
+            }
+            const rpcError = parsed && typeof parsed === "object" && parsed.error;
+            status.textContent = rpcError
+              ? `HTTP ${response.status} · RPC ${rpcError.code}`
+              : `HTTP ${response.status}`;
+            status.className = "api-status " + (rpcError ? "bad" : "ok");
+            responseOutput.textContent =
+              typeof parsed === "string" ? parsed : JSON.stringify(parsed, null, 2);
+            try {
+              localStorage.setItem("livehub.brief.apiBase", base);
+            } catch (_) {}
+          } catch (error) {
+            const elapsed = Math.max(1, Math.round(performance.now() - started));
+            duration.textContent = `${elapsed} ms`;
+            status.textContent = "请求失败";
+            status.className = "api-status bad";
+            const reason = error && error.name === "AbortError" ? "请求超时" : String(error && error.message ? error.message : error);
+            responseOutput.textContent =
+              "请求未能完成：" +
+              reason +
+              "\n\n如果是 TypeError / Failed to fetch，通常是浏览器 CORS 阻止了跨源读取。\n" +
+              "请用本地网关打开本页：\nnode brief/api-gateway.mjs --vault vault\n" +
+              "http://127.0.0.1:8790/API.html?same-origin=1\n\n" +
+              "也可以复制下方 curl 到终端直接测试。";
+          } finally {
+            sendButton.disabled = false;
+          }
+        }
+
+        baseInput.value = initialBase();
+        setPreset("health");
+        updateTransportHint();
+        refreshCurl();
+
+        preset.addEventListener("change", () => {
+          if (preset.value !== "custom") setPreset(preset.value);
+          refreshCurl();
+        });
+        methodInput.addEventListener("input", refreshCurl);
+        paramsInput.addEventListener("input", refreshCurl);
+        baseInput.addEventListener("input", () => {
+          updateTransportHint();
+          refreshCurl();
+        });
+        tokenInput.addEventListener("input", () => {});
+        sendButton.addEventListener("click", send);
+        originButton.addEventListener("click", () => {
+          baseInput.value = location.origin;
+          updateTransportHint();
+          refreshCurl();
+        });
+        copyCurlButton.addEventListener("click", async () => {
+          refreshCurl();
+          const text = curlOutput.textContent;
+          try {
+            await navigator.clipboard.writeText(text);
+            copyCurlButton.textContent = "已复制";
+          } catch (_) {
+            copyCurlButton.textContent = "请展开 curl";
+          }
+          window.setTimeout(() => {
+            copyCurlButton.textContent = "复制 curl";
+          }, 1400);
+        });
+        clearButton.addEventListener("click", () => {
+          result.classList.remove("visible");
+          responseOutput.textContent = "尚未发送请求。";
+          status.textContent = "等待请求";
+          status.className = "api-status";
+          duration.textContent = "";
+          methodInput.value = "health";
+          paramsInput.value = "{}";
+          tokenInput.value = "";
+          refreshCurl();
+        });
+      })();
+    </script>
+  </body>
+</html>

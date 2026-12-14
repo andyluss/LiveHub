@@ -9,6 +9,7 @@
 
 ### 新增
 
+- `brief/API.html`：无前端 API 参考与在线 JSON-RPC 测试器；配套 `brief/api-gateway.mjs` 本地网关。
 - 本地 session 认证：仅 loopback 的 Bearer token + HttpOnly/SameSite cookie，
   CSRF 自定义请求头校验，token 以 `0600` 权限持久化。
 - 条目生命周期：更新、归档、移入回收站、恢复；列表/搜索支持 lifecycle 筛选。
