@@ -197,24 +197,40 @@ test.describe("real daemon", () => {
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       "base64",
     );
+    const gif = Buffer.from(
+      "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+      "base64",
+    );
+    const largePdf = Buffer.alloc(2 * 1024 * 1024 + 1024, 0x20);
     await page.goto(baseURL);
     await page.locator("#title").fill("Media item");
     await page.locator("#asset").setInputFiles([
       { name: "pixel.png", mimeType: "image/png", buffer: png },
+      { name: "animation.gif", mimeType: "image/gif", buffer: gif },
       {
         name: "notes.pdf",
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4\n%%EOF"),
       },
+      { name: "large.pdf", mimeType: "application/pdf", buffer: largePdf },
     ]);
-    await expect(page.locator(".media-edit-preview img")).toBeVisible();
-    await expect(page.locator(".media-edit-file")).toContainText("notes.pdf");
+    await expect(page.locator(".media-edit-preview img")).toHaveCount(2);
+    await expect(page.getByRole("link", { name: "下载 notes.pdf" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "下载 large.pdf" })).toBeVisible();
     await page.getByRole("button", { name: "保存条目" }).click();
 
     const card = page.locator(".item").filter({ hasText: "Media item" });
-    await expect(card.locator(".item-media-image img")).toBeVisible();
-    await expect(card.locator(".item-media-file")).toContainText("notes.pdf");
-    await card.locator(".item-media-image").click();
+    await expect(card.locator(".item-media-image img")).toHaveCount(2);
+    await expect(card.getByRole("link", { name: "下载 notes.pdf" })).toBeVisible();
+    await expect(card.getByRole("link", { name: "下载 large.pdf" })).toBeVisible();
+    await expect
+      .poll(() =>
+        card.locator(".item-media-image img").nth(1).evaluate(
+          (image) => (image as HTMLImageElement).naturalWidth,
+        ),
+      )
+      .toBeGreaterThan(0);
+    await card.locator(".item-media-image").first().click();
     await expect(page.locator(".media-lightbox")).toBeVisible();
     await page.locator(".media-lightbox").getByRole("button", { name: "关闭" }).click();
     await expect(page.locator(".media-lightbox")).toHaveCount(0);

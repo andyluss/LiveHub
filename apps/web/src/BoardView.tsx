@@ -124,6 +124,12 @@ export default function BoardView({
                         src={thumbnailUrl(cover.src)}
                         alt={cover.alt}
                         loading="lazy"
+                        onError={(event) => {
+                          const imageElement = event.currentTarget;
+                          if (imageElement.dataset.fallback === "1") return;
+                          imageElement.dataset.fallback = "1";
+                          imageElement.src = cover.src;
+                        }}
                       />
                     ) : null;
                   })()}

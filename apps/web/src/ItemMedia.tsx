@@ -26,7 +26,15 @@ export default function ItemMedia({ item, onOpenImage }: Props) {
                 src={thumbnailUrl(image.src)}
                 alt={image.alt}
                 loading="lazy"
-                onError={(event) => event.currentTarget.classList.add("is-error")}
+                onError={(event) => {
+                  const imageElement = event.currentTarget;
+                  if (imageElement.dataset.fallback === "1") {
+                    imageElement.classList.add("is-error");
+                    return;
+                  }
+                  imageElement.dataset.fallback = "1";
+                  imageElement.src = image.src;
+                }}
               />
               {image.caption ? <span>{image.caption}</span> : null}
             </button>

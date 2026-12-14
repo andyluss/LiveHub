@@ -270,6 +270,12 @@ function BlockNode({
                     src={thumbnailUrl(String(data.src))}
                     alt={String(data.alt ?? "")}
                     loading="lazy"
+                    onError={(event) => {
+                      const imageElement = event.currentTarget;
+                      if (imageElement.dataset.fallback === "1") return;
+                      imageElement.dataset.fallback = "1";
+                      imageElement.src = String(data.src);
+                    }}
                   />
                   <span>{String(data.alt ?? "") || "已上传图片"}</span>
                 </div>

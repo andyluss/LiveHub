@@ -141,7 +141,10 @@ where
     Router::new()
         .route("/health", get(health))
         .route("/api/session", get(session::<S>))
-        .route("/rpc", post(rpc::<S>))
+        .route(
+            "/rpc",
+            post(rpc::<S>).layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
+        )
         .route("/api/export", get(export_snapshot::<S>))
         .route("/api/import", post(import_snapshot::<S>))
         .route("/api/stats", get(stats::<S>))
@@ -1830,7 +1833,20 @@ where
             Bytes::from(bytes),
         )
             .into_response(),
-        Ok(None) => (StatusCode::NOT_FOUND, "thumbnail not found").into_response(),
+        Ok(None) => {
+            // Some image formats are displayable by the browser but not
+            // decodable by the thumbnail backend (for example, GIF without
+            // the optional decoder). Serve the original image instead of a
+            // broken thumbnail, with its real MIME type.
+            match state.service.get_asset(&id) {
+                Ok((asset, bytes)) if asset.mime.starts_with("image/") => {
+                    let mime = HeaderValue::from_str(&asset.mime)
+                        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+                    ([(header::CONTENT_TYPE, mime)], Bytes::from(bytes)).into_response()
+                }
+                _ => (StatusCode::NOT_FOUND, "thumbnail not found").into_response(),
+            }
+        }
         Err(err) => api_error(err),
     }
 }
