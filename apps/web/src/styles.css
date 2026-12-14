@@ -439,6 +439,43 @@ html[data-liveliness="lively"] .view-tabs button.active {
   color: var(--lh-color-danger);
 }
 
+.floating-error {
+  position: fixed;
+  top: 0.9rem;
+  left: 50%;
+  z-index: 120;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  width: min(760px, calc(100vw - 2rem));
+  transform: translateX(-50%);
+}
+
+.floating-error .banner {
+  flex: 1;
+  min-width: 0;
+  box-shadow: var(--lh-shadow-overlay);
+}
+
+.floating-error-close {
+  flex: 0 0 auto;
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  border-color: color-mix(in srgb, var(--lh-color-danger) 45%, var(--lh-color-border));
+  background: var(--lh-color-danger-surface);
+  color: var(--lh-color-danger);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+@media (max-width: 760px) {
+  .floating-error {
+    top: 0.5rem;
+    width: calc(100vw - 1rem);
+  }
+}
+
 .workspace {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr) 320px;

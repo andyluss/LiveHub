@@ -2021,9 +2021,19 @@ export default function App() {
       </header>
 
       {error ? (
-        <Banner tone="error" role="alert">
-          {error}
-        </Banner>
+        <div className="floating-error">
+          <Banner tone="error" role="alert">
+            {error}
+          </Banner>
+          <button
+            type="button"
+            className="floating-error-close"
+            aria-label="关闭错误提示"
+            onClick={() => setError(null)}
+          >
+            ×
+          </button>
+        </div>
       ) : null}
 
       <div className="workspace">

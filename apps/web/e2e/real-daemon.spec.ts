@@ -249,6 +249,32 @@ test.describe("real daemon", () => {
     await expect(input).toHaveValue("duplicate-e2e");
   });
 
+  test("keeps the error banner visible while scrolling", async ({ page }) => {
+    await page.goto(baseURL);
+    for (const name of ["rename-a", "rename-b"]) {
+      await page.getByLabel("新集合名称").fill(name);
+      await page.getByRole("button", { name: "创建", exact: true }).click();
+      await expect(
+        page.locator(".collection-row").filter({ hasText: name }),
+      ).toBeVisible();
+    }
+
+    const row = page.locator(".collection-row").filter({ hasText: "rename-b" });
+    await row.getByRole("button", { name: "改名" }).click();
+    const prompt = page.locator(".prompt-dialog");
+    await prompt.locator("#prompt-input").fill("rename-a");
+    await prompt.getByRole("button", { name: "保存名称" }).click();
+
+    const banner = page.locator(".floating-error");
+    await expect(banner).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.evaluate(() => window.scrollTo(0, 1000));
+    const box = await banner.boundingBox();
+    expect(box?.y ?? 999).toBeLessThan(40);
+    await page.getByRole("button", { name: "关闭错误提示" }).click();
+    await expect(banner).toHaveCount(0);
+  });
+
   test("filters by collection name and clears the active filter", async ({ page }) => {
     await page.goto(baseURL);
     await page.getByLabel("新集合名称").fill("collection-e2e");
