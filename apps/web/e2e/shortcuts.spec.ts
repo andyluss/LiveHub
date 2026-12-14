@@ -8,7 +8,7 @@ test("closes the shortcut panel on outside click and Escape", async ({ page }) =
 
   await summary.click();
   await expect(panel).toBeVisible();
-  await page.locator(".main").click();
+  await page.locator(".main-head h2").click();
   await expect(panel).toBeHidden();
 
   await summary.click();

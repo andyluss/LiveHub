@@ -52,6 +52,7 @@
 | [P-008](008-mobile-access.md) | 移动端访问与离线 | P1 | 中高 | 同步 |
 | [P-009](009-external-audit-anchor.md) | 外部审计锚定与签名 | P2 | 中 | 审计链 |
 | [P-010](010-workspaces-sharing.md) | 工作区、共享与权限 | P2 | 高 | 同步/安全 |
+| [P-011](011-rich-media-input-display.md) | 信息输入与图片/附件展示 | P1 | 中 | BlockDocument/assets |
 
 ## 4. 建议顺序
 

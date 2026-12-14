@@ -1,4 +1,5 @@
 import type { Item, Lifecycle } from "./api";
+import { itemMedia, thumbnailUrl } from "./media";
 
 export type BoardGroupBy = "lifecycle" | "tag" | "collection";
 
@@ -115,6 +116,17 @@ export default function BoardView({
                   }}
                 >
                   <h4>{item.title}</h4>
+                  {(() => {
+                    const cover = itemMedia(item).images[0];
+                    return cover ? (
+                      <img
+                        className="board-cover"
+                        src={thumbnailUrl(cover.src)}
+                        alt={cover.alt}
+                        loading="lazy"
+                      />
+                    ) : null;
+                  })()}
                   {item.body ? <p>{item.body.slice(0, 160)}</p> : null}
                   {item.tags.length > 0 || item.collections.length > 0 ? (
                     <div className="board-labels">

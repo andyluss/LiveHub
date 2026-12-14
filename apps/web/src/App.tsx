@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import BlockEditor from "./BlockEditor";
+import ItemMedia from "./ItemMedia";
 import BoardView, { type BoardGroupBy } from "./BoardView";
 import {
   Badge,
@@ -30,6 +31,12 @@ import {
 import { config } from "@livehub/ui/config";
 
 import { blocksToMarkdown, emptyBlock, normalizeBlocks, toBlockDocument } from "./blocks";
+import {
+  itemMedia,
+  itemPreviewText,
+  thumbnailUrl,
+  type MediaImage,
+} from "./media";
 import type { PaletteCommand } from "./CommandPalette";
 import { lineDiff } from "./diff";
 const CommandPalette = lazy(() => import("./CommandPalette"));
@@ -288,6 +295,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [historyItem, setHistoryItem] = useState<Item | null>(null);
+  const [previewImage, setPreviewImage] = useState<MediaImage | null>(null);
   const [historyVersions, setHistoryVersions] = useState<ItemVersion[]>([]);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchPageItem[]>([]);
@@ -1186,37 +1194,43 @@ export default function App() {
     }
   }
 
-  async function handleUploadAsset(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
+  async function handleUploadAssets(files: File[]) {
+    if (files.length === 0) return;
     setUploading(true);
     setError(null);
+    const nextBlocks = [...editingBlocks];
+    let uploaded = 0;
     try {
-      const asset = await uploadAsset(file);
-      const block = emptyBlock(asset.mime.startsWith("image/") ? "image" : "attachment");
-      if (block.kind === "image") {
-        block.data = {
-          type: "image",
-          src: asset.url,
-          alt: asset.name,
-          caption: "",
-        };
-      } else {
-        block.data = {
-          type: "attachment",
-          name: asset.name,
-          path: asset.url,
-          mime: asset.mime,
-        };
+      for (const file of files) {
+        const asset = await uploadAsset(file);
+        const block = emptyBlock(asset.mime.startsWith("image/") ? "image" : "attachment");
+        if (block.kind === "image") {
+          block.data = {
+            type: "image",
+            src: asset.url,
+            alt: asset.name,
+            caption: "",
+          };
+        } else {
+          block.data = {
+            type: "attachment",
+            name: asset.name,
+            path: asset.url,
+            mime: asset.mime,
+            size: asset.size,
+          };
+        }
+        nextBlocks.push(block);
+        uploaded += 1;
       }
-      const nextBlocks = [...editingBlocks, block];
       setEditingBlocks(nextBlocks);
       setBody(blocksToMarkdown(nextBlocks));
-      setStatus(`已插入 ${block.kind === "image" ? "图片" : "附件"}块 ${asset.name}`);
+      setStatus(`已插入 ${uploaded} 个附件`);
     } catch (err) {
+      if (uploaded > 0) {
+        setEditingBlocks(nextBlocks);
+        setBody(blocksToMarkdown(nextBlocks));
+      }
       setError(asMessage(err));
     } finally {
       setUploading(false);
@@ -2070,17 +2084,30 @@ export default function App() {
               }
             />
             </div>
-            <label className={`file-drop${uploading ? " is-uploading" : ""}`} htmlFor="asset">
+            <label
+              className={`file-drop${uploading ? " is-uploading" : ""}`}
+              htmlFor="asset"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                void handleUploadAssets(Array.from(event.dataTransfer.files));
+              }}
+            >
               <input
                 id="asset"
                 type="file"
-                onChange={(event) => void handleUploadAsset(event)}
+                multiple
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  event.target.value = "";
+                  void handleUploadAssets(files);
+                }}
                 disabled={uploading}
               />
               <span className="file-drop-icon" aria-hidden="true">＋</span>
               <span className="file-drop-copy">
-                <strong>{uploading ? "上传中…" : "添加附件"}</strong>
-                <small>图片、PDF 或任意文件</small>
+                <strong>{uploading ? "上传中…" : "添加图片 / 附件"}</strong>
+                <small>可多选或拖入；图片会显示预览</small>
               </span>
             </label>
             {editing ? (
@@ -2475,7 +2502,29 @@ export default function App() {
                       {displayItems.map(({ item, highlights }) => (
                         <tr key={item.id}>
                           <td className="table-title">
-                            {renderHighlighted(item.title, highlights, "title")}
+                            {(() => {
+                              const media = itemMedia(item);
+                              return (
+                                <>
+                                  {media.images[0] ? (
+                                    <img
+                                      className="table-cover"
+                                      src={thumbnailUrl(media.images[0].src)}
+                                      alt=""
+                                      loading="lazy"
+                                    />
+                                  ) : null}
+                                  <span>
+                                    {renderHighlighted(item.title, highlights, "title")}
+                                  </span>
+                                  {media.attachments.length > 0 ? (
+                                    <small className="table-media-hint">
+                                      附件 {media.attachments.length}
+                                    </small>
+                                  ) : null}
+                                </>
+                              );
+                            })()}
                           </td>
                           <td>
                             <Badge tone={item.lifecycle}>
@@ -2563,13 +2612,20 @@ export default function App() {
                       <span className="mono">v{item.version}</span>
                     </div>
                   </div>
-                  {highlightFor(highlights, "body") ? (
-                    <p className="item-body">
-                      {renderHighlighted(item.body, highlights, "body")}
-                    </p>
-                  ) : item.body ? (
-                    <p className="item-body">{item.body}</p>
-                  ) : null}
+                  {(() => {
+                    const media = itemMedia(item);
+                    const hasMedia = media.images.length > 0 || media.attachments.length > 0;
+                    const previewText = hasMedia ? itemPreviewText(item) : item.body;
+                    if (!previewText) return null;
+                    return (
+                      <p className="item-body">
+                        {!hasMedia && highlightFor(highlights, "body")
+                          ? renderHighlighted(item.body, highlights, "body")
+                          : previewText}
+                      </p>
+                    );
+                  })()}
+                  <ItemMedia item={item} onOpenImage={setPreviewImage} />
                   {item.tags.length > 0 ||
                   item.collections.length > 0 ||
                   item.relations.length > 0 ? (
@@ -3466,6 +3522,28 @@ export default function App() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {previewImage ? (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreviewImage(null);
+          }}
+          className="media-lightbox"
+          ariaLabel="查看图片"
+        >
+          <div className="media-lightbox-head">
+            <div>
+              <strong>{previewImage.alt}</strong>
+              {previewImage.caption ? <p>{previewImage.caption}</p> : null}
+            </div>
+            <button type="button" className="small" onClick={() => setPreviewImage(null)}>
+              关闭
+            </button>
+          </div>
+          <img src={previewImage.src} alt={previewImage.alt} />
+        </Modal>
       ) : null}
 
       <footer className="footer">

@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { normalizeBlocks, type RichBlock } from "./blocks";
+import { formatFileSize, thumbnailUrl } from "./media";
 
 const KINDS: { id: RichBlock["kind"]; label: string }[] = [
   { id: "paragraph", label: "段落" },
@@ -263,51 +264,83 @@ function BlockNode({
             <TableEditor block={block} data={data} onUpdate={(next) => onUpdate(path, { data: next })} />
           ) : block.kind === "image" ? (
             <div className="rich-fields">
-              <input
-                value={String(data.src ?? "")}
-                onChange={(event) => onUpdate(path, { data: { ...data, type: "image", src: event.target.value } })}
-                placeholder="图片 URL / /api/assets/<id>"
-              />
+              {String(data.src ?? "") ? (
+                <div className="media-edit-preview">
+                  <img
+                    src={thumbnailUrl(String(data.src))}
+                    alt={String(data.alt ?? "")}
+                    loading="lazy"
+                  />
+                  <span>{String(data.alt ?? "") || "已上传图片"}</span>
+                </div>
+              ) : (
+                <p className="hint">上传图片，或展开高级填写图片地址。</p>
+              )}
               <input
                 value={String(data.alt ?? "")}
                 onChange={(event) => onUpdate(path, { data: { ...data, type: "image", alt: event.target.value } })}
-                placeholder="alt"
+                placeholder="替代文本 alt"
+                aria-label="图片替代文本"
               />
               <input
                 value={String(data.caption ?? "")}
                 onChange={(event) => onUpdate(path, { data: { ...data, type: "image", caption: event.target.value } })}
-                placeholder="caption"
+                placeholder="图片说明 caption"
+                aria-label="图片说明"
               />
-              {String(data.src ?? "") ? (
-                <img
-                  className="block-image-preview"
-                  src={
-                    /^\/api\/assets\/[^/]+$/.test(String(data.src))
-                      ? `${String(data.src)}/thumbnail`
-                      : String(data.src)
-                  }
-                  alt={String(data.alt ?? "")}
-                  loading="lazy"
+              <details className="media-advanced">
+                <summary>图片地址（高级）</summary>
+                <input
+                  value={String(data.src ?? "")}
+                  onChange={(event) => onUpdate(path, { data: { ...data, type: "image", src: event.target.value } })}
+                  placeholder="图片 URL / /api/assets/<id>"
+                  aria-label="图片地址"
                 />
-              ) : null}
+              </details>
             </div>
           ) : block.kind === "attachment" ? (
             <div className="rich-fields">
-              <input
-                value={String(data.name ?? "")}
-                onChange={(event) => onUpdate(path, { data: { ...data, type: "attachment", name: event.target.value } })}
-                placeholder="文件名"
-              />
-              <input
-                value={String(data.path ?? "")}
-                onChange={(event) => onUpdate(path, { data: { ...data, type: "attachment", path: event.target.value } })}
-                placeholder="路径 / 资产 URL"
-              />
-              <input
-                value={String(data.mime ?? "")}
-                onChange={(event) => onUpdate(path, { data: { ...data, type: "attachment", mime: event.target.value } })}
-                placeholder="MIME"
-              />
+              {String(data.path ?? "") ? (
+                <a
+                  className="media-edit-file"
+                  href={String(data.path)}
+                  download={String(data.name ?? "")}
+                  aria-label={`下载 ${String(data.name ?? "附件")}`}
+                >
+                  <span className="media-file-icon" aria-hidden="true">↧</span>
+                  <span className="media-file-copy">
+                    <strong>{String(data.name ?? "") || "附件"}</strong>
+                    <small>
+                      {String(data.mime ?? "") || "文件"}
+                      {Number(data.size) > 0 ? ` · ${formatFileSize(Number(data.size))}` : ""}
+                    </small>
+                  </span>
+                  <span className="media-file-action">下载</span>
+                </a>
+              ) : (
+                <p className="hint">上传附件，或展开高级填写路径。</p>
+              )}
+              <details className="media-advanced">
+                <summary>文件名 / 路径 / MIME（高级）</summary>
+                <input
+                  value={String(data.name ?? "")}
+                  onChange={(event) => onUpdate(path, { data: { ...data, type: "attachment", name: event.target.value } })}
+                  placeholder="文件名"
+                  aria-label="附件文件名"
+                />
+                <input
+                  value={String(data.path ?? "")}
+                  onChange={(event) => onUpdate(path, { data: { ...data, type: "attachment", path: event.target.value } })}
+                  placeholder="路径 / 资产 URL"
+                  aria-label="附件路径"
+                />
+                <input
+                  value={String(data.mime ?? "")}
+                  onChange={(event) => onUpdate(path, { data: { ...data, type: "attachment", mime: event.target.value } })}
+                  placeholder="MIME"
+                  aria-label="附件 MIME"
+                />
+              </details>
             </div>
           ) : block.kind === "callout" ? (
             <div className="rich-fields">

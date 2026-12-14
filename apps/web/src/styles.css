@@ -1212,6 +1212,231 @@ button.small.danger {
   padding: 0 1px;
 }
 
+.item-media {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.item-media-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.4rem;
+}
+
+.item-media-images.single {
+  grid-template-columns: minmax(0, 320px);
+}
+
+.item-media-images.single .item-media-image img {
+  height: auto;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.item-media-image {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-muted);
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.item-media-image img {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  background: var(--lh-color-surface-muted);
+}
+
+.item-media-image img.is-error {
+  opacity: 0.25;
+}
+
+.item-media-image span {
+  display: block;
+  padding: 0.35rem 0.45rem;
+  color: var(--lh-color-text-muted);
+  font-size: 0.66rem;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-media-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.item-media-file {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.42rem 0.5rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-raised);
+  color: var(--lh-color-text);
+  text-decoration: none;
+}
+
+.item-media-file:hover {
+  border-color: var(--lh-color-accent);
+  background: color-mix(in srgb, var(--lh-color-accent) 5%, var(--lh-color-surface));
+}
+
+.media-file-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--lh-color-border);
+  border-radius: 8px;
+  background: var(--lh-color-surface-muted);
+  color: var(--lh-color-accent);
+  font-size: 0.85rem;
+}
+
+.media-file-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.media-file-copy strong,
+.media-file-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-file-copy strong {
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.media-file-copy small {
+  color: var(--lh-color-text-faint);
+  font-size: 0.62rem;
+}
+
+.media-file-action {
+  flex: 0 0 auto;
+  color: var(--lh-color-accent);
+  font-size: 0.66rem;
+}
+
+.board-cover {
+  display: block;
+  width: 100%;
+  max-height: 140px;
+  margin: 0.35rem 0 0.45rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-muted);
+  object-fit: cover;
+}
+
+.media-edit-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-muted);
+}
+
+.media-edit-preview img {
+  width: 112px;
+  height: 82px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--lh-color-surface);
+}
+
+.media-edit-preview span {
+  min-width: 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.68rem;
+  overflow-wrap: anywhere;
+}
+
+.media-edit-file {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-muted);
+  color: var(--lh-color-text);
+  text-decoration: none;
+}
+
+.media-advanced {
+  margin-top: 0.2rem;
+}
+
+.media-advanced summary {
+  color: var(--lh-color-text-faint);
+  font-size: 0.66rem;
+  cursor: pointer;
+}
+
+.media-advanced input {
+  margin-top: 0.3rem;
+}
+
+.modal.media-lightbox {
+  width: min(960px, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0.55rem;
+}
+
+.media-lightbox-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.media-lightbox-head strong {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.media-lightbox-head p {
+  margin: 0.2rem 0 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.7rem;
+}
+
+.modal.media-lightbox > img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 8rem);
+  margin: 0 auto;
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-muted);
+  object-fit: contain;
+}
+
 .load-more {
   display: flex;
   justify-content: center;
@@ -1978,9 +2203,30 @@ button.danger-fill:hover:not(:disabled) {
 }
 
 .item-table .table-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   color: var(--lh-color-text);
   font-weight: 650;
   max-width: 22rem;
+}
+
+.table-cover {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border: 1px solid var(--lh-color-border);
+  border-radius: 5px;
+  background: var(--lh-color-surface-muted);
+  object-fit: cover;
+}
+
+.table-media-hint {
+  margin-left: 0.2rem;
+  color: var(--lh-color-text-faint);
+  font-size: 0.62rem;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .item-table .table-labels {
@@ -2264,15 +2510,6 @@ button.danger-fill:hover:not(:disabled) {
 .facet.active {
   border-color: var(--lh-color-accent);
   color: var(--lh-color-accent);
-}
-
-.block-image-preview {
-  max-width: 100%;
-  max-height: 220px;
-  object-fit: contain;
-  border-radius: 8px;
-  border: 1px solid var(--lh-color-border);
-  background: var(--lh-color-surface-muted);
 }
 
 html[data-density="compact"] {
@@ -2689,4 +2926,16 @@ button.link-button,
   --code-bg: #0d1728;
   --code-text: #dce8f8;
   --lh-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* The shared button reset is intentionally broad; media thumbnails need a
+ * chrome-less button so the image itself is the affordance. */
+button.item-media-image {
+  padding: 0;
+  border: 1px solid var(--lh-color-border);
+  background: var(--lh-color-surface-muted);
+}
+button.item-media-image:hover:not(:disabled) {
+  border-color: var(--lh-color-accent);
+  background: var(--lh-color-surface-muted);
 }

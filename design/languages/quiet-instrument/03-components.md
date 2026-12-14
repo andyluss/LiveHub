@@ -167,15 +167,27 @@ Patterns           Capture / FilterBar / ViewBar / Maintenance / History / Board
 - 点击目标 ≥ 32px（移动 44px）；
 - 状态变化有文本反馈。
 
-### FileDrop（附件）
+### FileDrop（图片/附件）
 
 实现：capture 的 `.file-drop`
 
-- 虚线边框 + “添加附件” + 支持类型；
-- 键盘可触发；
-- 上传中显示进度/禁用；
-- 失败保留已选文件与错误；
+- 虚线边框 + “添加图片 / 附件” + 支持类型；
+- 键盘可触发，支持多选与拖入；
+- 上传中显示禁用态；
+- 失败保留已成功上传的块与错误；
 - 不裸露原生 file input 作为主视觉。
+
+### ItemMedia（媒体展示）
+
+实现：`ItemMedia` + `.item-media-*`
+
+- 列表展示缩略图/附件卡，不显示 Markdown 原文；
+- 图片使用 `/thumbnail`，懒加载；
+- 点击图片打开 lightbox，保留 alt/caption；
+- 附件显示名称、MIME、大小与下载；
+- 无媒体不渲染空容器；
+- 看板卡片顶部使用第一张图片作为 cover；
+- 表格标题旁显示小缩略图/附件数。
 
 ### FormField / Fieldset（计划）
 
