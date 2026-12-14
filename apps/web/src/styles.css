@@ -673,11 +673,13 @@ html[data-liveliness="lively"] .view-tabs button.active {
 .capture-actions {
   display: flex;
   align-items: center;
+  gap: 0.4rem;
   margin-top: 0.15rem;
 }
 
 .capture-submit {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 2.4rem;
 }
 

@@ -175,15 +175,22 @@ test.describe("real daemon", () => {
     let card = page.locator(".item").filter({ hasText: "Editing bar item" });
     await card.getByRole("button", { name: "编辑", exact: true }).click();
     await page.locator("#title").fill("Editing bar updated");
-    await page.getByRole("button", { name: "保存编辑" }).click();
+    await page.locator(".editing-note").getByRole("button", { name: "保存修改" }).click();
     await expect(page.locator(".item").filter({ hasText: "Editing bar updated" })).toBeVisible();
     await expect(page.locator(".editing-note")).toHaveCount(0);
 
     card = page.locator(".item").filter({ hasText: "Editing bar updated" });
     await card.getByRole("button", { name: "编辑", exact: true }).click();
     await page.locator("#title").fill("Unsaved editing change");
-    await page.getByRole("button", { name: "取消编辑" }).click();
+    await page.locator(".capture-actions").getByRole("button", { name: "取消编辑" }).click();
     const confirm = page.locator(".confirm-dialog");
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "继续编辑" })).toBeVisible();
+    await confirm.getByRole("button", { name: "继续编辑" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.locator(".editing-note")).toBeVisible();
+
+    await page.locator(".editing-note").getByRole("button", { name: "取消编辑" }).click();
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "取消编辑" }).click();
     await expect(confirm).toHaveCount(0);
@@ -295,7 +302,7 @@ test.describe("real daemon", () => {
     const card = page.locator(".item").filter({ hasText: "Collection item" });
     await card.getByRole("button", { name: "编辑", exact: true }).click();
     await page.locator("#collections").fill("collection-e2e");
-    await page.getByRole("button", { name: "保存修改" }).click();
+    await page.locator("#capture-form").getByRole("button", { name: "保存修改" }).click();
     await expect(card).toBeVisible();
     await expect(
       page.locator(".collection-row").filter({ hasText: "collection-e2e" }).locator(".collection-count"),
@@ -332,7 +339,7 @@ test.describe("real daemon", () => {
     await expect(card).toBeVisible();
     await card.getByRole("button", { name: "编辑", exact: true }).click();
     await page.locator("#tags").fill("rust");
-    await page.getByRole("button", { name: "保存修改" }).click();
+    await page.locator("#capture-form").getByRole("button", { name: "保存修改" }).click();
     await expect(card).toBeVisible();
 
     await page.getByRole("combobox", { name: "标签筛选" }).click();

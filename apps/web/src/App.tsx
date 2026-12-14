@@ -205,6 +205,7 @@ type ConfirmRequest = {
   title: string;
   message: string;
   confirmLabel: string;
+  cancelLabel?: string;
   action: () => void | Promise<void>;
 };
 
@@ -1664,6 +1665,7 @@ export default function App() {
       title: "取消编辑？",
       message: "未保存的修改会丢失。",
       confirmLabel: "取消编辑",
+      cancelLabel: "继续编辑",
       action: cancelEdit,
     });
   }
@@ -2068,7 +2070,7 @@ export default function App() {
                   className="small primary"
                   disabled={busy}
                 >
-                  保存编辑
+                  保存修改
                 </button>
                 <button
                   type="button"
@@ -2240,6 +2242,16 @@ export default function App() {
               <button type="submit" className="primary capture-submit" disabled={busy}>
                 {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
               </button>
+              {editing ? (
+                <button
+                  type="button"
+                  className="small"
+                  onClick={requestCancelEdit}
+                  disabled={busy}
+                >
+                  取消编辑
+                </button>
+              ) : null}
             </div>
           </form>
 
@@ -2867,6 +2879,7 @@ export default function App() {
         title={confirmRequest?.title ?? ""}
         message={confirmRequest?.message ?? ""}
         confirmLabel={confirmRequest?.confirmLabel}
+        cancelLabel={confirmRequest?.cancelLabel}
         busy={confirmBusy || busy}
         onConfirm={() => void handleConfirm()}
         onOpenChange={(open) => {

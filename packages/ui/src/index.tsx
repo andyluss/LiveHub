@@ -156,6 +156,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = "删除",
+  cancelLabel = "取消",
   busy = false,
   onConfirm,
   onOpenChange,
@@ -164,6 +165,7 @@ export function ConfirmDialog({
   title: string;
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   busy?: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
@@ -185,7 +187,7 @@ export function ConfirmDialog({
       <p className="confirm-message">{message}</p>
       <div className="modal-actions">
         <button type="button" onClick={() => onOpenChange(false)} disabled={busy}>
-          取消
+          {cancelLabel}
         </button>
         <button
           type="button"
