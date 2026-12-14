@@ -13,6 +13,7 @@
 | [0009](0009-react-native-tamagui-dual-ui.md) | Web/Tauri + React Native/Expo，Tamagui 3 共享组件 | Accepted |
 | [0010](0010-rules-governance.md) | 规则中心：分层、registry 与 CI 门禁 | Accepted |
 | [0011](0011-functional-spec-layer.md) | L1F 函数式规约层 | Accepted |
+| [0012](0012-rich-media-input-display.md) | 图片/附件的输入与展示 | Accepted |
 
 ## 约定
 
