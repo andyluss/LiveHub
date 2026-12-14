@@ -167,6 +167,31 @@ test.describe("real daemon", () => {
     await expect(dialog).toContainText(`共 ${stats.events} 条`);
   });
 
+  test("saves and cancels edits from the editing bar", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.locator("#title").fill("Editing bar item");
+    await page.getByRole("button", { name: "保存条目" }).click();
+
+    let card = page.locator(".item").filter({ hasText: "Editing bar item" });
+    await card.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.locator("#title").fill("Editing bar updated");
+    await page.getByRole("button", { name: "保存编辑" }).click();
+    await expect(page.locator(".item").filter({ hasText: "Editing bar updated" })).toBeVisible();
+    await expect(page.locator(".editing-note")).toHaveCount(0);
+
+    card = page.locator(".item").filter({ hasText: "Editing bar updated" });
+    await card.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.locator("#title").fill("Unsaved editing change");
+    await page.getByRole("button", { name: "取消编辑" }).click();
+    const confirm = page.locator(".confirm-dialog");
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "取消编辑" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.locator(".editing-note")).toHaveCount(0);
+    await expect(page.locator("#title")).toHaveValue("");
+    await expect(page.getByText("Editing bar updated")).toBeVisible();
+  });
+
   test("uploads and renders images and attachments", async ({ page }) => {
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

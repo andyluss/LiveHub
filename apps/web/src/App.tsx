@@ -1643,6 +1643,15 @@ export default function App() {
     setEditingBlocks([emptyBlock()]);
   }
 
+  function requestCancelEdit() {
+    askConfirm({
+      title: "取消编辑？",
+      message: "未保存的修改会丢失。",
+      confirmLabel: "取消编辑",
+      action: cancelEdit,
+    });
+  }
+
   function addRelation() {
     const predicate = relationPredicate.trim();
     if (!editing || !relationTarget || !predicate) {
@@ -2026,12 +2035,27 @@ export default function App() {
           {editing ? (
             <div className="editing-note">
               <span>正在编辑 v{editing.version}</span>
-              <button type="button" className="link-button" onClick={cancelEdit}>
-                取消编辑
-              </button>
+              <div className="editing-note-actions">
+                <button
+                  type="submit"
+                  form="capture-form"
+                  className="small primary"
+                  disabled={busy}
+                >
+                  保存编辑
+                </button>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={requestCancelEdit}
+                >
+                  取消编辑
+                </button>
+              </div>
             </div>
           ) : null}
           <form
+            id="capture-form"
             onSubmit={handleSubmit}
             className="stack capture-form"
             onKeyDown={(event) => {

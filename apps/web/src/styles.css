@@ -678,6 +678,17 @@ html[data-liveliness="lively"] .view-tabs button.active {
   font-size: 0.75rem;
 }
 
+.editing-note-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.editing-note-actions .small {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.68rem;
+}
+
 .link-button {
   border: 0;
   background: transparent;
