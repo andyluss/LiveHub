@@ -234,6 +234,12 @@ test.describe("real daemon", () => {
     await expect(page.locator(".media-lightbox")).toBeVisible();
     await page.locator(".media-lightbox").getByRole("button", { name: "关闭" }).click();
     await expect(page.locator(".media-lightbox")).toHaveCount(0);
+
+    await card.getByRole("button", { name: "编辑", exact: true }).click();
+    await expect(page.locator(".media-edit-preview img")).toHaveCount(2);
+    await expect(
+      page.locator("#capture-form").getByRole("link", { name: "下载 large.pdf" }),
+    ).toBeVisible();
   });
 
   test("rejects a duplicate collection name with an inline message", async ({ page }) => {

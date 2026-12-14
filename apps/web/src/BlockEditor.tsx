@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { normalizeBlocks, type RichBlock } from "./blocks";
-import { formatFileSize, thumbnailUrl } from "./media";
+import { formatFileSize } from "./media";
 
 const KINDS: { id: RichBlock["kind"]; label: string }[] = [
   { id: "paragraph", label: "段落" },
@@ -267,15 +267,9 @@ function BlockNode({
               {String(data.src ?? "") ? (
                 <div className="media-edit-preview">
                   <img
-                    src={thumbnailUrl(String(data.src))}
+                    src={String(data.src)}
                     alt={String(data.alt ?? "")}
                     loading="lazy"
-                    onError={(event) => {
-                      const imageElement = event.currentTarget;
-                      if (imageElement.dataset.fallback === "1") return;
-                      imageElement.dataset.fallback = "1";
-                      imageElement.src = String(data.src);
-                    }}
                   />
                   <span>{String(data.alt ?? "") || "已上传图片"}</span>
                 </div>
