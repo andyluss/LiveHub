@@ -540,10 +540,61 @@ html[data-liveliness="lively"] .view-tabs button.active {
   font-size: 0.76rem;
 }
 
+.capture-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .capture-shortcut {
   display: inline-flex;
   gap: 0.18rem;
   padding-top: 0.15rem;
+}
+
+.capture-placeholder {
+  padding: 1rem 0;
+}
+
+.modal.capture-dialog {
+  width: min(860px, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0;
+}
+
+.capture-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--lh-color-border);
+  background: var(--lh-color-surface-raised);
+}
+
+.capture-dialog-head .eyebrow {
+  margin: 0 0 0.15rem;
+  color: var(--lh-color-accent);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.capture-dialog-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.capture-dialog-head p {
+  margin: 0.2rem 0 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.74rem;
+}
+
+.capture-dialog-body {
+  max-height: calc(100vh - 8rem);
+  overflow: auto;
+  padding: 1rem;
 }
 
 .capture-shortcut kbd {

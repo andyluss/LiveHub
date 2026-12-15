@@ -329,6 +329,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [historyItem, setHistoryItem] = useState<Item | null>(null);
+  const [detailedCaptureOpen, setDetailedCaptureOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<MediaImage | null>(null);
   const [historyVersions, setHistoryVersions] = useState<ItemVersion[]>([]);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -648,6 +649,7 @@ export default function App() {
       setError("标题不能为空。");
       return;
     }
+    const closeDetailedAfterSave = detailedCaptureOpen;
 
     setBusy(true);
     setError(null);
@@ -669,7 +671,21 @@ export default function App() {
         setStatus("已更新条目");
         notify("已更新条目");
       } else {
-        await createItem(title, nextBody, blocks);
+        const created = await createItem(title, nextBody, blocks);
+        const tags = splitLabels(tagsText);
+        const collections = splitLabels(collectionsText);
+        if (tags.length > 0 || collections.length > 0 || editingRelations.length > 0) {
+          await updateItem(
+            created.id,
+            title,
+            nextBody,
+            tags,
+            collections,
+            editingRelations,
+            blocks,
+            created.version,
+          );
+        }
         setStatus("已创建条目");
         notify("已创建条目");
       }
@@ -681,6 +697,9 @@ export default function App() {
       setEditingBlocks([emptyBlock()]);
       setEditing(null);
       setQuery("");
+      if (closeDetailedAfterSave) {
+        setDetailedCaptureOpen(false);
+      }
       await refresh();
       window.requestAnimationFrame(() => titleInput.current?.focus());
     } catch (err) {
@@ -1698,7 +1717,7 @@ export default function App() {
 
   function addRelation() {
     const predicate = relationPredicate.trim();
-    if (!editing || !relationTarget || !predicate) {
+    if (!relationTarget || !predicate) {
       return;
     }
     if (
@@ -1878,6 +1897,205 @@ export default function App() {
     PALETTE_OPTIONS.find((option) => option.value === palette)?.label ?? "LiveHub";
   const providerTheme =
     palette === "livehub" ? theme : (`${palette}_${theme}` as string);
+
+  const renderCaptureForm = (showMetadata: boolean) => (
+    <>
+          {editing ? (
+            <div className="editing-note">
+              <span>正在编辑 v{editing.version}</span>
+              <div className="editing-note-actions">
+                <button
+                  type="submit"
+                  form="capture-form"
+                  className="small primary"
+                  disabled={busy}
+                >
+                  保存修改
+                </button>
+                <button
+                  type="button"
+                  className="small danger-fill"
+                  onClick={requestCancelEdit}
+                >
+                  取消编辑
+                </button>
+              </div>
+            </div>
+          ) : null}
+          <form
+            id="capture-form"
+            onSubmit={handleSubmit}
+            className="stack capture-form"
+            onKeyDown={(event) => {
+              if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key === "Enter"
+              ) {
+                event.preventDefault();
+                event.currentTarget.requestSubmit();
+              }
+            }}
+          >
+            <div className="capture-label-row">
+              <label htmlFor="title">标题</label>
+              <span>必填</span>
+            </div>
+            <input
+              id="title"
+              ref={titleInput}
+              className="capture-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="今天要记住什么？"
+              maxLength={2000}
+              autoFocus
+            />
+            <div className="capture-label-row">
+              <label>内容</label>
+              <span>块编辑器</span>
+            </div>
+            <div className="capture-editor">
+            <BlockEditor
+              key={editing?.id ?? "new"}
+              blocks={editingBlocks}
+              onChange={(nextBlocks, markdown) => {
+                setEditingBlocks(nextBlocks);
+                setBody(markdown || blocksToMarkdown(nextBlocks));
+              }}
+              onPromptLink={(apply) =>
+                askPrompt({
+                  title: "插入链接",
+                  label: "链接地址",
+                  placeholder: "https://example.com",
+                  inputType: "url",
+                  confirmLabel: "插入链接",
+                  action: (value) => {
+                    apply(value);
+                  },
+                })
+              }
+            />
+            </div>
+            <label
+              className={`file-drop${uploading ? " is-uploading" : ""}`}
+              htmlFor="asset"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                void handleUploadAssets(Array.from(event.dataTransfer.files));
+              }}
+            >
+              <input
+                id="asset"
+                type="file"
+                multiple
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  event.target.value = "";
+                  void handleUploadAssets(files);
+                }}
+                disabled={uploading}
+              />
+              <span className="file-drop-icon" aria-hidden="true">＋</span>
+              <span className="file-drop-copy">
+                <strong>{uploading ? "上传中…" : "添加图片 / 附件"}</strong>
+                <small>可多选或拖入；图片会显示预览</small>
+              </span>
+            </label>
+            {showMetadata ? (
+              <>
+                <label htmlFor="tags">标签（逗号分隔）</label>
+                <input
+                  id="tags"
+                  value={tagsText}
+                  onChange={(event) => setTagsText(event.target.value)}
+                  placeholder="rust, local-first"
+                />
+                <label htmlFor="collections">集合（逗号分隔）</label>
+                <input
+                  id="collections"
+                  value={collectionsText}
+                  onChange={(event) => setCollectionsText(event.target.value)}
+                  placeholder="reading, work"
+                  list="collection-options"
+                />
+                <datalist id="collection-options">
+                  {collectionsList.map((collection) => (
+                    <option key={collection.name} value={collection.name} />
+                  ))}
+                </datalist>
+                <label>关系</label>
+                <div className="relation-editor">
+                  {editingRelations.length === 0 ? (
+                    <p className="hint">还没有出边关系。</p>
+                  ) : (
+                    <div className="meta-chips">
+                      {editingRelations.map((relation, index) => (
+                        <button
+                          type="button"
+                          className="chip removable"
+                          key={`${relation.predicate}-${relation.target_id}`}
+                          onClick={() => removeRelation(index)}
+                          title="移除关系"
+                        >
+                          {relation.predicate} → {itemLabel(relation.target_id)} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="relation-add">
+                    <select
+                      value={relationTarget}
+                      onChange={(event) => setRelationTarget(event.target.value)}
+                      aria-label="关系目标"
+                    >
+                      <option value="">选择目标…</option>
+                      {items
+                        .filter((candidate) => candidate.id !== editing?.id)
+                        .map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.title}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      value={relationPredicate}
+                      onChange={(event) =>
+                        setRelationPredicate(event.target.value)
+                      }
+                      placeholder="predicate"
+                      aria-label="关系谓词"
+                    />
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={addRelation}
+                      disabled={!relationTarget || !relationPredicate.trim()}
+                    >
+                      添加
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : null}
+            <div className="capture-actions">
+              <button type="submit" className="primary capture-submit" disabled={busy}>
+                {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
+              </button>
+              {editing ? (
+                <button
+                  type="button"
+                  className="danger-fill capture-cancel"
+                  onClick={requestCancelEdit}
+                  disabled={busy}
+                >
+                  取消编辑
+                </button>
+              ) : null}
+            </div>
+          </form>
+    </>
+  );
 
   return (
     <TamaguiProvider config={config} defaultTheme={providerTheme}>
@@ -2082,204 +2300,27 @@ export default function App() {
                 {editing ? "修改后保存为新版本" : "先记下来，整理可以稍后"}
               </p>
             </div>
-            <span className="capture-shortcut" title="保存快捷键">
-              <kbd>⌘</kbd><kbd>↵</kbd>
-            </span>
-          </div>
-          {editing ? (
-            <div className="editing-note">
-              <span>正在编辑 v{editing.version}</span>
-              <div className="editing-note-actions">
-                <button
-                  type="submit"
-                  form="capture-form"
-                  className="small primary"
-                  disabled={busy}
-                >
-                  保存修改
-                </button>
-                <button
-                  type="button"
-                  className="small danger-fill"
-                  onClick={requestCancelEdit}
-                >
-                  取消编辑
-                </button>
-              </div>
-            </div>
-          ) : null}
-          <form
-            id="capture-form"
-            onSubmit={handleSubmit}
-            className="stack capture-form"
-            onKeyDown={(event) => {
-              if (
-                (event.metaKey || event.ctrlKey) &&
-                event.key === "Enter"
-              ) {
-                event.preventDefault();
-                event.currentTarget.requestSubmit();
-              }
-            }}
-          >
-            <div className="capture-label-row">
-              <label htmlFor="title">标题</label>
-              <span>必填</span>
-            </div>
-            <input
-              id="title"
-              ref={titleInput}
-              className="capture-title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="今天要记住什么？"
-              maxLength={2000}
-              autoFocus
-            />
-            <div className="capture-label-row">
-              <label>内容</label>
-              <span>块编辑器</span>
-            </div>
-            <div className="capture-editor">
-            <BlockEditor
-              key={editing?.id ?? "new"}
-              blocks={editingBlocks}
-              onChange={(nextBlocks, markdown) => {
-                setEditingBlocks(nextBlocks);
-                setBody(markdown || blocksToMarkdown(nextBlocks));
-              }}
-              onPromptLink={(apply) =>
-                askPrompt({
-                  title: "插入链接",
-                  label: "链接地址",
-                  placeholder: "https://example.com",
-                  inputType: "url",
-                  confirmLabel: "插入链接",
-                  action: (value) => {
-                    apply(value);
-                  },
-                })
-              }
-            />
-            </div>
-            <label
-              className={`file-drop${uploading ? " is-uploading" : ""}`}
-              htmlFor="asset"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
-                void handleUploadAssets(Array.from(event.dataTransfer.files));
-              }}
-            >
-              <input
-                id="asset"
-                type="file"
-                multiple
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = "";
-                  void handleUploadAssets(files);
-                }}
-                disabled={uploading}
-              />
-              <span className="file-drop-icon" aria-hidden="true">＋</span>
-              <span className="file-drop-copy">
-                <strong>{uploading ? "上传中…" : "添加图片 / 附件"}</strong>
-                <small>可多选或拖入；图片会显示预览</small>
-              </span>
-            </label>
-            {editing ? (
-              <>
-                <label htmlFor="tags">标签（逗号分隔）</label>
-                <input
-                  id="tags"
-                  value={tagsText}
-                  onChange={(event) => setTagsText(event.target.value)}
-                  placeholder="rust, local-first"
-                />
-                <label htmlFor="collections">集合（逗号分隔）</label>
-                <input
-                  id="collections"
-                  value={collectionsText}
-                  onChange={(event) => setCollectionsText(event.target.value)}
-                  placeholder="reading, work"
-                  list="collection-options"
-                />
-                <datalist id="collection-options">
-                  {collectionsList.map((collection) => (
-                    <option key={collection.name} value={collection.name} />
-                  ))}
-                </datalist>
-                <label>关系</label>
-                <div className="relation-editor">
-                  {editingRelations.length === 0 ? (
-                    <p className="hint">还没有出边关系。</p>
-                  ) : (
-                    <div className="meta-chips">
-                      {editingRelations.map((relation, index) => (
-                        <button
-                          type="button"
-                          className="chip removable"
-                          key={`${relation.predicate}-${relation.target_id}`}
-                          onClick={() => removeRelation(index)}
-                          title="移除关系"
-                        >
-                          {relation.predicate} → {itemLabel(relation.target_id)} ×
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="relation-add">
-                    <select
-                      value={relationTarget}
-                      onChange={(event) => setRelationTarget(event.target.value)}
-                      aria-label="关系目标"
-                    >
-                      <option value="">选择目标…</option>
-                      {items
-                        .filter((candidate) => candidate.id !== editing.id)
-                        .map((candidate) => (
-                          <option key={candidate.id} value={candidate.id}>
-                            {candidate.title}
-                          </option>
-                        ))}
-                    </select>
-                    <input
-                      value={relationPredicate}
-                      onChange={(event) =>
-                        setRelationPredicate(event.target.value)
-                      }
-                      placeholder="predicate"
-                      aria-label="关系谓词"
-                    />
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={addRelation}
-                      disabled={!relationTarget || !relationPredicate.trim()}
-                    >
-                      添加
-                    </button>
-                  </div>
-                </div>
-              </>
-            ) : null}
-            <div className="capture-actions">
-              <button type="submit" className="primary capture-submit" disabled={busy}>
-                {busy ? "保存中…" : editing ? "保存修改" : "保存条目"}
+            <div className="capture-head-actions">
+              <button
+                type="button"
+                className="small"
+                onClick={() => setDetailedCaptureOpen(true)}
+                aria-label="打开详细信息捕获"
+              >
+                详细捕获
               </button>
-              {editing ? (
-                <button
-                  type="button"
-                  className="danger-fill capture-cancel"
-                  onClick={requestCancelEdit}
-                  disabled={busy}
-                >
-                  取消编辑
-                </button>
-              ) : null}
+              <span className="capture-shortcut" title="保存快捷键">
+                <kbd>⌘</kbd><kbd>↵</kbd>
+              </span>
             </div>
-          </form>
+          </div>
+          {detailedCaptureOpen ? (
+            <div className="capture-placeholder">
+              <p className="hint">详细捕获窗口已打开。</p>
+            </div>
+          ) : (
+            renderCaptureForm(Boolean(editing))
+          )}
 
 
           <div className="divider" />
@@ -3640,6 +3681,35 @@ export default function App() {
             </button>
           </div>
           <img src={previewImage.src} alt={previewImage.alt} />
+        </Modal>
+      ) : null}
+
+      {detailedCaptureOpen ? (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setDetailedCaptureOpen(false);
+          }}
+          className="capture-dialog"
+          ariaLabel="详细信息捕获"
+        >
+          <div className="capture-dialog-head">
+            <div>
+              <p className="eyebrow">Detailed capture</p>
+              <h3>{editing ? "编辑条目" : "详细信息捕获"}</h3>
+              <p>标题、正文、图片/附件、标签、集合与关系集中填写。</p>
+            </div>
+            <button
+              type="button"
+              className="small"
+              onClick={() => setDetailedCaptureOpen(false)}
+            >
+              关闭
+            </button>
+          </div>
+          <div className="capture-dialog-body">
+            {renderCaptureForm(true)}
+          </div>
         </Modal>
       ) : null}
 

@@ -199,6 +199,30 @@ test.describe("real daemon", () => {
     await expect(page.getByText("Editing bar updated")).toBeVisible();
   });
 
+  test("opens detailed capture with metadata and relations", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.locator("#title").fill("Detailed capture target");
+    await page.getByRole("button", { name: "保存条目" }).click();
+
+    await page.getByRole("button", { name: "打开详细信息捕获" }).click();
+    const dialog = page.locator(".capture-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("#tags")).toBeVisible();
+    await expect(dialog.locator("#collections")).toBeVisible();
+    await dialog.locator("#title").fill("Detailed capture item");
+    await dialog.locator("#tags").fill("detailed, rich");
+    await dialog.locator("#collections").fill("capture");
+    await dialog.getByLabel("关系目标").selectOption({ label: "Detailed capture target" });
+    await dialog.getByRole("button", { name: "添加", exact: true }).click();
+    await dialog.getByRole("button", { name: "保存条目" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    const card = page.locator(".item").filter({ hasText: "Detailed capture item" });
+    await expect(card).toContainText("#detailed");
+    await expect(card).toContainText("capture");
+    await expect(card).toContainText("related_to");
+  });
+
   test("uploads and renders images and attachments", async ({ page }) => {
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

@@ -375,7 +375,8 @@ Patterns           Capture / FilterBar / ViewBar / Maintenance / History / Board
 
 实现：快速捕获面板；模式：[Capture](../../patterns/capture.md)
 
-- 标题、块编辑器、附件、保存；
+- 标题、块编辑器、图片/附件、保存；
+- 提供「详细捕获」入口：在弹窗中集中填写标题、正文、媒体、标签、集合与关系；
 - 数据主权/同步/维护独立入口；
 - 一屏一个 primary；
 - 失败保留输入；
