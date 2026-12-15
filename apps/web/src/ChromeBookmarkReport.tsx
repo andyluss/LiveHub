@@ -71,6 +71,26 @@ export default function ChromeBookmarkReport({
         </div>
       </div>
 
+      {report.profile_inventory.some((profile) => !profile.included) ? (
+        <div className="plugin-section">
+          <h4>Profile 检测</h4>
+          <ul className="plugin-warning-list">
+            {report.profile_inventory
+              .filter((profile) => !profile.included)
+              .map((profile) => (
+                <li key={profile.profile}>
+                  {profile.display_name ? `${profile.display_name} (${profile.profile})` : profile.profile}：
+                  {profile.status === "no_bookmarks_file"
+                    ? "目录存在但没有 Bookmarks 文件（空 profile、Guest 或尚未落盘）"
+                    : profile.status === "missing_directory"
+                      ? "Local State 中有记录，但目录不存在"
+                      : profile.warnings.join("；")}
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : null}
+
       {folders.length > 0 ? (
         <div className="plugin-section">
           <h4>文件夹（按书签数）</h4>

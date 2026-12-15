@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -51,6 +51,7 @@ pub struct ScanReport {
     pub root: String,
     pub scanned_at: String,
     pub profiles: Vec<ProfileReport>,
+    pub profile_inventory: Vec<ProfileInventory>,
     pub total_bookmarks: usize,
     pub total_folders: usize,
     pub unique_urls: usize,
@@ -78,6 +79,17 @@ pub struct ProfileReport {
     pub flagged_protocols: Vec<String>,
     pub date_added_min: Option<String>,
     pub date_added_max: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProfileInventory {
+    pub profile: String,
+    pub display_name: Option<String>,
+    pub status: String,
+    pub bookmarks_file: bool,
+    pub bookmarks: usize,
+    pub included: bool,
     pub warnings: Vec<String>,
 }
 
@@ -188,44 +200,102 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
         return Err(ScanError::RootNotFound(root.to_path_buf()));
     }
     let local_state = read_local_state(root);
-    let mut profile_paths = fs::read_dir(root)
+    let info_cache = local_state
+        .get("profile")
+        .and_then(|value| value.get("info_cache"))
+        .and_then(Value::as_object);
+    let mut profile_names = info_cache
+        .into_iter()
+        .flat_map(|object| object.keys().cloned())
+        .collect::<BTreeSet<_>>();
+    let mut directory_names = fs::read_dir(root)
         .map_err(|source| read_error(root.to_path_buf(), source))?
         .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir() && path.join("Bookmarks").is_file())
+        .filter(|entry| {
+            let path = entry.path();
+            path.is_dir()
+                && (path.join("Bookmarks").is_file()
+                    || entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(is_candidate_profile_dir))
+        })
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
         .collect::<Vec<_>>();
-    profile_paths.sort();
+    directory_names.sort();
+    profile_names.extend(directory_names);
 
     let mut profiles = Vec::new();
+    let mut profile_inventory = Vec::new();
     let mut all_entries = Vec::new();
     let mut warnings = Vec::new();
-    for profile_path in profile_paths {
-        let profile = profile_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("unknown")
-            .to_owned();
+    for profile in profile_names {
+        let profile_path = root.join(&profile);
         let bookmarks_path = profile_path.join("Bookmarks");
-        let display_name = local_state
-            .get("profile")
-            .and_then(|value| value.get("info_cache"))
-            .and_then(|value| value.get(&profile))
+        let display_name = info_cache
+            .and_then(|object| object.get(&profile))
             .and_then(|value| value.get("name"))
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let report = match read_profile(&profile, display_name.as_deref(), &bookmarks_path) {
-            Ok(result) => {
-                let mut report =
-                    summarize_profile(&profile, display_name, result, &mut all_entries);
-                report.warnings.shrink_to_fit();
-                report
+        let bookmarks_file = bookmarks_path.is_file();
+        if bookmarks_file {
+            match read_profile(&profile, display_name.as_deref(), &bookmarks_path) {
+                Ok(result) => {
+                    let profile_warnings = result.warnings.clone();
+                    let mut report =
+                        summarize_profile(&profile, display_name.clone(), result, &mut all_entries);
+                    report.warnings.shrink_to_fit();
+                    profile_inventory.push(ProfileInventory {
+                        profile: profile.clone(),
+                        display_name,
+                        status: "scanned".to_owned(),
+                        bookmarks_file: true,
+                        bookmarks: report.bookmarks,
+                        included: true,
+                        warnings: profile_warnings,
+                    });
+                    profiles.push(report);
+                }
+                Err(error) => {
+                    let message = error.to_string();
+                    warnings.push(format!("{profile}: {message}"));
+                    profile_inventory.push(ProfileInventory {
+                        profile,
+                        display_name,
+                        status: "unreadable".to_owned(),
+                        bookmarks_file: true,
+                        bookmarks: 0,
+                        included: false,
+                        warnings: vec![message],
+                    });
+                }
             }
-            Err(error) => {
-                warnings.push(format!("{profile}: {error}"));
-                continue;
-            }
-        };
-        profiles.push(report);
+        } else if profile_path.is_dir() {
+            profile_inventory.push(ProfileInventory {
+                profile,
+                display_name,
+                status: "no_bookmarks_file".to_owned(),
+                bookmarks_file: false,
+                bookmarks: 0,
+                included: false,
+                warnings: vec![
+                    "Bookmarks file not found (empty/new/guest profile or unsaved state)"
+                        .to_owned(),
+                ],
+            });
+        } else {
+            let message = "directory not found under Chrome user data root".to_owned();
+            warnings.push(format!("{profile}: {message}"));
+            profile_inventory.push(ProfileInventory {
+                profile,
+                display_name,
+                status: "missing_directory".to_owned(),
+                bookmarks_file: false,
+                bookmarks: 0,
+                included: false,
+                warnings: vec![message],
+            });
+        }
     }
 
     if profiles.is_empty() {
@@ -267,6 +337,7 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
         root: root.display().to_string(),
         scanned_at: now_rfc3339(),
         profiles,
+        profile_inventory,
         total_bookmarks,
         total_folders,
         unique_urls: unique_url_count(&all_entries),
@@ -283,6 +354,13 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
         report,
         entries: all_entries,
     })
+}
+
+fn is_candidate_profile_dir(name: &str) -> bool {
+    name == "Default"
+        || name == "Guest Profile"
+        || name == "System Profile"
+        || name.starts_with("Profile ")
 }
 
 fn read_error(path: PathBuf, source: std::io::Error) -> ScanError {
@@ -618,10 +696,16 @@ mod tests {
             serde_json::to_string(&profile_json()).expect("json"),
         )
         .expect("write");
+        fs::create_dir_all(root.path().join("Empty Profile")).expect("empty profile");
         fs::write(
             root.path().join("Local State"),
-            serde_json::json!({"profile":{"info_cache":{"Default":{"name":"Personal"}}}})
-                .to_string(),
+            serde_json::json!({"profile":{"info_cache":{
+                "Default":{"name":"Personal"},
+                "Profile 1":{"name":"Work"},
+                "Empty Profile":{"name":"Empty"},
+                "Missing Profile":{"name":"Missing"}
+            }}})
+            .to_string(),
         )
         .expect("local state");
 
@@ -635,6 +719,15 @@ mod tests {
                 .any(|entry| entry.folder_path == ["Bookmarks bar", "Design"])
         );
         assert_eq!(report.profiles.len(), 2);
+        assert_eq!(report.profile_inventory.len(), 4);
+        assert!(report.profile_inventory.iter().any(|profile| {
+            profile.profile == "Empty Profile"
+                && profile.status == "no_bookmarks_file"
+                && !profile.included
+        }));
+        assert!(report.profile_inventory.iter().any(|profile| {
+            profile.profile == "Missing Profile" && profile.status == "missing_directory"
+        }));
         assert_eq!(report.total_bookmarks, 8);
         assert_eq!(report.unique_urls, 3);
         assert_eq!(report.duplicate_url_groups, 3);

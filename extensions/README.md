@@ -77,6 +77,7 @@ failed to read .../Library/Application Support/Google/Chrome: Operation not perm
 
 - 尚未实现 Wasmtime/WIT 或 WASM JSON ABI 宿主；
 - 尚未实现插件安装、卸载、启用/禁用、权限逐项确认和签名；
+- 扫描报告的 `profile_inventory` 会列出 Local State 或目录发现但没有 `Bookmarks` 的 profile、只存在 `.bak`、目录缺失或不可读的情况；
 - 当前只有 `chrome-bookmarks` 的 `scan` / `import` 两个内置宿主动作；Web 视图包含扫描报告与书签暂存库；
 - 视图贡献由宿主提供对应 UI；插件不能注入任意 React/JS。
 

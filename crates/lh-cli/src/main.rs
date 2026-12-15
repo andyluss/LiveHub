@@ -1844,6 +1844,27 @@ fn print_scan_report(report: &Value) {
             profile.get("folders").and_then(Value::as_u64).unwrap_or(0)
         );
     }
+    for profile in report
+        .get("profile_inventory")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if profile.get("included").and_then(Value::as_bool) == Some(false) {
+            println!(
+                "detected profile {} ({}) — {}",
+                profile
+                    .get("profile")
+                    .and_then(Value::as_str)
+                    .unwrap_or("?"),
+                profile
+                    .get("display_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("-"),
+                profile.get("status").and_then(Value::as_str).unwrap_or("?")
+            );
+        }
+    }
     if let Some(protocols) = report.get("protocols").and_then(Value::as_object) {
         let summary = protocols
             .iter()

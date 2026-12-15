@@ -769,6 +769,16 @@ export type ChromeBookmarkFolderReport = {
   count: number;
 };
 
+export type ChromeBookmarkProfileInventory = {
+  profile: string;
+  display_name: string | null;
+  status: string;
+  bookmarks_file: boolean;
+  bookmarks: number;
+  included: boolean;
+  warnings: string[];
+};
+
 export type ChromeBookmarkProfileReport = {
   profile: string;
   display_name: string | null;
@@ -789,6 +799,7 @@ export type ChromeBookmarkScanReport = {
   root: string;
   scanned_at: string;
   profiles: ChromeBookmarkProfileReport[];
+  profile_inventory: ChromeBookmarkProfileInventory[];
   total_bookmarks: number;
   total_folders: number;
   unique_urls: number;
