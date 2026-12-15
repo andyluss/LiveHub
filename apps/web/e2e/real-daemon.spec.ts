@@ -252,6 +252,39 @@ test.describe("real daemon", () => {
     await expect(dialog).toContainText("https://example.com/a?<redacted>");
   });
 
+  test("stages Chrome bookmarks idempotently through the plugin action", async () => {
+    const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
+    const call = async <T>(method: string, params: Record<string, unknown>): Promise<T> => {
+      const response = await fetch(`${baseURL}/rpc`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: method, method, params }),
+      });
+      expect(response.ok).toBeTruthy();
+      const payload = (await response.json()) as { result: T; error?: unknown };
+      expect(payload.error).toBeUndefined();
+      return payload.result;
+    };
+    const run = () =>
+      call<{
+        result: { total: number; inserted: number; updated: number; skipped: number };
+      }>("plugins.run", { plugin_id: "chrome-bookmarks", action: "import", params: {} });
+    const first = await run();
+    expect(first.result.total).toBe(4);
+    expect(first.result.inserted).toBe(4);
+    const second = await run();
+    expect(second.result.inserted).toBe(0);
+    expect(second.result.updated).toBe(4);
+    const staged = await call<{ bookmarks: { title: string }[] }>("bookmarks.list", {
+      limit: 10,
+    });
+    expect(staged.bookmarks).toHaveLength(4);
+    expect(staged.bookmarks.some((bookmark) => bookmark.title === "Script")).toBe(true);
+  });
+
   test("opens detailed capture with metadata and relations", async ({ page }) => {
     await page.goto(baseURL);
     await page.locator("#title").fill("Detailed capture target");

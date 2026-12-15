@@ -6,7 +6,7 @@ use lh_domain::{Item, ItemEvent, Lifecycle};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 5;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 6;
 
 /// A raw event as stored in the append-only journal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +45,18 @@ pub struct Snapshot {
     pub events: Vec<StoredEvent>,
     #[serde(default)]
     pub assets: Vec<SnapshotAsset>,
+    #[serde(default)]
+    pub bookmarks: SnapshotBookmarks,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotBookmarks {
+    #[serde(default)]
+    pub sources: Vec<ImportSource>,
+    #[serde(default)]
+    pub runs: Vec<ImportRun>,
+    #[serde(default)]
+    pub entries: Vec<StagedBookmark>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -453,6 +465,107 @@ pub enum StoreError {
 
 /// Storage port. Implementations must make appending an event and updating the
 /// item projection atomic.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportSource {
+    pub id: String,
+    pub kind: String,
+    pub source_key: String,
+    pub profile_label: String,
+    pub profile_name: Option<String>,
+    pub created_at: String,
+    pub last_scanned_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportRun {
+    pub id: String,
+    pub source_id: String,
+    pub status: String,
+    pub total: i64,
+    pub processed: i64,
+    pub inserted: i64,
+    pub updated: i64,
+    pub skipped: i64,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StagedBookmarkInput {
+    pub external_id: String,
+    pub root: String,
+    pub folder_path: Vec<String>,
+    pub title: String,
+    pub url: String,
+    pub url_key: String,
+    pub date_added: Option<String>,
+    pub date_last_used: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StagedBookmark {
+    pub id: String,
+    pub source_id: String,
+    pub external_id: String,
+    pub root: String,
+    pub folder_path: Vec<String>,
+    pub title: String,
+    pub url_raw: String,
+    pub url_key: String,
+    pub date_added: Option<String>,
+    pub date_last_used: Option<String>,
+    pub status: String,
+    pub target_tags: Vec<String>,
+    pub target_collections: Vec<String>,
+    pub item_id: Option<String>,
+    pub imported_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportBatchReport {
+    pub inserted: usize,
+    pub updated: usize,
+    pub skipped: usize,
+}
+
+pub trait BookmarkStore: Send + Sync {
+    fn ensure_import_source(
+        &self,
+        kind: &str,
+        source_key: &str,
+        profile_label: &str,
+        profile_name: Option<&str>,
+        now: &str,
+    ) -> Result<ImportSource, StoreError>;
+    fn start_import_run(
+        &self,
+        source_id: &str,
+        total: usize,
+        now: &str,
+    ) -> Result<ImportRun, StoreError>;
+    fn import_bookmark_batch(
+        &self,
+        run_id: &str,
+        entries: &[StagedBookmarkInput],
+        now: &str,
+    ) -> Result<ImportBatchReport, StoreError>;
+    fn finish_import_run(
+        &self,
+        run_id: &str,
+        status: &str,
+        error: Option<&str>,
+        now: &str,
+    ) -> Result<ImportRun, StoreError>;
+    fn list_import_runs(&self, limit: usize) -> Result<Vec<ImportRun>, StoreError>;
+    fn list_staged_bookmarks(
+        &self,
+        source_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<StagedBookmark>, StoreError>;
+}
+
 pub trait ItemStore: Send + Sync {
     fn append_event(&self, event: &ItemEvent, item: &Item) -> Result<(), StoreError>;
     fn list_items(

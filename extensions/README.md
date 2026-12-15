@@ -20,7 +20,8 @@ extensions/
   "version": "0.1.0",
   "description": "…",
   "capabilities": [
-    { "id": "fs.read.chrome-bookmarks", "label": "只读 Chrome 书签文件" }
+    { "id": "fs.read.chrome-bookmarks", "label": "只读 Chrome 书签文件" },
+    { "id": "bookmarks.stage", "label": "读取 Chrome 书签并写入暂存库" }
   ],
   "actions": [
     {
@@ -28,6 +29,12 @@ extensions/
       "label": "只读扫描 Chrome 书签",
       "capability": "fs.read.chrome-bookmarks",
       "handler": "builtin:chrome-bookmarks.scan"
+    },
+    {
+      "id": "import",
+      "label": "导入 Chrome 书签到暂存库",
+      "capability": "bookmarks.stage",
+      "handler": "builtin:chrome-bookmarks.import"
     }
   ],
   "views": [
@@ -54,6 +61,6 @@ extensions/
 
 - 尚未实现 Wasmtime/WIT 或 WASM JSON ABI 宿主；
 - 尚未实现插件安装、卸载、启用/禁用、权限逐项确认和签名；
-- 当前只有 `chrome-bookmarks` 一个内置宿主动作；
+- 当前只有 `chrome-bookmarks` 的 `scan` / `import` 两个内置宿主动作；
 - 视图贡献由宿主提供对应 UI；插件不能注入任意 React/JS。
 

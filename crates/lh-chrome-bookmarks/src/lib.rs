@@ -80,16 +80,29 @@ pub struct DuplicateGroup {
     pub profiles: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ScannedBookmark {
+    pub profile: String,
+    pub profile_name: Option<String>,
+    pub guid: Option<String>,
+    pub external_id: String,
+    pub root: String,
+    pub folder_path: Vec<String>,
+    pub title: String,
+    pub url: String,
+    pub date_added: Option<String>,
+    pub date_last_used: Option<String>,
+}
+
 #[derive(Debug, Clone)]
-struct BookmarkEntry {
-    profile: String,
-    url: String,
-    date_added: Option<String>,
+pub struct ScanOutput {
+    pub report: ScanReport,
+    pub entries: Vec<ScannedBookmark>,
 }
 
 #[derive(Default)]
 struct WalkResult {
-    bookmarks: Vec<BookmarkEntry>,
+    bookmarks: Vec<ScannedBookmark>,
     folders: Vec<FolderReport>,
     roots: BTreeMap<String, usize>,
     warnings: Vec<String>,
@@ -142,6 +155,19 @@ pub fn scan_default() -> Result<ScanReport, ScanError> {
 }
 
 pub fn scan_root(root: &Path) -> Result<ScanReport, ScanError> {
+    scan_root_full(root).map(|output| output.report)
+}
+
+pub fn scan_default_full() -> Result<ScanOutput, ScanError> {
+    let root = default_chrome_root().ok_or_else(|| {
+        ScanError::RootNotFound(PathBuf::from(
+            "could not determine a Chrome user data directory",
+        ))
+    })?;
+    scan_root_full(&root)
+}
+
+pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
     if !root.is_dir() {
         return Err(ScanError::RootNotFound(root.to_path_buf()));
     }
@@ -174,7 +200,7 @@ pub fn scan_root(root: &Path) -> Result<ScanReport, ScanError> {
             .and_then(|value| value.get("name"))
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let report = match read_profile(&profile, &bookmarks_path) {
+        let report = match read_profile(&profile, display_name.as_deref(), &bookmarks_path) {
             Ok(result) => {
                 let mut report =
                     summarize_profile(&profile, display_name, result, &mut all_entries);
@@ -224,7 +250,7 @@ pub fn scan_root(root: &Path) -> Result<ScanReport, ScanError> {
         .take(MAX_DUPLICATE_GROUPS)
         .collect();
 
-    Ok(ScanReport {
+    let report = ScanReport {
         root: root.display().to_string(),
         scanned_at: now_rfc3339(),
         profiles,
@@ -239,10 +265,18 @@ pub fn scan_root(root: &Path) -> Result<ScanReport, ScanError> {
         date_added_min: date_min,
         date_added_max: date_max,
         warnings,
+    };
+    Ok(ScanOutput {
+        report,
+        entries: all_entries,
     })
 }
 
-fn read_profile(profile: &str, path: &Path) -> Result<WalkResult, ScanError> {
+fn read_profile(
+    profile: &str,
+    profile_name: Option<&str>,
+    path: &Path,
+) -> Result<WalkResult, ScanError> {
     let text = fs::read_to_string(path).map_err(|source| ScanError::Read {
         path: path.to_path_buf(),
         source,
@@ -261,7 +295,14 @@ fn read_profile(profile: &str, path: &Path) -> Result<WalkResult, ScanError> {
     };
     for (root_key, node) in roots {
         let before = result.bookmarks.len();
-        walk_node(node, root_key, &mut Vec::new(), profile, &mut result);
+        walk_node(
+            node,
+            root_key,
+            &mut Vec::new(),
+            profile,
+            profile_name,
+            &mut result,
+        );
         result
             .roots
             .insert(root_key.clone(), result.bookmarks.len() - before);
@@ -274,6 +315,7 @@ fn walk_node(
     root_key: &str,
     path: &mut Vec<String>,
     profile: &str,
+    profile_name: Option<&str>,
     result: &mut WalkResult,
 ) {
     match node.get("type").and_then(Value::as_str) {
@@ -286,10 +328,31 @@ fn walk_node(
                 ));
                 return;
             };
-            result.bookmarks.push(BookmarkEntry {
+            let title = node
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let guid = node
+                .get("guid")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_owned);
+            let date_added = parse_chrome_time(node.get("date_added"));
+            let external_id = guid.clone().unwrap_or_else(|| {
+                fallback_external_id(profile, root_key, path, &title, url, date_added.as_deref())
+            });
+            result.bookmarks.push(ScannedBookmark {
                 profile: profile.to_owned(),
+                profile_name: profile_name.map(str::to_owned),
+                guid,
+                external_id,
+                root: root_key.to_owned(),
+                folder_path: path.clone(),
+                title,
                 url: url.to_owned(),
-                date_added: parse_chrome_time(node.get("date_added")),
+                date_added,
+                date_last_used: parse_chrome_time(node.get("date_last_used")),
             });
         }
         Some("folder") => {
@@ -303,7 +366,7 @@ fn walk_node(
             let before = result.bookmarks.len();
             if let Some(children) = node.get("children").and_then(Value::as_array) {
                 for child in children {
-                    walk_node(child, root_key, path, profile, result);
+                    walk_node(child, root_key, path, profile, profile_name, result);
                 }
             }
             let count = result.bookmarks.len() - before;
@@ -327,7 +390,7 @@ fn summarize_profile(
     profile: &str,
     display_name: Option<String>,
     result: WalkResult,
-    all_entries: &mut Vec<BookmarkEntry>,
+    all_entries: &mut Vec<ScannedBookmark>,
 ) -> ProfileReport {
     let mut protocols = BTreeMap::new();
     let mut date_min: Option<String> = None;
@@ -377,8 +440,8 @@ fn read_local_state(root: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn duplicate_groups(entries: &[BookmarkEntry]) -> Vec<DuplicateGroup> {
-    let mut by_url: HashMap<&str, Vec<&BookmarkEntry>> = HashMap::new();
+fn duplicate_groups(entries: &[ScannedBookmark]) -> Vec<DuplicateGroup> {
+    let mut by_url: HashMap<&str, Vec<&ScannedBookmark>> = HashMap::new();
     for entry in entries {
         by_url.entry(entry.url.as_str()).or_default().push(entry);
     }
@@ -403,7 +466,7 @@ fn duplicate_groups(entries: &[BookmarkEntry]) -> Vec<DuplicateGroup> {
     groups
 }
 
-fn unique_url_count(entries: &[BookmarkEntry]) -> usize {
+fn unique_url_count(entries: &[ScannedBookmark]) -> usize {
     entries
         .iter()
         .map(|entry| entry.url.as_str())
@@ -419,6 +482,29 @@ fn protocol_of(url: &str) -> String {
         .filter(|protocol| !protocol.is_empty())
         .unwrap_or("unknown")
         .to_owned()
+}
+
+fn fallback_external_id(
+    profile: &str,
+    root: &str,
+    folder_path: &[String],
+    title: &str,
+    url: &str,
+    date_added: Option<&str>,
+) -> String {
+    let mut hasher = blake3::Hasher::new();
+    for part in [
+        profile,
+        root,
+        &folder_path.join("/"),
+        title,
+        url,
+        date_added.unwrap_or(""),
+    ] {
+        hasher.update(part.as_bytes());
+        hasher.update(&[0]);
+    }
+    hasher.finalize().to_hex().to_string()
 }
 
 fn redact_url(url: &str) -> String {
@@ -504,7 +590,15 @@ mod tests {
         )
         .expect("local state");
 
-        let report = scan_root(root.path()).expect("scan");
+        let output = scan_root_full(root.path()).expect("scan");
+        let report = &output.report;
+        assert_eq!(output.entries.len(), 8);
+        assert!(
+            output
+                .entries
+                .iter()
+                .any(|entry| entry.folder_path == ["Bookmarks bar", "Design"])
+        );
         assert_eq!(report.profiles.len(), 2);
         assert_eq!(report.total_bookmarks, 8);
         assert_eq!(report.unique_urls, 3);

@@ -10,6 +10,7 @@
 ### 新增
 
 - 集合管理列表移到右栏；捕获中的集合输入改为可搜索的大尺寸多选弹层。
+- 书签暂存导入：`chrome-bookmarks/import` 幂等写入暂存库，支持 `bookmarks.runs` / `bookmarks.list`、CLI `bookmarks import|runs|list`，快照 v6 包含暂存数据；尚不创建条目。
 - 新增声明式插件机制与 Chrome 书签插件：只读扫描所有 Chrome profile，输出 profile/文件夹/重复 URL/协议报告；插件入口位于 Web 右栏，提供 `plugins.list` / `plugins.run`。
 - 新增「详细捕获」弹窗：标题、块编辑器、媒体、标签、集合、关系；创建时也可直接填写元数据。
 - 配色新增 10 套复古未来风格：蒸汽朋克、柴油朋克、原子朋克、赛博朋克、磁带未来主义、太空未来主义、合成器浪潮、蒸汽波、Y2K、Frutiger Aero。

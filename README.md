@@ -83,9 +83,12 @@ cargo build -p lh-cli --release
 livehub plugins list
 livehub bookmarks scan
 livehub bookmarks scan --root "/path/to/Chrome/User Data"
+livehub bookmarks import
+livehub bookmarks runs
+livehub bookmarks list
 ```
 
-当前不写入 vault；详细清单与限制见 [extensions/README.md](extensions/README.md)，架构决策见 [ADR-0013](docs/adr/0013-declarative-plugins-first.md)。
+扫描只读；`bookmarks import` 只写入书签暂存库（快照 v6 包含），尚未创建条目或执行分类。详细清单与限制见 [extensions/README.md](extensions/README.md)，架构决策见 [ADR-0013](docs/adr/0013-declarative-plugins-first.md)。
 
 ## API 速查
 

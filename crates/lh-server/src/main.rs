@@ -45,6 +45,7 @@ async fn main() -> Result<()> {
         .with_context(|| format!("failed to open search index at {}", search_path.display()))?;
     let token = load_or_create_token(&vault)?;
     let scheduler_token = token.clone();
+    let bookmark_store: Arc<dyn lh_ports::BookmarkStore> = Arc::new(store.clone());
     let service = ItemService::with_search(store, Arc::new(search));
     if let Some(interval) = backup_interval_secs() {
         let backup_service = service.clone();
@@ -81,7 +82,8 @@ async fn main() -> Result<()> {
             VERSION,
             SessionAuth::with_path(token, vault.join(TOKEN_FILE)),
         )
-        .with_plugins(plugins),
+        .with_plugins(plugins)
+        .with_bookmarks(bookmark_store),
         web_dir.clone(),
     );
 

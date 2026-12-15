@@ -25,12 +25,14 @@ use flate2::write::GzEncoder;
 use futures_util::stream;
 use lh_app::{AppError, ItemService, MetadataUpdate};
 use lh_blocks::BlockDocument;
-use lh_chrome_bookmarks::{scan_default, scan_root};
+use lh_chrome_bookmarks::{
+    ScannedBookmark, scan_default, scan_default_full, scan_root, scan_root_full,
+};
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
 use lh_plugin::PluginRegistry;
 use lh_ports::{
-    Asset, AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot,
-    Stats, StoreError,
+    Asset, AuditCheckpoint, AuditEvent, AuditVerification, BookmarkStore, ImportReport, ItemStore,
+    Snapshot, StagedBookmarkInput, Stats, StoreError,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -112,6 +114,7 @@ pub struct ApiState<S: ItemStore> {
     pub version: &'static str,
     pub auth: SessionAuth,
     pub plugins: PluginRegistry,
+    pub bookmarks: Option<Arc<dyn BookmarkStore>>,
 }
 
 impl<S: ItemStore> Clone for ApiState<S> {
@@ -121,6 +124,7 @@ impl<S: ItemStore> Clone for ApiState<S> {
             version: self.version,
             auth: self.auth.clone(),
             plugins: self.plugins.clone(),
+            bookmarks: self.bookmarks.clone(),
         }
     }
 }
@@ -132,11 +136,17 @@ impl<S: ItemStore> ApiState<S> {
             version,
             auth,
             plugins: PluginRegistry::empty(),
+            bookmarks: None,
         }
     }
 
     pub fn with_plugins(mut self, plugins: PluginRegistry) -> Self {
         self.plugins = plugins;
+        self
+    }
+
+    pub fn with_bookmarks(mut self, bookmarks: Arc<dyn BookmarkStore>) -> Self {
+        self.bookmarks = Some(bookmarks);
         self
     }
 }
@@ -412,6 +422,25 @@ fn dispatch<S: ItemStore + 'static>(
             "service": "livehubd",
             "version": state.version,
         })),
+        "bookmarks.runs" => {
+            let params: BookmarkRunsParams = parse_params(params)?;
+            let store = bookmark_store(state)?;
+            let runs = store
+                .list_import_runs(params.limit.unwrap_or(50).min(200))
+                .map_err(map_store_error)?;
+            Ok(json!({ "runs": runs }))
+        }
+        "bookmarks.list" => {
+            let params: BookmarkListParams = parse_params(params)?;
+            let store = bookmark_store(state)?;
+            let bookmarks = store
+                .list_staged_bookmarks(
+                    params.source_id.as_deref(),
+                    params.limit.unwrap_or(100).min(500),
+                )
+                .map_err(map_store_error)?;
+            Ok(json!({ "bookmarks": bookmarks }))
+        }
         "plugins.list" => to_value(state.plugins.catalog()),
         "plugins.run" => {
             let params: PluginRunParams = parse_params(params)?;
@@ -429,6 +458,19 @@ fn dispatch<S: ItemStore + 'static>(
                     )
                 })?;
             match action.handler.as_str() {
+                "builtin:chrome-bookmarks.import" => {
+                    let root = params
+                        .params
+                        .get("root")
+                        .and_then(Value::as_str)
+                        .filter(|value| !value.trim().is_empty());
+                    let report = run_bookmark_import(state, root)?;
+                    to_value(json!({
+                        "plugin_id": plugin.id,
+                        "action": action.id,
+                        "result": report,
+                    }))
+                }
                 "builtin:chrome-bookmarks.scan" => {
                     let root = params
                         .params
@@ -939,6 +981,7 @@ fn dispatch<S: ItemStore + 'static>(
                 items: pack.items,
                 events: pack.events,
                 assets: Vec::new(),
+                bookmarks: Default::default(),
             };
             let policy = parse_sync_policy(params.conflict_policy.as_deref());
             let report = state
@@ -972,6 +1015,7 @@ fn dispatch<S: ItemStore + 'static>(
                 items: params.pack.items,
                 events: params.pack.events,
                 assets: Vec::new(),
+                bookmarks: Default::default(),
             };
             let report = state
                 .service
@@ -1117,6 +1161,118 @@ fn dispatch<S: ItemStore + 'static>(
     }
 }
 
+fn bookmark_store<S: ItemStore>(state: &ApiState<S>) -> Result<&Arc<dyn BookmarkStore>, RpcError> {
+    state.bookmarks.as_ref().ok_or_else(|| {
+        RpcError::new(
+            -32014,
+            "bookmark staging store is not configured",
+            Some(json!({ "kind": "plugin" })),
+        )
+    })
+}
+
+fn map_store_error(error: StoreError) -> RpcError {
+    RpcError::new(
+        -32002,
+        error.to_string(),
+        Some(json!({ "kind": "storage", "detail": error.to_string() })),
+    )
+}
+
+fn bookmark_url_key(url: &str) -> String {
+    url.trim()
+        .split('#')
+        .next()
+        .unwrap_or(url)
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+fn run_bookmark_import<S: ItemStore>(
+    state: &ApiState<S>,
+    root: Option<&str>,
+) -> Result<Value, RpcError> {
+    let store = bookmark_store(state)?;
+    let output = match root {
+        Some(root) => scan_root_full(std::path::Path::new(root)),
+        None => scan_default_full(),
+    }
+    .map_err(|error| RpcError::new(-32014, error.to_string(), Some(json!({ "kind": "plugin" }))))?;
+    let now = now_rfc3339();
+    let mut grouped: std::collections::BTreeMap<String, (Option<String>, Vec<ScannedBookmark>)> =
+        std::collections::BTreeMap::new();
+    for entry in output.entries {
+        grouped
+            .entry(entry.profile.clone())
+            .or_insert_with(|| (entry.profile_name.clone(), Vec::new()))
+            .1
+            .push(entry);
+    }
+    let mut profiles = Vec::new();
+    let mut total_inserted = 0usize;
+    let mut total_updated = 0usize;
+    let mut total_skipped = 0usize;
+    for (profile, (profile_name, entries)) in grouped {
+        let source = store
+            .ensure_import_source(
+                "chrome-json",
+                &profile,
+                &profile,
+                profile_name.as_deref(),
+                &now,
+            )
+            .map_err(map_store_error)?;
+        let run = store
+            .start_import_run(&source.id, entries.len(), &now)
+            .map_err(map_store_error)?;
+        let inputs = entries
+            .iter()
+            .map(|entry| StagedBookmarkInput {
+                external_id: entry.external_id.clone(),
+                root: entry.root.clone(),
+                folder_path: entry.folder_path.clone(),
+                title: entry.title.clone(),
+                url: entry.url.clone(),
+                url_key: bookmark_url_key(&entry.url),
+                date_added: entry.date_added.clone(),
+                date_last_used: entry.date_last_used.clone(),
+            })
+            .collect::<Vec<_>>();
+        let batch = match store.import_bookmark_batch(&run.id, &inputs, &now) {
+            Ok(batch) => batch,
+            Err(error) => {
+                let _ = store.finish_import_run(&run.id, "failed", Some(&error.to_string()), &now);
+                return Err(map_store_error(error));
+            }
+        };
+        let finished = store
+            .finish_import_run(&run.id, "completed", None, &now)
+            .map_err(map_store_error)?;
+        total_inserted += batch.inserted;
+        total_updated += batch.updated;
+        total_skipped += batch.skipped;
+        profiles.push(json!({
+            "profile": profile,
+            "display_name": profile_name,
+            "source_id": source.id,
+            "run_id": finished.id,
+            "total": entries.len(),
+            "inserted": batch.inserted,
+            "updated": batch.updated,
+            "skipped": batch.skipped,
+        }));
+    }
+    Ok(json!({
+        "root": output.report.root,
+        "profiles": profiles,
+        "total": total_inserted + total_updated + total_skipped,
+        "inserted": total_inserted,
+        "updated": total_updated,
+        "skipped": total_skipped,
+        "warnings": output.report.warnings,
+    }))
+}
+
 fn parse_params<T: DeserializeOwned>(params: Option<Value>) -> Result<T, RpcError> {
     let value = params.unwrap_or_else(|| json!({}));
     serde_json::from_value(value).map_err(|err| RpcError::invalid_params(err.to_string()))
@@ -1192,6 +1348,17 @@ fn map_app_error(error: AppError) -> RpcError {
             Some(json!({ "kind": "stale_cursor" })),
         ),
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct BookmarkRunsParams {
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BookmarkListParams {
+    source_id: Option<String>,
+    limit: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]

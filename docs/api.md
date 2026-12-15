@@ -83,7 +83,8 @@ X-LiveHub-Request: 1
 
 - 当前为声明式插件，清单位于 `extensions/<id>/plugin.json`；`LIVEHUB_PLUGINS_DIR` 可覆盖目录。
 - `plugins.run` 只执行宿主已实现并已声明的 handler；未知 handler 返回 `-32014`。
-- 首个动作 `chrome-bookmarks/scan` 只读扫描本机 Chrome profile 的 `Bookmarks` JSON，返回 profile / 文件夹 / 重复 URL / 协议报告；不写入 vault、不联网。
+- `chrome-bookmarks/scan` 只读扫描本机 Chrome profile 的 `Bookmarks` JSON，返回 profile / 文件夹 / 重复 URL / 协议报告；不写入 vault、不联网。
+- `chrome-bookmarks/import` 将扫描结果幂等写入书签暂存库（不创建条目）；可通过 `bookmarks.runs` / `bookmarks.list` 查询。
 - 第一阶段不支持 WASM 执行、插件安装/启用/禁用；详见 [ADR-0013](adr/0013-declarative-plugins-first.md)。
 
 ### 3.3 条目
@@ -123,7 +124,20 @@ X-LiveHub-Request: 1
 | `audit.checkpoints` | `{limit?}` | `AuditCheckpoint[]` |
 | `audit.verify_checkpoint` | `AuditCheckpoint` | `CheckpointVerification` |
 
-### 3.5 集合、关系
+### 3.5 书签暂存
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `bookmarks.runs` | `{limit?}` | `{runs}` |
+| `bookmarks.list` | `{source_id?, limit?}` | `{bookmarks}` |
+
+说明：
+
+- 当前只提供暂存查询；审阅、分类、忽略和提升为条目属于后续阶段。
+- 导入由插件动作 `chrome-bookmarks/import` 触发，按 `(profile, Chrome GUID)` 幂等更新暂存记录。
+- 暂存数据进入快照 v6；跨设备同步暂不包括书签库。
+
+### 3.6 集合、关系
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -133,7 +147,7 @@ X-LiveHub-Request: 1
 | `collections.delete` | `{id}` | `{deleted}` |
 | `relations.backlinks` | `{item_id}` | `Backlink[]` |
 
-### 3.6 视图
+### 3.7 视图
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -141,7 +155,7 @@ X-LiveHub-Request: 1
 | `views.create` | `{name, query?, lifecycle?, tag?, collection?, sort?}` | `SavedView` |
 | `views.delete` | `{id}` | `{deleted}` |
 
-### 3.7 资产
+### 3.8 资产
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -151,7 +165,7 @@ X-LiveHub-Request: 1
 - 单文件上限 10 MB；HTTP body 上限 16 MB。
 - 资产按 BLAKE3 内容哈希去重。
 
-### 3.8 备份、诊断
+### 3.9 备份、诊断
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -179,16 +193,16 @@ X-LiveHub-Request: 1
 - `plan_token` 不匹配返回 `-32009 stale_manifest`。
 - `diagnostics` 返回 items/events/assets/asset_bytes/backups/db_bytes。
 
-### 3.9 导入导出
+### 3.10 导入导出
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `data.export` | `{}` | `Snapshot` |
 | `data.import` | `Snapshot` | `{items, events}` |
 
-- `SNAPSHOT_SCHEMA_VERSION = 5`。
-- v5 的 `assets` 内嵌 base64 资产；导入校验 BLAKE3 与 size。
-- 导入接受 v1–v5；旧快照缺省字段按空值处理。
+- `SNAPSHOT_SCHEMA_VERSION = 6`。
+- v5 的 `assets` 内嵌 base64 资产；v6 增加书签暂存（sources/runs/entries）。
+- 导入接受 v1–v6；旧快照缺省字段按空值处理。
 - 仅允许导入空 vault；非空返回 `409`。
 
 ---

@@ -9,11 +9,12 @@ use base64::Engine;
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve, replay};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Backup, Collection, Diagnostics, EventSyncPlan, ImportReport, ItemStore, ItemVersion,
-    MergeConflict, MergeReport, RemovedItem, RestoreChange, RestoreChangeKind, RestoreManifest,
-    SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot, SnapshotAsset, Stats, StoreError, StoredEvent,
-    SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncFieldChoice, SyncFieldSide, SyncPack,
-    SyncPeer, SyncStatus,
+    Backup, BookmarkStore, Collection, Diagnostics, EventSyncPlan, ImportBatchReport, ImportReport,
+    ImportRun, ImportSource, ItemStore, ItemVersion, MergeConflict, MergeReport, RemovedItem,
+    RestoreChange, RestoreChangeKind, RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView,
+    Snapshot, SnapshotAsset, SnapshotBookmarks, StagedBookmark, StagedBookmarkInput, Stats,
+    StoreError, StoredEvent, SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncFieldChoice,
+    SyncFieldSide, SyncPack, SyncPeer, SyncStatus,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -158,6 +159,58 @@ impl SqliteStore {
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS import_sources (
+                id                TEXT PRIMARY KEY,
+                kind              TEXT NOT NULL,
+                source_key        TEXT NOT NULL,
+                profile_label     TEXT NOT NULL,
+                profile_name      TEXT,
+                created_at        TEXT NOT NULL,
+                last_scanned_at   TEXT NOT NULL,
+                UNIQUE (kind, source_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS import_runs (
+                id          TEXT PRIMARY KEY,
+                source_id   TEXT NOT NULL,
+                status      TEXT NOT NULL,
+                total       INTEGER NOT NULL DEFAULT 0,
+                processed   INTEGER NOT NULL DEFAULT 0,
+                inserted    INTEGER NOT NULL DEFAULT 0,
+                updated     INTEGER NOT NULL DEFAULT 0,
+                skipped     INTEGER NOT NULL DEFAULT 0,
+                started_at  TEXT NOT NULL,
+                finished_at TEXT,
+                error       TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS bookmark_entries (
+                id                    TEXT PRIMARY KEY,
+                source_id             TEXT NOT NULL,
+                external_id           TEXT NOT NULL,
+                root                  TEXT NOT NULL,
+                folder_path_json      TEXT NOT NULL,
+                title                 TEXT NOT NULL,
+                url_raw               TEXT NOT NULL,
+                url_key               TEXT NOT NULL,
+                date_added            TEXT,
+                date_last_used        TEXT,
+                status                TEXT NOT NULL DEFAULT 'new',
+                target_tags_json      TEXT NOT NULL DEFAULT '[]',
+                target_collections_json TEXT NOT NULL DEFAULT '[]',
+                item_id               TEXT,
+                imported_at           TEXT NOT NULL,
+                updated_at            TEXT NOT NULL,
+                UNIQUE (source_id, external_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_bookmark_entries_source
+                ON bookmark_entries (source_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_bookmark_entries_url
+                ON bookmark_entries (url_key);
+            CREATE INDEX IF NOT EXISTS idx_import_runs_started
+                ON import_runs (started_at DESC);
 
             CREATE INDEX IF NOT EXISTS idx_items_created
                 ON items (created_at DESC, id DESC);
@@ -1877,6 +1930,9 @@ impl ItemStore for SqliteStore {
             "collections",
             "saved_views",
             "audit_checkpoints",
+            "import_sources",
+            "import_runs",
+            "bookmark_entries",
         ] {
             tx.execute(&format!("DELETE FROM {table}"), [])
                 .map_err(db_error)?;
@@ -2300,6 +2356,7 @@ impl ItemStore for SqliteStore {
             items: self.all_items()?,
             events: self.all_events()?,
             assets: self.all_snapshot_assets()?,
+            bookmarks: self.export_bookmarks()?,
         })
     }
 
@@ -2320,7 +2377,17 @@ impl ItemStore for SqliteStore {
         let event_count: i64 = tx
             .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
             .map_err(db_error)?;
-        if item_count > 0 || event_count > 0 {
+        let bookmark_count: i64 = tx
+            .query_row(
+                "SELECT
+                    (SELECT COUNT(*) FROM import_sources) +
+                    (SELECT COUNT(*) FROM import_runs) +
+                    (SELECT COUNT(*) FROM bookmark_entries)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
+        if item_count > 0 || event_count > 0 || bookmark_count > 0 {
             return Err(StoreError::NotEmpty);
         }
 
@@ -2398,6 +2465,77 @@ impl ItemStore for SqliteStore {
             .map_err(db_error)?;
         }
 
+        for source in &snapshot.bookmarks.sources {
+            tx.execute(
+                "INSERT INTO import_sources
+                 (id, kind, source_key, profile_label, profile_name, created_at, last_scanned_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    source.id,
+                    source.kind,
+                    source.source_key,
+                    source.profile_label,
+                    source.profile_name,
+                    source.created_at,
+                    source.last_scanned_at
+                ],
+            )
+            .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
+        }
+        for run in &snapshot.bookmarks.runs {
+            tx.execute(
+                "INSERT INTO import_runs
+                 (id, source_id, status, total, processed, inserted, updated, skipped,
+                  started_at, finished_at, error)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    run.id,
+                    run.source_id,
+                    run.status,
+                    run.total,
+                    run.processed,
+                    run.inserted,
+                    run.updated,
+                    run.skipped,
+                    run.started_at,
+                    run.finished_at,
+                    run.error
+                ],
+            )
+            .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
+        }
+        for entry in &snapshot.bookmarks.entries {
+            tx.execute(
+                "INSERT INTO bookmark_entries
+                 (id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                  date_added, date_last_used, status, target_tags_json,
+                  target_collections_json, item_id, imported_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                params![
+                    entry.id,
+                    entry.source_id,
+                    entry.external_id,
+                    entry.root,
+                    serde_json::to_string(&entry.folder_path)
+                        .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?,
+                    entry.title,
+                    entry.url_raw,
+                    entry.url_key,
+                    entry.date_added,
+                    entry.date_last_used,
+                    entry.status,
+                    serde_json::to_string(&entry.target_tags)
+                        .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?,
+                    serde_json::to_string(&entry.target_collections)
+                        .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?,
+                    entry.item_id,
+                    entry.imported_at,
+                    entry.updated_at
+                ],
+            )
+            .map_err(|err| StoreError::InvalidSnapshot(err.to_string()))?;
+        }
+
         tx.commit().map_err(db_error)?;
         self.rebuild_relation_index()?;
         self.ensure_collections_from_items()?;
@@ -2406,6 +2544,347 @@ impl ItemStore for SqliteStore {
             events: snapshot.events.len(),
         })
     }
+}
+
+impl SqliteStore {
+    fn export_bookmarks(&self) -> Result<SnapshotBookmarks, StoreError> {
+        let conn = self.connect()?;
+        let mut sources_stmt = conn
+            .prepare(
+                "SELECT id, kind, source_key, profile_label, profile_name, created_at, last_scanned_at
+                 FROM import_sources ORDER BY id",
+            )
+            .map_err(db_error)?;
+        let sources = sources_stmt
+            .query_map([], |row| {
+                Ok(ImportSource {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    source_key: row.get(2)?,
+                    profile_label: row.get(3)?,
+                    profile_name: row.get(4)?,
+                    created_at: row.get(5)?,
+                    last_scanned_at: row.get(6)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+        let mut runs_stmt = conn
+            .prepare(
+                "SELECT id, source_id, status, total, processed, inserted, updated, skipped,
+                        started_at, finished_at, error
+                 FROM import_runs ORDER BY id",
+            )
+            .map_err(db_error)?;
+        let runs = runs_stmt
+            .query_map([], row_to_import_run)
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+        let mut entries_stmt = conn
+            .prepare(
+                "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                        date_added, date_last_used, status, target_tags_json,
+                        target_collections_json, item_id, imported_at, updated_at
+                 FROM bookmark_entries ORDER BY id",
+            )
+            .map_err(db_error)?;
+        let entries = entries_stmt
+            .query_map([], row_to_staged_bookmark)
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+        Ok(SnapshotBookmarks {
+            sources,
+            runs,
+            entries,
+        })
+    }
+}
+
+impl BookmarkStore for SqliteStore {
+    fn ensure_import_source(
+        &self,
+        kind: &str,
+        source_key: &str,
+        profile_label: &str,
+        profile_name: Option<&str>,
+        now: &str,
+    ) -> Result<ImportSource, StoreError> {
+        let conn = self.connect()?;
+        let existing: Option<String> = conn
+            .query_row(
+                "SELECT id FROM import_sources WHERE kind = ?1 AND source_key = ?2",
+                params![kind, source_key],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let id = if let Some(id) = existing {
+            conn.execute(
+                "UPDATE import_sources
+                 SET profile_label = ?1, profile_name = ?2, last_scanned_at = ?3
+                 WHERE id = ?4",
+                params![profile_label, profile_name, now, id],
+            )
+            .map_err(db_error)?;
+            id
+        } else {
+            let id = ulid::Ulid::new().to_string();
+            conn.execute(
+                "INSERT INTO import_sources
+                 (id, kind, source_key, profile_label, profile_name, created_at, last_scanned_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+                params![id, kind, source_key, profile_label, profile_name, now],
+            )
+            .map_err(db_error)?;
+            id
+        };
+        read_import_source(&conn, &id)
+    }
+
+    fn start_import_run(
+        &self,
+        source_id: &str,
+        total: usize,
+        now: &str,
+    ) -> Result<ImportRun, StoreError> {
+        let conn = self.connect()?;
+        let id = ulid::Ulid::new().to_string();
+        conn.execute(
+            "INSERT INTO import_runs (id, source_id, status, total, started_at)
+             VALUES (?1, ?2, 'running', ?3, ?4)",
+            params![id, source_id, total as i64, now],
+        )
+        .map_err(db_error)?;
+        read_import_run(&conn, &id)
+    }
+
+    fn import_bookmark_batch(
+        &self,
+        run_id: &str,
+        entries: &[StagedBookmarkInput],
+        now: &str,
+    ) -> Result<ImportBatchReport, StoreError> {
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        let source_id: String = tx
+            .query_row(
+                "SELECT source_id FROM import_runs WHERE id = ?1",
+                params![run_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?
+            .ok_or_else(|| StoreError::Backend(format!("import run not found: {run_id}")))?;
+        let mut inserted = 0usize;
+        let mut updated = 0usize;
+        let mut skipped = 0usize;
+        for entry in entries {
+            if entry.external_id.trim().is_empty() {
+                skipped += 1;
+                continue;
+            }
+            let folder_path_json = serde_json::to_string(&entry.folder_path)
+                .map_err(|error| StoreError::Serialization(error.to_string()))?;
+            let inserted_rows = tx
+                .execute(
+                    "INSERT OR IGNORE INTO bookmark_entries
+                     (id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                      date_added, date_last_used, status, imported_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new', ?11, ?11)",
+                    params![
+                        ulid::Ulid::new().to_string(),
+                        source_id,
+                        entry.external_id,
+                        entry.root,
+                        folder_path_json,
+                        entry.title,
+                        entry.url,
+                        entry.url_key,
+                        entry.date_added,
+                        entry.date_last_used,
+                        now,
+                    ],
+                )
+                .map_err(db_error)?;
+            if inserted_rows > 0 {
+                inserted += 1;
+            } else {
+                tx.execute(
+                    "UPDATE bookmark_entries
+                     SET root = ?1, folder_path_json = ?2, title = ?3, url_raw = ?4,
+                         url_key = ?5, date_added = ?6, date_last_used = ?7, updated_at = ?8
+                     WHERE source_id = ?9 AND external_id = ?10",
+                    params![
+                        entry.root,
+                        folder_path_json,
+                        entry.title,
+                        entry.url,
+                        entry.url_key,
+                        entry.date_added,
+                        entry.date_last_used,
+                        now,
+                        source_id,
+                        entry.external_id,
+                    ],
+                )
+                .map_err(db_error)?;
+                updated += 1;
+            }
+        }
+        tx.execute(
+            "UPDATE import_runs
+             SET processed = processed + ?1, inserted = inserted + ?2,
+                 updated = updated + ?3, skipped = skipped + ?4
+             WHERE id = ?5",
+            params![
+                (inserted + updated + skipped) as i64,
+                inserted as i64,
+                updated as i64,
+                skipped as i64,
+                run_id
+            ],
+        )
+        .map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
+        Ok(ImportBatchReport {
+            inserted,
+            updated,
+            skipped,
+        })
+    }
+
+    fn finish_import_run(
+        &self,
+        run_id: &str,
+        status: &str,
+        error: Option<&str>,
+        now: &str,
+    ) -> Result<ImportRun, StoreError> {
+        let conn = self.connect()?;
+        let changed = conn
+            .execute(
+                "UPDATE import_runs SET status = ?1, finished_at = ?2, error = ?3 WHERE id = ?4",
+                params![status, now, error, run_id],
+            )
+            .map_err(db_error)?;
+        if changed == 0 {
+            return Err(StoreError::Backend(format!(
+                "import run not found: {run_id}"
+            )));
+        }
+        read_import_run(&conn, run_id)
+    }
+
+    fn list_import_runs(&self, limit: usize) -> Result<Vec<ImportRun>, StoreError> {
+        let conn = self.connect()?;
+        let mut statement = conn
+            .prepare(
+                "SELECT id, source_id, status, total, processed, inserted, updated, skipped,
+                        started_at, finished_at, error
+                 FROM import_runs ORDER BY started_at DESC, id DESC LIMIT ?1",
+            )
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map(params![limit as i64], row_to_import_run)
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn list_staged_bookmarks(
+        &self,
+        source_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<StagedBookmark>, StoreError> {
+        let conn = self.connect()?;
+        let mut statement = conn
+            .prepare(
+                "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                        date_added, date_last_used, status, target_tags_json,
+                        target_collections_json, item_id, imported_at, updated_at
+                 FROM bookmark_entries
+                 WHERE (?1 IS NULL OR source_id = ?1)
+                 ORDER BY updated_at DESC, id DESC LIMIT ?2",
+            )
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map(params![source_id, limit as i64], row_to_staged_bookmark)
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+}
+
+fn read_import_source(conn: &Connection, id: &str) -> Result<ImportSource, StoreError> {
+    conn.query_row(
+        "SELECT id, kind, source_key, profile_label, profile_name, created_at, last_scanned_at
+         FROM import_sources WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(ImportSource {
+                id: row.get(0)?,
+                kind: row.get(1)?,
+                source_key: row.get(2)?,
+                profile_label: row.get(3)?,
+                profile_name: row.get(4)?,
+                created_at: row.get(5)?,
+                last_scanned_at: row.get(6)?,
+            })
+        },
+    )
+    .map_err(db_error)
+}
+
+fn read_import_run(conn: &Connection, id: &str) -> Result<ImportRun, StoreError> {
+    conn.query_row(
+        "SELECT id, source_id, status, total, processed, inserted, updated, skipped,
+                started_at, finished_at, error
+         FROM import_runs WHERE id = ?1",
+        params![id],
+        row_to_import_run,
+    )
+    .map_err(db_error)
+}
+
+fn row_to_import_run(row: &Row<'_>) -> rusqlite::Result<ImportRun> {
+    Ok(ImportRun {
+        id: row.get(0)?,
+        source_id: row.get(1)?,
+        status: row.get(2)?,
+        total: row.get(3)?,
+        processed: row.get(4)?,
+        inserted: row.get(5)?,
+        updated: row.get(6)?,
+        skipped: row.get(7)?,
+        started_at: row.get(8)?,
+        finished_at: row.get(9)?,
+        error: row.get(10)?,
+    })
+}
+
+fn row_to_staged_bookmark(row: &Row<'_>) -> rusqlite::Result<StagedBookmark> {
+    let folder_path_json: String = row.get(4)?;
+    let target_tags_json: String = row.get(11)?;
+    let target_collections_json: String = row.get(12)?;
+    Ok(StagedBookmark {
+        id: row.get(0)?,
+        source_id: row.get(1)?,
+        external_id: row.get(2)?,
+        root: row.get(3)?,
+        folder_path: serde_json::from_str(&folder_path_json).unwrap_or_default(),
+        title: row.get(5)?,
+        url_raw: row.get(6)?,
+        url_key: row.get(7)?,
+        date_added: row.get(8)?,
+        date_last_used: row.get(9)?,
+        status: row.get(10)?,
+        target_tags: serde_json::from_str(&target_tags_json).unwrap_or_default(),
+        target_collections: serde_json::from_str(&target_collections_json).unwrap_or_default(),
+        item_id: row.get(13)?,
+        imported_at: row.get(14)?,
+        updated_at: row.get(15)?,
+    })
 }
 
 fn ensure_event_columns(conn: &Connection) -> Result<(), StoreError> {
@@ -3638,6 +4117,7 @@ mod tests {
             items: pack.items,
             events: pack.events,
             assets: Vec::new(),
+            bookmarks: Default::default(),
         };
         let report = target
             .sync_apply_snapshot(&snapshot, SyncConflictPolicy::Skip)
@@ -4674,9 +5154,67 @@ mod tests {
             items: vec![],
             events: vec![],
             assets: vec![],
+            bookmarks: Default::default(),
         };
         snapshot.schema_version = 99;
         let result = store.import_snapshot(&snapshot);
         assert!(matches!(result, Err(StoreError::InvalidSnapshot(_))));
+    }
+
+    #[test]
+    fn bookmark_staging_is_idempotent_and_exported() {
+        let dir = tempdir().expect("temp dir");
+        let store = SqliteStore::open(dir.path().join("source.sqlite")).expect("open source");
+        let source = store
+            .ensure_import_source(
+                "chrome-json",
+                "Default",
+                "Default",
+                Some("Personal"),
+                "2026-12-15T00:00:00Z",
+            )
+            .expect("source");
+        let run = store
+            .start_import_run(&source.id, 1, "2026-12-15T00:00:00Z")
+            .expect("run");
+        let entry = StagedBookmarkInput {
+            external_id: "guid-1".to_owned(),
+            root: "bookmark_bar".to_owned(),
+            folder_path: vec!["Bookmarks bar".to_owned(), "Design".to_owned()],
+            title: "A".to_owned(),
+            url: "https://example.com/a".to_owned(),
+            url_key: "https://example.com/a".to_owned(),
+            date_added: Some("2026-12-15T00:00:00Z".to_owned()),
+            date_last_used: None,
+        };
+        let first = store
+            .import_bookmark_batch(
+                &run.id,
+                std::slice::from_ref(&entry),
+                "2026-12-15T00:00:00Z",
+            )
+            .expect("first batch");
+        assert_eq!(first.inserted, 1);
+        assert_eq!(first.updated, 0);
+        let mut changed = entry.clone();
+        changed.title = "A changed".to_owned();
+        let second = store
+            .import_bookmark_batch(&run.id, &[changed], "2026-12-15T01:00:00Z")
+            .expect("second batch");
+        assert_eq!(second.inserted, 0);
+        assert_eq!(second.updated, 1);
+        let staged = store.list_staged_bookmarks(None, 10).expect("list");
+        assert_eq!(staged.len(), 1);
+        assert_eq!(staged[0].title, "A changed");
+        let snapshot = store
+            .export_snapshot("2026-12-15T02:00:00Z")
+            .expect("export");
+        assert_eq!(snapshot.bookmarks.sources.len(), 1);
+        assert_eq!(snapshot.bookmarks.entries.len(), 1);
+        let target = SqliteStore::open(dir.path().join("target.sqlite")).expect("open target");
+        target.import_snapshot(&snapshot).expect("import snapshot");
+        let restored = target.list_staged_bookmarks(None, 10).expect("restored");
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].title, "A changed");
     }
 }

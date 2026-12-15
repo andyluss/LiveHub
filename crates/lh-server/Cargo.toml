@@ -18,6 +18,7 @@ serde_json.workspace = true
 lh-app = { path = "../lh-app" }
 lh-index-tantivy = { path = "../lh-index-tantivy" }
 lh-plugin = { path = "../lh-plugin" }
+lh-ports = { path = "../lh-ports" }
 lh-store-sqlite = { path = "../lh-store-sqlite" }
 rand.workspace = true
 tokio.workspace = true

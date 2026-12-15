@@ -517,6 +517,9 @@ LiveHub CLI {VERSION}
   export, import, request
   plugins list|run
   bookmarks scan
+  bookmarks import
+  bookmarks runs
+  bookmarks list
   sync status|pack|peers|push|pull|apply-pack
   rss, reindex, reindex-status, reindex-cancel
   help <命令>
@@ -570,7 +573,9 @@ fn print_command_help(topic: &str) {
         }
         "rss" => "livehub rss <url>",
         "plugins" => "livehub plugins list|run <plugin> <action> [params-json]",
-        "bookmarks" => "livehub bookmarks scan [--root PATH]",
+        "bookmarks" => {
+            "livehub bookmarks scan|import [--root PATH] | runs [--limit N] | list [--source ID] [--limit N]"
+        }
         _ => "未知命令。运行 `livehub help` 查看命令列表。",
     };
     println!("{text}");
@@ -1594,9 +1599,10 @@ fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()
     };
     let rest = &args[1..];
     match sub.as_str() {
-        "scan" => {
+        "scan" | "import" => {
+            let action = if sub == "scan" { "scan" } else { "import" };
             let options = command_options(rest, &["root"], &[], "bookmarks")?;
-            ensure_no_positionals(&options, "bookmarks scan")?;
+            ensure_no_positionals(&options, &format!("bookmarks {action}"))?;
             let mut params = Map::new();
             if let Some(root) = options.one("root") {
                 params.insert("root".to_owned(), Value::String(root.to_owned()));
@@ -1605,18 +1611,114 @@ fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()
                 "plugins.run",
                 json!({
                     "plugin_id": "chrome-bookmarks",
-                    "action": "scan",
+                    "action": action,
                     "params": Value::Object(params),
                 }),
             )?;
             if global.json {
                 return output::print_json(&value);
             }
-            print_scan_report(
-                value
-                    .get("result")
-                    .ok_or_else(|| anyhow!("plugin run returned no result"))?,
-            );
+            let report = value
+                .get("result")
+                .ok_or_else(|| anyhow!("plugin run returned no result"))?;
+            if action == "scan" {
+                print_scan_report(report);
+            } else {
+                println!(
+                    "imported: {total} (inserted {inserted}, updated {updated}, skipped {skipped})",
+                    total = report.get("total").and_then(Value::as_u64).unwrap_or(0),
+                    inserted = report.get("inserted").and_then(Value::as_u64).unwrap_or(0),
+                    updated = report.get("updated").and_then(Value::as_u64).unwrap_or(0),
+                    skipped = report.get("skipped").and_then(Value::as_u64).unwrap_or(0),
+                );
+                for profile in report
+                    .get("profiles")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    println!(
+                        "profile {} — total {}, inserted {}, updated {}, skipped {}",
+                        profile
+                            .get("profile")
+                            .and_then(Value::as_str)
+                            .unwrap_or("?"),
+                        profile.get("total").and_then(Value::as_u64).unwrap_or(0),
+                        profile.get("inserted").and_then(Value::as_u64).unwrap_or(0),
+                        profile.get("updated").and_then(Value::as_u64).unwrap_or(0),
+                        profile.get("skipped").and_then(Value::as_u64).unwrap_or(0),
+                    );
+                }
+            }
+            Ok(())
+        }
+        "runs" => {
+            let options = command_options(rest, &["limit"], &[], "bookmarks")?;
+            ensure_no_positionals(&options, "bookmarks runs")?;
+            let mut params = Map::new();
+            if let Some(limit) = parse_u64(&options, "limit")? {
+                params.insert("limit".to_owned(), json!(limit));
+            }
+            let value = client.rpc("bookmarks.runs", Value::Object(params))?;
+            if global.json {
+                return output::print_json(&value);
+            }
+            for run in value
+                .get("runs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                println!(
+                    "{}  {}  {}/{}  inserted={} updated={} skipped={}",
+                    run.get("id").and_then(Value::as_str).unwrap_or("?"),
+                    run.get("status").and_then(Value::as_str).unwrap_or("?"),
+                    run.get("processed").and_then(Value::as_u64).unwrap_or(0),
+                    run.get("total").and_then(Value::as_u64).unwrap_or(0),
+                    run.get("inserted").and_then(Value::as_u64).unwrap_or(0),
+                    run.get("updated").and_then(Value::as_u64).unwrap_or(0),
+                    run.get("skipped").and_then(Value::as_u64).unwrap_or(0),
+                );
+            }
+            Ok(())
+        }
+        "list" => {
+            let options = command_options(rest, &["source", "limit"], &[], "bookmarks")?;
+            ensure_no_positionals(&options, "bookmarks list")?;
+            let mut params = Map::new();
+            if let Some(source) = options.one("source") {
+                params.insert("source_id".to_owned(), Value::String(source.to_owned()));
+            }
+            if let Some(limit) = parse_u64(&options, "limit")? {
+                params.insert("limit".to_owned(), json!(limit));
+            }
+            let value = client.rpc("bookmarks.list", Value::Object(params))?;
+            if global.json {
+                return output::print_json(&value);
+            }
+            for bookmark in value
+                .get("bookmarks")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                println!(
+                    "{}  {}  {}",
+                    bookmark.get("id").and_then(Value::as_str).unwrap_or("?"),
+                    bookmark
+                        .get("status")
+                        .and_then(Value::as_str)
+                        .unwrap_or("?"),
+                    bookmark.get("title").and_then(Value::as_str).unwrap_or("")
+                );
+                println!(
+                    "  {}",
+                    bookmark
+                        .get("url_raw")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                );
+            }
             Ok(())
         }
         other => bail!("unknown bookmarks command `{other}`"),
