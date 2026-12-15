@@ -69,6 +69,9 @@ livehub bookmarks scan --root "/path/to/Chrome/User Data"
 livehub bookmarks import
 livehub bookmarks runs
 livehub bookmarks list
+livehub bookmarks update <id...> --status ignored
+livehub bookmarks update <id...> --tag retro --collection reading
+livehub bookmarks promote <id...>
 
 # 审计、备份、导入导出
 livehub audit verify

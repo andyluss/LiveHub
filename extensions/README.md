@@ -61,6 +61,6 @@ extensions/
 
 - 尚未实现 Wasmtime/WIT 或 WASM JSON ABI 宿主；
 - 尚未实现插件安装、卸载、启用/禁用、权限逐项确认和签名；
-- 当前只有 `chrome-bookmarks` 的 `scan` / `import` 两个内置宿主动作；
+- 当前只有 `chrome-bookmarks` 的 `scan` / `import` 两个内置宿主动作；Web 视图包含扫描报告与书签暂存库；
 - 视图贡献由宿主提供对应 UI；插件不能注入任意 React/JS。
 

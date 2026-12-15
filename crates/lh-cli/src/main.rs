@@ -520,6 +520,8 @@ LiveHub CLI {VERSION}
   bookmarks import
   bookmarks runs
   bookmarks list
+  bookmarks update
+  bookmarks promote
   sync status|pack|peers|push|pull|apply-pack
   rss, reindex, reindex-status, reindex-cancel
   help <命令>
@@ -1720,6 +1722,81 @@ fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()
                 );
             }
             Ok(())
+        }
+        "update" => {
+            let options = command_options(
+                rest,
+                &["status", "tag", "collection"],
+                &[],
+                "bookmarks",
+            )?;
+            if options.positionals.is_empty() {
+                bail!("bookmarks update requires at least one bookmark id");
+            }
+            let mut params = Map::new();
+            params.insert("ids".to_owned(), json!(options.positionals));
+            if let Some(status) = options.one("status") {
+                params.insert("status".to_owned(), Value::String(status.to_owned()));
+            }
+            if options.has("tag") {
+                params.insert("tags".to_owned(), json!(labels(options.many("tag"))));
+            }
+            if options.has("collection") {
+                params.insert(
+                    "collections".to_owned(),
+                    json!(labels(options.many("collection"))),
+                );
+            }
+            let value = client.rpc("bookmarks.update", Value::Object(params))?;
+            if global.json {
+                output::print_json(&value)
+            } else {
+                println!(
+                    "updated {} bookmark(s)",
+                    value.get("updated").and_then(Value::as_u64).unwrap_or(0)
+                );
+                Ok(())
+            }
+        }
+        "promote" => {
+            let options = command_options(rest, &[], &[], "bookmarks")?;
+            if options.positionals.is_empty() {
+                bail!("bookmarks promote requires at least one bookmark id");
+            }
+            let value = client.rpc(
+                "bookmarks.promote",
+                json!({ "ids": options.positionals }),
+            )?;
+            if global.json {
+                output::print_json(&value)
+            } else {
+                for item in value
+                    .get("promoted")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    println!(
+                        "{} -> {} {}",
+                        item.get("bookmark_id").and_then(Value::as_str).unwrap_or("?"),
+                        item.get("item_id").and_then(Value::as_str).unwrap_or("?"),
+                        item.get("title").and_then(Value::as_str).unwrap_or("")
+                    );
+                }
+                for skipped in value
+                    .get("skipped")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    println!(
+                        "skipped {}: {}",
+                        skipped.get("id").and_then(Value::as_str).unwrap_or("?"),
+                        skipped.get("reason").and_then(Value::as_str).unwrap_or("?")
+                    );
+                }
+                Ok(())
+            }
         }
         other => bail!("unknown bookmarks command `{other}`"),
     }

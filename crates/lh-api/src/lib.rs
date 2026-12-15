@@ -24,15 +24,15 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use futures_util::stream;
 use lh_app::{AppError, ItemService, MetadataUpdate};
-use lh_blocks::BlockDocument;
+use lh_blocks::{Block, BlockDocument, BlockKind, InlineMark};
 use lh_chrome_bookmarks::{
     ScannedBookmark, scan_default, scan_default_full, scan_root, scan_root_full,
 };
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
 use lh_plugin::PluginRegistry;
 use lh_ports::{
-    Asset, AuditCheckpoint, AuditEvent, AuditVerification, BookmarkStore, ImportReport, ItemStore,
-    Snapshot, StagedBookmarkInput, Stats, StoreError,
+    Asset, AuditCheckpoint, AuditEvent, AuditVerification, BookmarkFilter, BookmarkStore,
+    ImportReport, ItemStore, Snapshot, StagedBookmarkInput, Stats, StoreError,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -433,13 +433,68 @@ fn dispatch<S: ItemStore + 'static>(
         "bookmarks.list" => {
             let params: BookmarkListParams = parse_params(params)?;
             let store = bookmark_store(state)?;
-            let bookmarks = store
-                .list_staged_bookmarks(
-                    params.source_id.as_deref(),
-                    params.limit.unwrap_or(100).min(500),
+            let filter = BookmarkFilter {
+                source_id: params.source_id,
+                folder_path: params.folder_path.unwrap_or_default(),
+                domain: params.domain,
+                status: params.status,
+                duplicate_only: params.duplicate_only,
+                query: params.query,
+                limit: params.limit.unwrap_or(100).min(500),
+                offset: params.offset.unwrap_or(0),
+            };
+            let result = store
+                .query_staged_bookmarks(&filter)
+                .map_err(map_store_error)?;
+            Ok(json!({ "bookmarks": result.bookmarks, "total": result.total }))
+        }
+        "bookmarks.facets" => {
+            let store = bookmark_store(state)?;
+            to_value(store.bookmark_facets().map_err(map_store_error)?)
+        }
+        "bookmarks.update" => {
+            let params: BookmarkUpdateParams = parse_params(params)?;
+            let store = bookmark_store(state)?;
+            if params.ids.is_empty() {
+                return Err(RpcError::invalid_params("ids must not be empty"));
+            }
+            if params.ids.len() > 1000 {
+                return Err(RpcError::invalid_params(
+                    "ids must contain at most 1000 entries",
+                ));
+            }
+            if let Some(status) = params.status.as_deref()
+                && !matches!(status, "new" | "kept" | "ignored")
+            {
+                return Err(RpcError::invalid_params(
+                    "status must be new, kept, or ignored",
+                ));
+            }
+            let tags = params.tags.map(clean_bookmark_labels).transpose()?;
+            let collections = params.collections.map(clean_bookmark_labels).transpose()?;
+            let updated = store
+                .update_staged_bookmarks(
+                    &params.ids,
+                    params.status.as_deref(),
+                    tags,
+                    collections,
+                    &now_rfc3339(),
                 )
                 .map_err(map_store_error)?;
-            Ok(json!({ "bookmarks": bookmarks }))
+            Ok(json!({ "updated": updated }))
+        }
+        "bookmarks.promote" => {
+            let params: BookmarkPromoteParams = parse_params(params)?;
+            let store = bookmark_store(state)?.clone();
+            if params.ids.is_empty() {
+                return Err(RpcError::invalid_params("ids must not be empty"));
+            }
+            if params.ids.len() > 200 {
+                return Err(RpcError::invalid_params(
+                    "ids must contain at most 200 entries",
+                ));
+            }
+            to_value(promote_bookmarks(state, store, &params.ids)?)
         }
         "plugins.list" => to_value(state.plugins.catalog()),
         "plugins.run" => {
@@ -510,7 +565,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .create_with_blocks(params.title, params.body.unwrap_or_default(), params.blocks)
                 .map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.import_bulk" => {
             let params: BulkImportParams = parse_params(params)?;
@@ -542,12 +597,12 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .restore_version(&params.id, params.version)
                 .map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.undo" => {
             let params: GetParams = parse_params(params)?;
             let item = state.service.undo(&params.id).map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.update" => {
             let params: UpdateParams = parse_params(params)?;
@@ -566,7 +621,7 @@ fn dispatch<S: ItemStore + 'static>(
                     params.expected_version,
                 )
                 .map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.archive" => {
             let params: LifecycleParams = parse_params(params)?;
@@ -574,7 +629,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .archive(&params.id, params.expected_version)
                 .map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.trash" => {
             let params: LifecycleParams = parse_params(params)?;
@@ -582,7 +637,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .trash(&params.id, params.expected_version)
                 .map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.restore" => {
             let params: LifecycleParams = parse_params(params)?;
@@ -590,7 +645,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .service
                 .restore(&params.id, params.expected_version)
                 .map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "items.list" => {
             let params: ListParams = parse_params(params)?;
@@ -615,7 +670,7 @@ fn dispatch<S: ItemStore + 'static>(
             .map_err(map_app_error)?;
             let values: Result<Vec<Value>, RpcError> = items
                 .iter()
-                .map(|item| item_json(&state.service, item))
+                .map(|item| item_json(&state.service, state.bookmarks.as_ref(), item))
                 .collect();
             to_value(values?)
         }
@@ -628,7 +683,7 @@ fn dispatch<S: ItemStore + 'static>(
                 .map_err(map_app_error)?;
             let values: Result<Vec<Value>, RpcError> = items
                 .iter()
-                .map(|item| item_json(&state.service, item))
+                .map(|item| item_json(&state.service, state.bookmarks.as_ref(), item))
                 .collect();
             to_value(values?)
         }
@@ -680,7 +735,7 @@ fn dispatch<S: ItemStore + 'static>(
         "items.get" => {
             let params: GetParams = parse_params(params)?;
             let item = state.service.get(&params.id).map_err(map_app_error)?;
-            item_json(&state.service, &item)
+            item_json(&state.service, state.bookmarks.as_ref(), &item)
         }
         "events.list" => {
             let params: LimitParams = parse_params(params)?;
@@ -1161,6 +1216,104 @@ fn dispatch<S: ItemStore + 'static>(
     }
 }
 
+fn clean_bookmark_labels(values: Vec<String>) -> Result<Vec<String>, RpcError> {
+    let mut labels = Vec::new();
+    for value in values {
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        if value.chars().count() > 64 {
+            return Err(RpcError::invalid_params("label is too long"));
+        }
+        if !labels.iter().any(|label| label == value) {
+            labels.push(value.to_owned());
+        }
+    }
+    if labels.len() > 50 {
+        return Err(RpcError::invalid_params("too many labels"));
+    }
+    Ok(labels)
+}
+
+fn promote_bookmarks<S: ItemStore + 'static>(
+    state: &ApiState<S>,
+    store: Arc<dyn BookmarkStore>,
+    ids: &[String],
+) -> Result<Value, RpcError> {
+    let mut promoted = Vec::new();
+    let mut skipped = Vec::new();
+    for id in ids {
+        let Some(entry) = store.get_staged_bookmark(id).map_err(map_store_error)? else {
+            skipped.push(json!({ "id": id, "reason": "not_found" }));
+            continue;
+        };
+        if entry.item_id.is_some() {
+            skipped.push(json!({ "id": id, "reason": "already_promoted" }));
+            continue;
+        }
+        let url = entry.url_raw.trim().to_owned();
+        let title = if entry.title.trim().is_empty() {
+            if entry.domain.trim().is_empty() {
+                url.clone()
+            } else {
+                entry.domain.clone()
+            }
+        } else {
+            entry.title.trim().to_owned()
+        };
+        let blocks = if url.starts_with("http://") || url.starts_with("https://") {
+            BlockDocument::new(vec![
+                Block::new(BlockKind::Paragraph, url.clone()).with_mark(InlineMark::link(
+                    0,
+                    url.chars().count(),
+                    url.clone(),
+                )),
+            ])
+        } else {
+            BlockDocument::empty()
+        };
+        let created = state
+            .service
+            .create_with_blocks(title.clone(), url.clone(), Some(blocks.clone()))
+            .map_err(map_app_error)?;
+        let item = if !entry.target_tags.is_empty() || !entry.target_collections.is_empty() {
+            state
+                .service
+                .update_with_metadata(
+                    &created.id,
+                    title,
+                    created.body.clone(),
+                    MetadataUpdate {
+                        tags: Some(entry.target_tags.clone()),
+                        collections: Some(entry.target_collections.clone()),
+                        relations: None,
+                        blocks: Some(blocks),
+                    },
+                    created.version,
+                )
+                .map_err(map_app_error)?
+        } else {
+            created
+        };
+        if store
+            .mark_bookmark_promoted(&entry.id, &item.id, &now_rfc3339())
+            .map_err(map_store_error)?
+            .is_none()
+        {
+            skipped
+                .push(json!({ "id": id, "reason": "not_found_after_create", "item_id": item.id }));
+            continue;
+        }
+        promoted.push(json!({
+            "bookmark_id": entry.id,
+            "item_id": item.id,
+            "title": item.title,
+        }));
+    }
+    Ok(json!({ "promoted": promoted, "skipped": skipped }))
+}
+
 fn bookmark_store<S: ItemStore>(state: &ApiState<S>) -> Result<&Arc<dyn BookmarkStore>, RpcError> {
     state.bookmarks.as_ref().ok_or_else(|| {
         RpcError::new(
@@ -1234,6 +1387,7 @@ fn run_bookmark_import<S: ItemStore>(
                 title: entry.title.clone(),
                 url: entry.url.clone(),
                 url_key: bookmark_url_key(&entry.url),
+                domain: entry.domain.clone(),
                 date_added: entry.date_added.clone(),
                 date_last_used: entry.date_last_used.clone(),
             })
@@ -1358,7 +1512,27 @@ struct BookmarkRunsParams {
 #[derive(Debug, Deserialize)]
 struct BookmarkListParams {
     source_id: Option<String>,
+    folder_path: Option<Vec<String>>,
+    domain: Option<String>,
+    status: Option<String>,
+    #[serde(default)]
+    duplicate_only: bool,
+    query: Option<String>,
     limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BookmarkUpdateParams {
+    ids: Vec<String>,
+    status: Option<String>,
+    tags: Option<Vec<String>>,
+    collections: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BookmarkPromoteParams {
+    ids: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1673,6 +1847,7 @@ where
 
 fn item_json<S: ItemStore + 'static>(
     service: &lh_app::ItemService<S>,
+    bookmarks: Option<&Arc<dyn BookmarkStore>>,
     item: &lh_domain::Item,
 ) -> Result<Value, RpcError> {
     let mut value =
@@ -1680,6 +1855,20 @@ fn item_json<S: ItemStore + 'static>(
     let ids = service.collection_ids(&item.id).map_err(map_app_error)?;
     if let Some(object) = value.as_object_mut() {
         object.insert("collection_ids".to_owned(), json!(ids));
+        if let Some(store) = bookmarks
+            && let Ok(Some(source)) = store.bookmark_for_item(&item.id)
+        {
+            object.insert(
+                "bookmark_source".to_owned(),
+                json!({
+                    "bookmark_id": source.id,
+                    "source_id": source.source_id,
+                    "url": source.url_raw,
+                    "folder_path": source.folder_path,
+                    "root": source.root,
+                }),
+            );
+        }
     }
     Ok(value)
 }

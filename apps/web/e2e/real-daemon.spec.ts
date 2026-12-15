@@ -285,6 +285,51 @@ test.describe("real daemon", () => {
     expect(staged.bookmarks.some((bookmark) => bookmark.title === "Script")).toBe(true);
   });
 
+  test("reviews, filters and promotes staged bookmarks", async ({ page }) => {
+    const token = readFileSync(path.join(vault, "session-token"), "utf8").trim();
+    const response = await fetch(`${baseURL}/rpc`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "stage",
+        method: "plugins.run",
+        params: { plugin_id: "chrome-bookmarks", action: "import", params: {} },
+      }),
+    });
+    expect(response.ok).toBeTruthy();
+
+    await page.goto(baseURL);
+    await page.getByRole("button", { name: /Chrome 书签/ }).click();
+    const dialog = page.locator(".plugin-dialog");
+    await dialog.getByRole("tab", { name: "书签暂存库" }).click();
+    await expect(dialog.locator(".bookmark-row")).toHaveCount(4);
+    await dialog.getByLabel("只看重复 URL").check();
+    await expect(dialog.locator(".bookmark-row")).toHaveCount(2);
+    await dialog.getByLabel("只看重复 URL").uncheck();
+
+    const row = dialog
+      .locator(".bookmark-row")
+      .filter({ has: page.getByText("B", { exact: true }) });
+    await row.getByRole("checkbox").check();
+    await dialog.getByLabel("目标标签").fill("retro, bookmark");
+    await dialog.getByLabel("目标集合").fill("reading");
+    await dialog.getByRole("button", { name: "保存分类" }).click();
+    await expect(dialog).toContainText("已更新 1 条书签");
+    await row.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "提升为条目" }).click();
+    await expect(dialog).toContainText("已提升 1 条");
+    const item = page
+      .locator(".item")
+      .filter({ has: page.locator("h3", { hasText: /^B$/ }) });
+    await expect(item.locator(".source-badge")).toBeVisible();
+    await expect(item).toContainText("#retro");
+    await expect(item).toContainText("reading");
+  });
+
   test("opens detailed capture with metadata and relations", async ({ page }) => {
     await page.goto(baseURL);
     await page.locator("#title").fill("Detailed capture target");

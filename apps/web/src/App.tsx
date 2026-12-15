@@ -11,6 +11,7 @@ import {
 import BlockEditor from "./BlockEditor";
 import CollectionPicker from "./CollectionPicker";
 import ChromeBookmarkReport from "./ChromeBookmarkReport";
+import BookmarkLibrary from "./BookmarkLibrary";
 import ItemMedia from "./ItemMedia";
 import BoardView, { type BoardGroupBy } from "./BoardView";
 import {
@@ -349,6 +350,7 @@ export default function App() {
   const [pluginReport, setPluginReport] = useState<ChromeBookmarkScanReport | null>(null);
   const [pluginBusy, setPluginBusy] = useState(false);
   const [pluginError, setPluginError] = useState<string | null>(null);
+  const [pluginTab, setPluginTab] = useState<"report" | "library">("report");
   const [previewImage, setPreviewImage] = useState<MediaImage | null>(null);
   const [historyVersions, setHistoryVersions] = useState<ItemVersion[]>([]);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -1927,6 +1929,7 @@ export default function App() {
     setPluginDialog({ plugin, view });
     setPluginReport(null);
     setPluginError(null);
+    setPluginTab("report");
   }
 
   async function runPluginScan() {
@@ -2643,6 +2646,14 @@ export default function App() {
                                   <span>
                                     {renderHighlighted(item.title, highlights, "title")}
                                   </span>
+                                  {item.bookmark_source ? (
+                                    <span
+                                      className="source-badge"
+                                      title={item.bookmark_source.folder_path.join(" / ")}
+                                    >
+                                      书签
+                                    </span>
+                                  ) : null}
                                   {media.attachments.length > 0 ? (
                                     <small className="table-media-hint">
                                       附件 {media.attachments.length}
@@ -2732,6 +2743,14 @@ export default function App() {
                   <div className="item-head">
                     <h3>{renderHighlighted(item.title, highlights, "title")}</h3>
                     <div className="item-badges">
+                      {item.bookmark_source ? (
+                        <span
+                          className="source-badge"
+                          title={item.bookmark_source.folder_path.join(" / ")}
+                        >
+                          书签
+                        </span>
+                      ) : null}
                       <Badge tone={item.lifecycle}>
                         {LIFECYCLE_LABELS[item.lifecycle]}
                       </Badge>
@@ -3789,6 +3808,7 @@ export default function App() {
               setPluginDialog(null);
               setPluginReport(null);
               setPluginError(null);
+              setPluginTab("report");
             }
           }}
           className="plugin-dialog"
@@ -3807,6 +3827,7 @@ export default function App() {
                 setPluginDialog(null);
                 setPluginReport(null);
                 setPluginError(null);
+                setPluginTab("report");
               }}
             >
               关闭
@@ -3820,23 +3841,53 @@ export default function App() {
                 </span>
               ))}
             </div>
-            <p className="hint">
-              当前是只读扫描：读取本机 Chrome 书签并生成报告，不写入 vault、不联网、不修改 Chrome 文件。
-            </p>
-            <button
-              type="button"
-              className="primary"
-              disabled={pluginBusy}
-              onClick={() => void runPluginScan()}
-            >
-              {pluginBusy ? "扫描中…" : pluginDialog.view.action ? "扫描书签" : "运行"}
-            </button>
-            {pluginError ? (
-              <Banner tone="error" role="alert">
-                {pluginError}
-              </Banner>
-            ) : null}
-            {pluginReport ? <ChromeBookmarkReport report={pluginReport} /> : null}
+            <div className="plugin-tabs" role="tablist" aria-label="Chrome 书签视图">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pluginTab === "report"}
+                className={pluginTab === "report" ? "active" : ""}
+                onClick={() => setPluginTab("report")}
+              >
+                扫描报告
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pluginTab === "library"}
+                className={pluginTab === "library" ? "active" : ""}
+                onClick={() => setPluginTab("library")}
+              >
+                书签暂存库
+              </button>
+            </div>
+            {pluginTab === "report" ? (
+              <>
+                <p className="hint">
+                  只读扫描：读取本机 Chrome 书签并生成报告，不写入条目、不联网、不修改 Chrome 文件。
+                </p>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={pluginBusy}
+                  onClick={() => void runPluginScan()}
+                >
+                  {pluginBusy ? "扫描中…" : pluginDialog.view.action ? "扫描书签" : "运行"}
+                </button>
+                {pluginError ? (
+                  <Banner tone="error" role="alert">
+                    {pluginError}
+                  </Banner>
+                ) : null}
+                {pluginReport ? <ChromeBookmarkReport report={pluginReport} /> : null}
+              </>
+            ) : (
+              <BookmarkLibrary
+                onPromoted={() => {
+                  void refresh();
+                }}
+              />
+            )}
           </div>
         </Modal>
       ) : null}

@@ -90,6 +90,7 @@ pub struct ScannedBookmark {
     pub folder_path: Vec<String>,
     pub title: String,
     pub url: String,
+    pub domain: String,
     pub date_added: Option<String>,
     pub date_last_used: Option<String>,
 }
@@ -351,6 +352,7 @@ fn walk_node(
                 folder_path: path.clone(),
                 title,
                 url: url.to_owned(),
+                domain: domain_of(url),
                 date_added,
                 date_last_used: parse_chrome_time(node.get("date_last_used")),
             });
@@ -482,6 +484,15 @@ fn protocol_of(url: &str) -> String {
         .filter(|protocol| !protocol.is_empty())
         .unwrap_or("unknown")
         .to_owned()
+}
+
+fn domain_of(url: &str) -> String {
+    let lower = url.trim().to_ascii_lowercase();
+    let Some((_, rest)) = lower.split_once("://") else {
+        return String::new();
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    host.split('@').next_back().unwrap_or(host).to_owned()
 }
 
 fn fallback_external_id(

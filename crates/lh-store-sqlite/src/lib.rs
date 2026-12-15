@@ -9,14 +9,15 @@ use base64::Engine;
 use lh_domain::{Item, ItemEvent, Lifecycle, evolve, replay};
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditIssue, AuditIssueKind, AuditVerification, Backlink,
-    Backup, BookmarkStore, Collection, Diagnostics, EventSyncPlan, ImportBatchReport, ImportReport,
-    ImportRun, ImportSource, ItemStore, ItemVersion, MergeConflict, MergeReport, RemovedItem,
-    RestoreChange, RestoreChangeKind, RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView,
-    Snapshot, SnapshotAsset, SnapshotBookmarks, StagedBookmark, StagedBookmarkInput, Stats,
-    StoreError, StoredEvent, SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncFieldChoice,
-    SyncFieldSide, SyncPack, SyncPeer, SyncStatus,
+    Backup, BookmarkFacet, BookmarkFacets, BookmarkFilter, BookmarkListResult, BookmarkStore,
+    Collection, Diagnostics, EventSyncPlan, ImportBatchReport, ImportReport, ImportRun,
+    ImportSource, ItemStore, ItemVersion, MergeConflict, MergeReport, RemovedItem, RestoreChange,
+    RestoreChangeKind, RestoreManifest, SNAPSHOT_SCHEMA_VERSION, SavedView, Snapshot,
+    SnapshotAsset, SnapshotBookmarks, StagedBookmark, StagedBookmarkInput, Stats, StoreError,
+    StoredEvent, SyncApplyReport, SyncConflict, SyncConflictPolicy, SyncFieldChoice, SyncFieldSide,
+    SyncPack, SyncPeer, SyncStatus,
 };
-use rusqlite::types::Type;
+use rusqlite::types::{Type, Value as SqlValue};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -194,6 +195,7 @@ impl SqliteStore {
                 title                 TEXT NOT NULL,
                 url_raw               TEXT NOT NULL,
                 url_key               TEXT NOT NULL,
+                domain                TEXT NOT NULL DEFAULT '',
                 date_added            TEXT,
                 date_last_used        TEXT,
                 status                TEXT NOT NULL DEFAULT 'new',
@@ -209,6 +211,8 @@ impl SqliteStore {
                 ON bookmark_entries (source_id, updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_bookmark_entries_url
                 ON bookmark_entries (url_key);
+            CREATE INDEX IF NOT EXISTS idx_bookmark_entries_item
+                ON bookmark_entries (item_id);
             CREATE INDEX IF NOT EXISTS idx_import_runs_started
                 ON import_runs (started_at DESC);
 
@@ -223,6 +227,7 @@ impl SqliteStore {
         ensure_collection_columns(&conn)?;
         ensure_saved_view_columns(&conn)?;
         ensure_sync_peer_columns(&conn)?;
+        ensure_bookmark_columns(&conn)?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_items_lifecycle ON items (lifecycle)",
             [],
@@ -2508,9 +2513,9 @@ impl ItemStore for SqliteStore {
             tx.execute(
                 "INSERT INTO bookmark_entries
                  (id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
-                  date_added, date_last_used, status, target_tags_json,
+                  domain, date_added, date_last_used, status, target_tags_json,
                   target_collections_json, item_id, imported_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
                 params![
                     entry.id,
                     entry.source_id,
@@ -2521,6 +2526,7 @@ impl ItemStore for SqliteStore {
                     entry.title,
                     entry.url_raw,
                     entry.url_key,
+                    entry.domain,
                     entry.date_added,
                     entry.date_last_used,
                     entry.status,
@@ -2585,7 +2591,7 @@ impl SqliteStore {
         let mut entries_stmt = conn
             .prepare(
                 "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
-                        date_added, date_last_used, status, target_tags_json,
+                        domain, date_added, date_last_used, status, target_tags_json,
                         target_collections_json, item_id, imported_at, updated_at
                  FROM bookmark_entries ORDER BY id",
             )
@@ -2692,8 +2698,8 @@ impl BookmarkStore for SqliteStore {
                 .execute(
                     "INSERT OR IGNORE INTO bookmark_entries
                      (id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
-                      date_added, date_last_used, status, imported_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new', ?11, ?11)",
+                      domain, date_added, date_last_used, status, imported_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'new', ?12, ?12)",
                     params![
                         ulid::Ulid::new().to_string(),
                         source_id,
@@ -2703,6 +2709,7 @@ impl BookmarkStore for SqliteStore {
                         entry.title,
                         entry.url,
                         entry.url_key,
+                        entry.domain,
                         entry.date_added,
                         entry.date_last_used,
                         now,
@@ -2715,14 +2722,16 @@ impl BookmarkStore for SqliteStore {
                 tx.execute(
                     "UPDATE bookmark_entries
                      SET root = ?1, folder_path_json = ?2, title = ?3, url_raw = ?4,
-                         url_key = ?5, date_added = ?6, date_last_used = ?7, updated_at = ?8
-                     WHERE source_id = ?9 AND external_id = ?10",
+                         url_key = ?5, domain = ?6, date_added = ?7, date_last_used = ?8,
+                         updated_at = ?9
+                     WHERE source_id = ?10 AND external_id = ?11",
                     params![
                         entry.root,
                         folder_path_json,
                         entry.title,
                         entry.url,
                         entry.url_key,
+                        entry.domain,
                         entry.date_added,
                         entry.date_last_used,
                         now,
@@ -2802,7 +2811,7 @@ impl BookmarkStore for SqliteStore {
         let mut statement = conn
             .prepare(
                 "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
-                        date_added, date_last_used, status, target_tags_json,
+                        domain, date_added, date_last_used, status, target_tags_json,
                         target_collections_json, item_id, imported_at, updated_at
                  FROM bookmark_entries
                  WHERE (?1 IS NULL OR source_id = ?1)
@@ -2813,6 +2822,279 @@ impl BookmarkStore for SqliteStore {
             .query_map(params![source_id, limit as i64], row_to_staged_bookmark)
             .map_err(db_error)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+    }
+
+    fn query_staged_bookmarks(
+        &self,
+        filter: &BookmarkFilter,
+    ) -> Result<BookmarkListResult, StoreError> {
+        let conn = self.connect()?;
+        let folder_prefix = if filter.folder_path.is_empty() {
+            None
+        } else {
+            Some(
+                serde_json::to_string(&filter.folder_path)
+                    .map_err(|error| StoreError::Serialization(error.to_string()))?
+                    .trim_end_matches(']')
+                    .to_owned(),
+            )
+        };
+        let query = filter
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|query| !query.is_empty())
+            .map(|query| format!("%{query}%"));
+        let base_params = vec![
+            filter
+                .source_id
+                .clone()
+                .map(SqlValue::Text)
+                .unwrap_or(SqlValue::Null),
+            filter
+                .status
+                .clone()
+                .map(SqlValue::Text)
+                .unwrap_or(SqlValue::Null),
+            filter
+                .domain
+                .clone()
+                .map(SqlValue::Text)
+                .unwrap_or(SqlValue::Null),
+            SqlValue::Integer(i64::from(filter.duplicate_only)),
+            query.map(SqlValue::Text).unwrap_or(SqlValue::Null),
+            folder_prefix.map(SqlValue::Text).unwrap_or(SqlValue::Null),
+        ];
+        let filter_sql = "WHERE (?1 IS NULL OR be.source_id = ?1)
+             AND (?2 IS NULL OR be.status = ?2)
+             AND (?3 IS NULL OR be.domain = ?3)
+             AND (?4 = 0 OR EXISTS (
+                 SELECT 1 FROM bookmark_entries duplicate
+                 WHERE duplicate.url_key = be.url_key AND duplicate.id <> be.id
+             ))
+             AND (?5 IS NULL OR be.title LIKE ?5 OR be.url_raw LIKE ?5)
+             AND (?6 IS NULL OR be.folder_path_json LIKE ?6 || '%')";
+        let total: i64 = conn
+            .query_row(
+                &format!("SELECT COUNT(*) FROM bookmark_entries be {filter_sql}"),
+                rusqlite::params_from_iter(base_params.iter()),
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
+        let mut params = base_params;
+        params.push(SqlValue::Integer(filter.limit.min(500) as i64));
+        params.push(SqlValue::Integer(filter.offset as i64));
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                        domain, date_added, date_last_used, status, target_tags_json,
+                        target_collections_json, item_id, imported_at, updated_at
+                 FROM bookmark_entries be {filter_sql}
+                 ORDER BY be.updated_at DESC, be.id DESC
+                 LIMIT ?7 OFFSET ?8"
+            ))
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map(
+                rusqlite::params_from_iter(params.iter()),
+                row_to_staged_bookmark,
+            )
+            .map_err(db_error)?;
+        let bookmarks = rows
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+        Ok(BookmarkListResult { bookmarks, total })
+    }
+
+    fn bookmark_facets(&self) -> Result<BookmarkFacets, StoreError> {
+        let conn = self.connect()?;
+        let mut profiles_stmt = conn
+            .prepare(
+                "SELECT s.id, COALESCE(NULLIF(s.profile_name, ''), s.profile_label), COUNT(be.id)
+                 FROM import_sources s
+                 LEFT JOIN bookmark_entries be ON be.source_id = s.id
+                 GROUP BY s.id ORDER BY s.profile_label",
+            )
+            .map_err(db_error)?;
+        let profiles = profiles_stmt
+            .query_map([], |row| {
+                Ok(BookmarkFacet {
+                    value: row.get(0)?,
+                    label: row.get(1)?,
+                    count: row.get(2)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+
+        let mut folders_stmt = conn
+            .prepare(
+                "SELECT folder_path_json, COUNT(*)
+                 FROM bookmark_entries GROUP BY folder_path_json
+                 ORDER BY COUNT(*) DESC, folder_path_json LIMIT 200",
+            )
+            .map_err(db_error)?;
+        let folders = folders_stmt
+            .query_map([], |row| {
+                let value: String = row.get(0)?;
+                let label = serde_json::from_str::<Vec<String>>(&value)
+                    .map(|path| path.join(" / "))
+                    .unwrap_or_else(|_| value.clone());
+                Ok(BookmarkFacet {
+                    value,
+                    label,
+                    count: row.get(1)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+
+        let mut domains_stmt = conn
+            .prepare(
+                "SELECT domain, COUNT(*) FROM bookmark_entries
+                 WHERE domain <> '' GROUP BY domain
+                 ORDER BY COUNT(*) DESC, domain LIMIT 200",
+            )
+            .map_err(db_error)?;
+        let domains = domains_stmt
+            .query_map([], |row| {
+                Ok(BookmarkFacet {
+                    value: row.get(0)?,
+                    label: row.get(0)?,
+                    count: row.get(1)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+
+        let mut statuses_stmt = conn
+            .prepare(
+                "SELECT status, COUNT(*) FROM bookmark_entries GROUP BY status ORDER BY status",
+            )
+            .map_err(db_error)?;
+        let statuses = statuses_stmt
+            .query_map([], |row| {
+                Ok(BookmarkFacet {
+                    value: row.get(0)?,
+                    label: row.get(0)?,
+                    count: row.get(1)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+
+        let duplicate_groups: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM (
+                    SELECT url_key FROM bookmark_entries
+                    GROUP BY url_key HAVING COUNT(*) > 1
+                 )",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
+
+        Ok(BookmarkFacets {
+            profiles,
+            folders,
+            domains,
+            statuses,
+            duplicate_groups,
+        })
+    }
+
+    fn update_staged_bookmarks(
+        &self,
+        ids: &[String],
+        status: Option<&str>,
+        target_tags: Option<Vec<String>>,
+        target_collections: Option<Vec<String>>,
+        now: &str,
+    ) -> Result<usize, StoreError> {
+        if ids.is_empty()
+            || (status.is_none() && target_tags.is_none() && target_collections.is_none())
+        {
+            return Ok(0);
+        }
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        let tags_json = target_tags
+            .map(|tags| serde_json::to_string(&tags))
+            .transpose()
+            .map_err(|error| StoreError::Serialization(error.to_string()))?;
+        let collections_json = target_collections
+            .map(|collections| serde_json::to_string(&collections))
+            .transpose()
+            .map_err(|error| StoreError::Serialization(error.to_string()))?;
+        let mut changed = 0usize;
+        for id in ids {
+            changed += tx
+                .execute(
+                    "UPDATE bookmark_entries
+                     SET status = COALESCE(?1, status),
+                         target_tags_json = COALESCE(?2, target_tags_json),
+                         target_collections_json = COALESCE(?3, target_collections_json),
+                         updated_at = ?4
+                     WHERE id = ?5",
+                    params![status, tags_json, collections_json, now, id],
+                )
+                .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)?;
+        Ok(changed)
+    }
+
+    fn get_staged_bookmark(&self, id: &str) -> Result<Option<StagedBookmark>, StoreError> {
+        let conn = self.connect()?;
+        conn.query_row(
+            "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                    domain, date_added, date_last_used, status, target_tags_json,
+                    target_collections_json, item_id, imported_at, updated_at
+             FROM bookmark_entries WHERE id = ?1",
+            params![id],
+            row_to_staged_bookmark,
+        )
+        .optional()
+        .map_err(db_error)
+    }
+
+    fn mark_bookmark_promoted(
+        &self,
+        id: &str,
+        item_id: &str,
+        now: &str,
+    ) -> Result<Option<StagedBookmark>, StoreError> {
+        let conn = self.connect()?;
+        let changed = conn
+            .execute(
+                "UPDATE bookmark_entries
+                 SET status = 'promoted', item_id = ?1, updated_at = ?2
+                 WHERE id = ?3",
+                params![item_id, now, id],
+            )
+            .map_err(db_error)?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        self.get_staged_bookmark(id)
+    }
+
+    fn bookmark_for_item(&self, item_id: &str) -> Result<Option<StagedBookmark>, StoreError> {
+        let conn = self.connect()?;
+        conn.query_row(
+            "SELECT id, source_id, external_id, root, folder_path_json, title, url_raw, url_key,
+                    domain, date_added, date_last_used, status, target_tags_json,
+                    target_collections_json, item_id, imported_at, updated_at
+             FROM bookmark_entries WHERE item_id = ?1 LIMIT 1",
+            params![item_id],
+            row_to_staged_bookmark,
+        )
+        .optional()
+        .map_err(db_error)
     }
 }
 
@@ -2865,8 +3147,8 @@ fn row_to_import_run(row: &Row<'_>) -> rusqlite::Result<ImportRun> {
 
 fn row_to_staged_bookmark(row: &Row<'_>) -> rusqlite::Result<StagedBookmark> {
     let folder_path_json: String = row.get(4)?;
-    let target_tags_json: String = row.get(11)?;
-    let target_collections_json: String = row.get(12)?;
+    let target_tags_json: String = row.get(12)?;
+    let target_collections_json: String = row.get(13)?;
     Ok(StagedBookmark {
         id: row.get(0)?,
         source_id: row.get(1)?,
@@ -2876,14 +3158,15 @@ fn row_to_staged_bookmark(row: &Row<'_>) -> rusqlite::Result<StagedBookmark> {
         title: row.get(5)?,
         url_raw: row.get(6)?,
         url_key: row.get(7)?,
-        date_added: row.get(8)?,
-        date_last_used: row.get(9)?,
-        status: row.get(10)?,
+        domain: row.get(8)?,
+        date_added: row.get(9)?,
+        date_last_used: row.get(10)?,
+        status: row.get(11)?,
         target_tags: serde_json::from_str(&target_tags_json).unwrap_or_default(),
         target_collections: serde_json::from_str(&target_collections_json).unwrap_or_default(),
-        item_id: row.get(13)?,
-        imported_at: row.get(14)?,
-        updated_at: row.get(15)?,
+        item_id: row.get(14)?,
+        imported_at: row.get(15)?,
+        updated_at: row.get(16)?,
     })
 }
 
@@ -2938,6 +3221,25 @@ fn ensure_sync_peer_columns(conn: &Connection) -> Result<(), StoreError> {
     if !names.iter().any(|existing| existing == "remote_head") {
         conn.execute(
             "ALTER TABLE sync_peers ADD COLUMN remote_head INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
+}
+
+fn ensure_bookmark_columns(conn: &Connection) -> Result<(), StoreError> {
+    let mut statement = conn
+        .prepare("PRAGMA table_info(bookmark_entries)")
+        .map_err(db_error)?;
+    let has_domain = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(db_error)?
+        .filter_map(Result::ok)
+        .any(|name| name == "domain");
+    if !has_domain {
+        conn.execute(
+            "ALTER TABLE bookmark_entries ADD COLUMN domain TEXT NOT NULL DEFAULT ''",
             [],
         )
         .map_err(db_error)?;
@@ -5184,6 +5486,7 @@ mod tests {
             title: "A".to_owned(),
             url: "https://example.com/a".to_owned(),
             url_key: "https://example.com/a".to_owned(),
+            domain: "example.com".to_owned(),
             date_added: Some("2026-12-15T00:00:00Z".to_owned()),
             date_last_used: None,
         };

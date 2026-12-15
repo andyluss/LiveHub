@@ -56,6 +56,13 @@ export type Item = {
   relations: ItemRelation[];
   blocks: BlockDocument;
   collection_ids?: string[];
+  bookmark_source?: {
+    bookmark_id: string;
+    source_id: string;
+    url: string;
+    folder_path: string[];
+    root: string;
+  };
 };
 
 export type AuditEvent = {
@@ -813,6 +820,84 @@ export function runPluginAction<T>(
     action,
     params,
   });
+}
+
+
+
+export type StagedBookmark = {
+  id: string;
+  source_id: string;
+  external_id: string;
+  root: string;
+  folder_path: string[];
+  title: string;
+  url_raw: string;
+  url_key: string;
+  domain: string;
+  date_added: string | null;
+  date_last_used: string | null;
+  status: string;
+  target_tags: string[];
+  target_collections: string[];
+  item_id: string | null;
+  imported_at: string;
+  updated_at: string;
+};
+
+export type BookmarkFacet = {
+  value: string;
+  label: string;
+  count: number;
+};
+
+export type BookmarkFacets = {
+  profiles: BookmarkFacet[];
+  folders: BookmarkFacet[];
+  domains: BookmarkFacet[];
+  statuses: BookmarkFacet[];
+  duplicate_groups: number;
+};
+
+export type BookmarkList = {
+  bookmarks: StagedBookmark[];
+  total: number;
+};
+
+export type BookmarkListParams = {
+  source_id?: string;
+  folder_path?: string[];
+  domain?: string;
+  status?: string;
+  duplicate_only?: boolean;
+  query?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export function listStagedBookmarks(params: BookmarkListParams = {}): Promise<BookmarkList> {
+  return rpc<BookmarkList>("bookmarks.list", params);
+}
+
+export function getBookmarkFacets(): Promise<BookmarkFacets> {
+  return rpc<BookmarkFacets>("bookmarks.facets", {});
+}
+
+export function updateStagedBookmarks(
+  ids: string[],
+  patch: {
+    status?: string;
+    tags?: string[];
+    collections?: string[];
+  },
+): Promise<{ updated: number }> {
+  return rpc<{ updated: number }>("bookmarks.update", { ids, ...patch });
+}
+
+export function promoteBookmarks(ids: string[]): Promise<{
+  promoted: { bookmark_id: string; item_id: string; title: string }[];
+  skipped: { id: string; reason: string }[];
+}> {
+  return rpc("bookmarks.promote", { ids });
 }
 
 export function formatDate(value: string): string {

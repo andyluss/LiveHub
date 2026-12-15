@@ -3738,3 +3738,229 @@ button.item-media-image:hover:not(:disabled) {
     grid-template-columns: 1fr;
   }
 }
+
+
+.bookmark-library {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.bookmark-library-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bookmark-library-head h4 {
+  margin: 0;
+  color: var(--lh-color-text);
+  font-size: 0.82rem;
+}
+
+.bookmark-library-actions,
+.bookmark-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.bookmark-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+  padding: 0.55rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface-muted);
+}
+
+.bookmark-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  color: var(--lh-color-text-muted);
+  font-size: 0.66rem;
+}
+
+.bookmark-filters select,
+.bookmark-filters input,
+.bookmark-classify input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem 0.4rem;
+  font-size: 0.7rem;
+}
+
+.bookmark-check {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+}
+
+.bookmark-check input {
+  width: auto;
+}
+
+.bookmark-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  grid-column: span 2;
+}
+
+.bookmark-search input {
+  flex: 1;
+}
+
+.bookmark-bulk {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem;
+  border: 1px solid var(--lh-color-border-strong);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface);
+}
+
+.bookmark-bulk strong {
+  color: var(--lh-color-text);
+  font-size: 0.72rem;
+}
+
+.bookmark-classify {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.bookmark-classify input {
+  flex: 1 1 150px;
+}
+
+.bookmark-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.bookmark-list-head,
+.bookmark-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.bookmark-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.5rem;
+  border: 1px solid var(--lh-color-border);
+  border-radius: var(--lh-radius-sm);
+  background: var(--lh-color-surface);
+}
+
+.bookmark-row.selected {
+  border-color: var(--lh-color-accent);
+  background: color-mix(in srgb, var(--lh-color-accent) 7%, var(--lh-color-surface));
+}
+
+.bookmark-row > input {
+  flex: 0 0 auto;
+  width: auto;
+  margin-top: 0.2rem;
+  padding: 0;
+}
+
+.bookmark-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.bookmark-main strong {
+  color: var(--lh-color-text);
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
+.bookmark-main a {
+  color: var(--lh-color-accent);
+  font-size: 0.66rem;
+  overflow-wrap: anywhere;
+}
+
+.bookmark-unsafe-url {
+  color: var(--lh-color-danger);
+  font-size: 0.66rem;
+  overflow-wrap: anywhere;
+}
+
+.bookmark-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  color: var(--lh-color-text-faint);
+  font-size: 0.64rem;
+}
+
+.bookmark-status {
+  flex: 0 0 auto;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  background: var(--lh-color-surface-muted);
+  color: var(--lh-color-text-muted);
+  font-size: 0.62rem;
+}
+
+.bookmark-status.promoted {
+  color: var(--lh-color-success);
+}
+
+.bookmark-status.ignored {
+  color: var(--lh-color-danger);
+}
+
+
+.plugin-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--lh-color-border);
+}
+
+.plugin-tabs button {
+  border-radius: 6px 6px 0 0 !important;
+  border-bottom-color: transparent !important;
+  color: var(--lh-color-text-muted) !important;
+}
+
+.plugin-tabs button.active {
+  border-color: var(--lh-color-border-strong) !important;
+  border-bottom-color: var(--lh-color-surface) !important;
+  background: var(--lh-color-surface) !important;
+  color: var(--lh-color-text) !important;
+  font-weight: 600;
+}
+
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--lh-color-accent) 45%, var(--lh-color-border));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--lh-color-accent) 10%, var(--lh-color-surface));
+  color: var(--lh-color-accent);
+  font-size: 0.6rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -499,6 +499,7 @@ pub struct StagedBookmarkInput {
     pub title: String,
     pub url: String,
     pub url_key: String,
+    pub domain: String,
     pub date_added: Option<String>,
     pub date_last_used: Option<String>,
 }
@@ -513,6 +514,8 @@ pub struct StagedBookmark {
     pub title: String,
     pub url_raw: String,
     pub url_key: String,
+    #[serde(default)]
+    pub domain: String,
     pub date_added: Option<String>,
     pub date_last_used: Option<String>,
     pub status: String,
@@ -528,6 +531,46 @@ pub struct ImportBatchReport {
     pub inserted: usize,
     pub updated: usize,
     pub skipped: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookmarkFilter {
+    pub source_id: Option<String>,
+    pub folder_path: Vec<String>,
+    pub domain: Option<String>,
+    pub status: Option<String>,
+    #[serde(default)]
+    pub duplicate_only: bool,
+    pub query: Option<String>,
+    pub limit: usize,
+    pub offset: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookmarkFacet {
+    pub value: String,
+    pub label: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookmarkFacets {
+    #[serde(default)]
+    pub profiles: Vec<BookmarkFacet>,
+    #[serde(default)]
+    pub folders: Vec<BookmarkFacet>,
+    #[serde(default)]
+    pub domains: Vec<BookmarkFacet>,
+    #[serde(default)]
+    pub statuses: Vec<BookmarkFacet>,
+    #[serde(default)]
+    pub duplicate_groups: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookmarkListResult {
+    pub bookmarks: Vec<StagedBookmark>,
+    pub total: i64,
 }
 
 pub trait BookmarkStore: Send + Sync {
@@ -564,6 +607,27 @@ pub trait BookmarkStore: Send + Sync {
         source_id: Option<&str>,
         limit: usize,
     ) -> Result<Vec<StagedBookmark>, StoreError>;
+    fn query_staged_bookmarks(
+        &self,
+        filter: &BookmarkFilter,
+    ) -> Result<BookmarkListResult, StoreError>;
+    fn bookmark_facets(&self) -> Result<BookmarkFacets, StoreError>;
+    fn update_staged_bookmarks(
+        &self,
+        ids: &[String],
+        status: Option<&str>,
+        target_tags: Option<Vec<String>>,
+        target_collections: Option<Vec<String>>,
+        now: &str,
+    ) -> Result<usize, StoreError>;
+    fn get_staged_bookmark(&self, id: &str) -> Result<Option<StagedBookmark>, StoreError>;
+    fn mark_bookmark_promoted(
+        &self,
+        id: &str,
+        item_id: &str,
+        now: &str,
+    ) -> Result<Option<StagedBookmark>, StoreError>;
+    fn bookmark_for_item(&self, item_id: &str) -> Result<Option<StagedBookmark>, StoreError>;
 }
 
 pub trait ItemStore: Send + Sync {

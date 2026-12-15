@@ -129,12 +129,18 @@ X-LiveHub-Request: 1
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `bookmarks.runs` | `{limit?}` | `{runs}` |
-| `bookmarks.list` | `{source_id?, limit?}` | `{bookmarks}` |
+| `bookmarks.list` | `{source_id?, folder_path?, domain?, status?, duplicate_only?, query?, limit?, offset?}` | `{bookmarks, total}` |
+| `bookmarks.facets` | `{}` | `{profiles, folders, domains, statuses, duplicate_groups}` |
+| `bookmarks.update` | `{ids, status?, tags?, collections?}` | `{updated}` |
+| `bookmarks.promote` | `{ids}` | `{promoted, skipped}` |
 
 说明：
 
-- 当前只提供暂存查询；审阅、分类、忽略和提升为条目属于后续阶段。
 - 导入由插件动作 `chrome-bookmarks/import` 触发，按 `(profile, Chrome GUID)` 幂等更新暂存记录。
+- `bookmarks.list` 支持 profile、文件夹前缀、域名、状态、重复 URL 和标题/URL 搜索筛选；默认最多 500 条。
+- `bookmarks.update.status` 限定 `new` / `kept` / `ignored`；tags / collections 是提升条目时使用的目标分类。
+- `bookmarks.promote` 为每条书签创建普通 Item，写入链接块、目标 tags / collections，并在 `bookmark_entries.item_id` 记录来源映射；单次最多 200 条。
+- 条目响应在由书签提升而来时附带 `bookmark_source`（bookmark_id/source_id/url/folder_path/root）。
 - 暂存数据进入快照 v6；跨设备同步暂不包括书签库。
 
 ### 3.6 集合、关系
