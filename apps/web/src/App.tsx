@@ -3865,6 +3865,7 @@ export default function App() {
               <>
                 <p className="hint">
                   只读扫描：读取本机 Chrome 书签并生成报告，不写入条目、不联网、不修改 Chrome 文件。
+                  macOS 若提示 Operation not permitted，请给运行 livehubd 的终端或应用授予“完全磁盘访问权限”后重启 daemon。
                 </p>
                 <button
                   type="button"

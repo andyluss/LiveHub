@@ -26,7 +26,7 @@ use futures_util::stream;
 use lh_app::{AppError, ItemService, MetadataUpdate};
 use lh_blocks::{Block, BlockDocument, BlockKind, InlineMark};
 use lh_chrome_bookmarks::{
-    ScannedBookmark, scan_default, scan_default_full, scan_root, scan_root_full,
+    ScanError, ScannedBookmark, scan_default, scan_default_full, scan_root, scan_root_full,
 };
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
 use lh_plugin::PluginRegistry;
@@ -536,13 +536,7 @@ fn dispatch<S: ItemStore + 'static>(
                         Some(root) => scan_root(std::path::Path::new(root)),
                         None => scan_default(),
                     }
-                    .map_err(|error| {
-                        RpcError::new(
-                            -32014,
-                            error.to_string(),
-                            Some(json!({ "kind": "plugin", "plugin": plugin.id, "action": action.id })),
-                        )
-                    })?;
+                    .map_err(scan_error)?;
                     to_value(json!({
                         "plugin_id": plugin.id,
                         "action": action.id,
@@ -1314,6 +1308,18 @@ fn promote_bookmarks<S: ItemStore + 'static>(
     Ok(json!({ "promoted": promoted, "skipped": skipped }))
 }
 
+fn scan_error(error: ScanError) -> RpcError {
+    let remediation = error.remediation();
+    RpcError::new(
+        -32014,
+        error.to_string(),
+        Some(json!({
+            "kind": if remediation.is_some() { "permission_denied" } else { "plugin" },
+            "remediation": remediation,
+        })),
+    )
+}
+
 fn bookmark_store<S: ItemStore>(state: &ApiState<S>) -> Result<&Arc<dyn BookmarkStore>, RpcError> {
     state.bookmarks.as_ref().ok_or_else(|| {
         RpcError::new(
@@ -1350,7 +1356,7 @@ fn run_bookmark_import<S: ItemStore>(
         Some(root) => scan_root_full(std::path::Path::new(root)),
         None => scan_default_full(),
     }
-    .map_err(|error| RpcError::new(-32014, error.to_string(), Some(json!({ "kind": "plugin" }))))?;
+    .map_err(scan_error)?;
     let now = now_rfc3339();
     let mut grouped: std::collections::BTreeMap<String, (Option<String>, Vec<ScannedBookmark>)> =
         std::collections::BTreeMap::new();

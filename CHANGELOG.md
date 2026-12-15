@@ -10,6 +10,7 @@
 ### 新增
 
 - 集合管理列表移到右栏；捕获中的集合输入改为可搜索的大尺寸多选弹层。
+- macOS 书签扫描权限提示：明确引导完全磁盘访问权限，并支持 `LIVEHUB_CHROME_ROOT` 可读副本。
 - 书签审阅与提升：Web 暂存库支持 profile/文件夹/域名/状态/重复筛选、目标标签/集合分类、忽略与提升为条目；条目响应带 `bookmark_source` 来源徽标。
 - 书签暂存导入：`chrome-bookmarks/import` 幂等写入暂存库，支持 `bookmarks.runs` / `bookmarks.list`、CLI `bookmarks import|runs|list`，快照 v6 包含暂存数据；尚不创建条目。
 - 新增声明式插件机制与 Chrome 书签插件：只读扫描所有 Chrome profile，输出 profile/文件夹/重复 URL/协议报告；插件入口位于 Web 右栏，提供 `plugins.list` / `plugins.run`。

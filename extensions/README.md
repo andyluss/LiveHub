@@ -57,6 +57,22 @@ extensions/
 - `handler` 必须是宿主实现的动作；未知 handler 不能执行；
 - 加载失败会出现在 `plugins.list` 的 `errors` 中，不阻塞其他插件或核心功能。
 
+## macOS 权限
+
+若扫描报：
+
+```text
+failed to read .../Library/Application Support/Google/Chrome: Operation not permitted
+```
+
+这是 macOS 的隐私权限，不是插件解析错误。请给实际运行 `livehubd` 的进程授权：
+
+- 从终端启动：系统设置 → 隐私与安全性 → 完全磁盘访问权限，添加 Terminal / iTerm / VS Code 等终端；
+- 从 LiveHub 桌面应用启动：给 LiveHub 应用或 `livehubd` 授权；
+- 授权后完全退出终端/应用，重新启动 daemon，再点击“扫描书签”。
+
+不想授予完全磁盘访问权限时，可把 Chrome profile 的 `Bookmarks` 复制到可读目录，并设置 `LIVEHUB_CHROME_ROOT` 指向该目录（目录结构保持 `<profile>/Bookmarks`）。
+
 ## 当前限制
 
 - 尚未实现 Wasmtime/WIT 或 WASM JSON ABI 宿主；

@@ -88,7 +88,7 @@ livehub bookmarks runs
 livehub bookmarks list
 ```
 
-Web 右栏插件入口包含「扫描报告」与「书签暂存库」：可筛选 profile / 文件夹 / 域名 / 状态 / 重复 URL，设置目标标签与集合，忽略或提升为 LiveHub 条目。CLI 的 `bookmarks import` 同样写入暂存库（快照 v6 包含），`bookmarks update` / `bookmarks promote` 可用于脚本化处理。详细清单与限制见 [extensions/README.md](extensions/README.md)，架构决策见 [ADR-0013](docs/adr/0013-declarative-plugins-first.md)。
+Web 右栏插件入口包含「扫描报告」与「书签暂存库」：可筛选 profile / 文件夹 / 域名 / 状态 / 重复 URL，设置目标标签与集合，忽略或提升为 LiveHub 条目。CLI 的 `bookmarks import` 同样写入暂存库（快照 v6 包含），`bookmarks update` / `bookmarks promote` 可用于脚本化处理。macOS 首次扫描可能需要给运行 `livehubd` 的终端/应用授予“完全磁盘访问权限”（报 `Operation not permitted` 时），授权后重启 daemon。详细清单与限制见 [extensions/README.md](extensions/README.md)，架构决策见 [ADR-0013](docs/adr/0013-declarative-plugins-first.md)。
 
 ## API 速查
 

@@ -24,11 +24,26 @@ pub enum ScanError {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error(
+        "无权限读取 Chrome 书签目录 {0}。macOS：请在“系统设置 → 隐私与安全性 → 完全磁盘访问权限”中给运行 livehubd 的终端或应用授权，重启 daemon 后重试；也可以把可读副本路径传给 LIVEHUB_CHROME_ROOT。"
+    )]
+    PermissionDenied(PathBuf),
     #[error("Bookmarks file is not valid JSON ({path}): {source}")]
     Json {
         path: PathBuf,
         source: serde_json::Error,
     },
+}
+
+impl ScanError {
+    pub fn remediation(&self) -> Option<&'static str> {
+        match self {
+            Self::PermissionDenied(_) => Some(
+                "macOS: 系统设置 → 隐私与安全性 → 完全磁盘访问权限，给运行 livehubd 的终端或应用授权；重启 daemon 后重试。也可以把 Chrome profile 复制到可读目录，并用 LIVEHUB_CHROME_ROOT 指定。",
+            ),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,10 +189,7 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
     }
     let local_state = read_local_state(root);
     let mut profile_paths = fs::read_dir(root)
-        .map_err(|source| ScanError::Read {
-            path: root.to_path_buf(),
-            source,
-        })?
+        .map_err(|source| read_error(root.to_path_buf(), source))?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.is_dir() && path.join("Bookmarks").is_file())
@@ -273,15 +285,20 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
     })
 }
 
+fn read_error(path: PathBuf, source: std::io::Error) -> ScanError {
+    if source.kind() == std::io::ErrorKind::PermissionDenied {
+        ScanError::PermissionDenied(path)
+    } else {
+        ScanError::Read { path, source }
+    }
+}
+
 fn read_profile(
     profile: &str,
     profile_name: Option<&str>,
     path: &Path,
 ) -> Result<WalkResult, ScanError> {
-    let text = fs::read_to_string(path).map_err(|source| ScanError::Read {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let text = fs::read_to_string(path).map_err(|source| read_error(path.to_path_buf(), source))?;
     let value: Value = serde_json::from_str(&text).map_err(|source| ScanError::Json {
         path: path.to_path_buf(),
         source,
@@ -577,6 +594,13 @@ mod tests {
                 }
             }
         })
+    }
+
+    #[test]
+    fn permission_errors_have_remediation() {
+        let error = ScanError::PermissionDenied(PathBuf::from("/protected/Chrome"));
+        assert!(error.remediation().is_some());
+        assert!(error.to_string().contains("完全磁盘访问权限"));
     }
 
     #[test]

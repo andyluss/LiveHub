@@ -1724,12 +1724,8 @@ fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()
             Ok(())
         }
         "update" => {
-            let options = command_options(
-                rest,
-                &["status", "tag", "collection"],
-                &[],
-                "bookmarks",
-            )?;
+            let options =
+                command_options(rest, &["status", "tag", "collection"], &[], "bookmarks")?;
             if options.positionals.is_empty() {
                 bail!("bookmarks update requires at least one bookmark id");
             }
@@ -1763,10 +1759,7 @@ fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()
             if options.positionals.is_empty() {
                 bail!("bookmarks promote requires at least one bookmark id");
             }
-            let value = client.rpc(
-                "bookmarks.promote",
-                json!({ "ids": options.positionals }),
-            )?;
+            let value = client.rpc("bookmarks.promote", json!({ "ids": options.positionals }))?;
             if global.json {
                 output::print_json(&value)
             } else {
@@ -1778,7 +1771,9 @@ fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()
                 {
                     println!(
                         "{} -> {} {}",
-                        item.get("bookmark_id").and_then(Value::as_str).unwrap_or("?"),
+                        item.get("bookmark_id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("?"),
                         item.get("item_id").and_then(Value::as_str).unwrap_or("?"),
                         item.get("title").and_then(Value::as_str).unwrap_or("")
                     );
