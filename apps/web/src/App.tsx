@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import BlockEditor from "./BlockEditor";
+import CollectionPicker from "./CollectionPicker";
 import ItemMedia from "./ItemMedia";
 import BoardView, { type BoardGroupBy } from "./BoardView";
 import {
@@ -2012,18 +2013,12 @@ export default function App() {
                   placeholder="rust, local-first"
                 />
                 <label htmlFor="collections">集合（逗号分隔）</label>
-                <input
+                <CollectionPicker
                   id="collections"
                   value={collectionsText}
-                  onChange={(event) => setCollectionsText(event.target.value)}
-                  placeholder="reading, work"
-                  list="collection-options"
+                  options={collectionsList}
+                  onChange={setCollectionsText}
                 />
-                <datalist id="collection-options">
-                  {collectionsList.map((collection) => (
-                    <option key={collection.name} value={collection.name} />
-                  ))}
-                </datalist>
                 <label>关系</label>
                 <div className="relation-editor">
                   {editingRelations.length === 0 ? (
@@ -2323,65 +2318,6 @@ export default function App() {
           )}
 
 
-          <div className="divider" />
-
-          <h3>集合</h3>
-          <form className="collection-create" onSubmit={handleCreateCollection}>
-            <input
-              value={newCollection}
-              onChange={(event) => {
-                setNewCollection(event.target.value);
-                setCollectionError(null);
-              }}
-              placeholder="新集合名称"
-              aria-label="新集合名称"
-              aria-invalid={collectionError ? true : undefined}
-              aria-describedby={collectionError ? "collection-error" : undefined}
-            />
-            <button type="submit" disabled={busy || !newCollection.trim()}>
-              创建
-            </button>
-            {collectionError ? (
-              <p id="collection-error" className="collection-error" role="alert">
-                {collectionError}
-              </p>
-            ) : null}
-          </form>
-          <div className="collection-list">
-            {collectionsList.length === 0 ? (
-              <p className="hint">还没有集合。</p>
-            ) : (
-              collectionsList.map((collection) => {
-                const count = collectionTotals[collection.name] ?? 0;
-                return (
-                  <div className="collection-row" key={collection.id}>
-                    <span className="collection-label">
-                      <span className="collection-name">{collection.name}</span>
-                      <span className="collection-count" aria-label={`${count} 个条目`}>
-                        {count}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => void handleRenameCollection(collection)}
-                      disabled={busy}
-                    >
-                      改名
-                    </button>
-                    <button
-                      type="button"
-                      className="small danger"
-                      onClick={() => void handleDeleteCollection(collection)}
-                      disabled={busy}
-                    >
-                      删除
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
         </aside>
 
         <main className="panel main">
@@ -2899,6 +2835,65 @@ export default function App() {
         </main>
 
         <div className="activity-column">
+          <section className="panel collection-panel" aria-label="集合">
+          <h3>集合</h3>
+          <form className="collection-create" onSubmit={handleCreateCollection}>
+            <input
+              value={newCollection}
+              onChange={(event) => {
+                setNewCollection(event.target.value);
+                setCollectionError(null);
+              }}
+              placeholder="新集合名称"
+              aria-label="新集合名称"
+              aria-invalid={collectionError ? true : undefined}
+              aria-describedby={collectionError ? "collection-error" : undefined}
+            />
+            <button type="submit" disabled={busy || !newCollection.trim()}>
+              创建
+            </button>
+            {collectionError ? (
+              <p id="collection-error" className="collection-error" role="alert">
+                {collectionError}
+              </p>
+            ) : null}
+          </form>
+          <div className="collection-list">
+            {collectionsList.length === 0 ? (
+              <p className="hint">还没有集合。</p>
+            ) : (
+              collectionsList.map((collection) => {
+                const count = collectionTotals[collection.name] ?? 0;
+                return (
+                  <div className="collection-row" key={collection.id}>
+                    <span className="collection-label">
+                      <span className="collection-name">{collection.name}</span>
+                      <span className="collection-count" aria-label={`${count} 个条目`}>
+                        {count}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void handleRenameCollection(collection)}
+                      disabled={busy}
+                    >
+                      改名
+                    </button>
+                    <button
+                      type="button"
+                      className="small danger"
+                      onClick={() => void handleDeleteCollection(collection)}
+                      disabled={busy}
+                    >
+                      删除
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+          </section>
         <button
           type="button"
           className="utility-trigger data-trigger"

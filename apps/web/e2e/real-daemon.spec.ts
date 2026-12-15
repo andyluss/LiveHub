@@ -199,6 +199,31 @@ test.describe("real daemon", () => {
     await expect(page.getByText("Editing bar updated")).toBeVisible();
   });
 
+  test("moves collections to the right rail and opens a roomy picker", async ({ page }) => {
+    await page.goto(baseURL);
+    await page.getByLabel("新集合名称").fill("picker-e2e");
+    await page.getByRole("button", { name: "创建", exact: true }).click();
+    const panel = page.locator(".activity-column .collection-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.locator(".collection-row").filter({ hasText: "picker-e2e" })).toBeVisible();
+    await expect(page.locator(".capture .collection-row")).toHaveCount(0);
+
+    await page.locator("#title").fill("Picker item");
+    await page.getByRole("button", { name: "保存条目" }).click();
+    const card = page.locator(".item").filter({ hasText: "Picker item" });
+    await card.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.locator("#collections").click();
+    const picker = page.locator(".collection-picker-panel");
+    await expect(picker).toBeVisible();
+    const box = await picker.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(300);
+    await picker.getByRole("checkbox", { name: "picker-e2e" }).check();
+    await expect(page.locator("#collections")).toHaveValue("picker-e2e");
+    await picker.getByRole("button", { name: "完成" }).click();
+    await page.locator("#capture-form").getByRole("button", { name: "保存修改" }).first().click();
+    await expect(card).toContainText("picker-e2e");
+  });
+
   test("opens detailed capture with metadata and relations", async ({ page }) => {
     await page.goto(baseURL);
     await page.locator("#title").fill("Detailed capture target");
