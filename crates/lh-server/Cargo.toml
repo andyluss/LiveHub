@@ -17,6 +17,7 @@ ureq = { version = "3", features = ["json"] }
 serde_json.workspace = true
 lh-app = { path = "../lh-app" }
 lh-index-tantivy = { path = "../lh-index-tantivy" }
+lh-plugin = { path = "../lh-plugin" }
 lh-store-sqlite = { path = "../lh-store-sqlite" }
 rand.workspace = true
 tokio.workspace = true

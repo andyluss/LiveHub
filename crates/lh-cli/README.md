@@ -62,6 +62,11 @@ livehub views create --name '本周阅读' --query 'tag:reading' --layout table
 livehub assets upload ./photo.png
 livehub assets download <asset-id> ./photo.png
 
+# 声明式插件与 Chrome 书签只读扫描
+livehub plugins list
+livehub bookmarks scan
+livehub bookmarks scan --root "/path/to/Chrome/User Data"
+
 # 审计、备份、导入导出
 livehub audit verify
 livehub audit checkpoint --note 'before migration'

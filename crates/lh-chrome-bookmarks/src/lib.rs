@@ -1,0 +1,531 @@
+//! Read-only Chrome profile bookmark discovery and reporting.
+#![forbid(unsafe_code)]
+
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+const CHROME_EPOCH_UNIX_SECONDS: i64 = 11_644_473_600;
+const MAX_DUPLICATE_GROUPS: usize = 50;
+
+#[derive(Debug, Error)]
+pub enum ScanError {
+    #[error("Chrome bookmarks root was not found: {0}")]
+    RootNotFound(PathBuf),
+    #[error("no Chrome profiles with a Bookmarks file were found under {0}")]
+    NoProfiles(PathBuf),
+    #[error("failed to read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("Bookmarks file is not valid JSON ({path}): {source}")]
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScanReport {
+    pub root: String,
+    pub scanned_at: String,
+    pub profiles: Vec<ProfileReport>,
+    pub total_bookmarks: usize,
+    pub total_folders: usize,
+    pub unique_urls: usize,
+    pub duplicate_url_groups: usize,
+    pub duplicate_occurrences: usize,
+    pub duplicate_groups: Vec<DuplicateGroup>,
+    pub protocols: BTreeMap<String, usize>,
+    pub flagged_protocols: Vec<String>,
+    pub date_added_min: Option<String>,
+    pub date_added_max: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProfileReport {
+    pub profile: String,
+    pub display_name: Option<String>,
+    pub source: String,
+    pub bookmarks: usize,
+    pub folders: usize,
+    pub roots: BTreeMap<String, usize>,
+    pub folder_list: Vec<FolderReport>,
+    pub protocols: BTreeMap<String, usize>,
+    pub duplicate_url_groups: usize,
+    pub flagged_protocols: Vec<String>,
+    pub date_added_min: Option<String>,
+    pub date_added_max: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FolderReport {
+    pub root: String,
+    pub path: Vec<String>,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DuplicateGroup {
+    pub url: String,
+    pub count: usize,
+    pub profiles: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct BookmarkEntry {
+    profile: String,
+    url: String,
+    date_added: Option<String>,
+}
+
+#[derive(Default)]
+struct WalkResult {
+    bookmarks: Vec<BookmarkEntry>,
+    folders: Vec<FolderReport>,
+    roots: BTreeMap<String, usize>,
+    warnings: Vec<String>,
+}
+
+pub fn default_chrome_root() -> Option<PathBuf> {
+    if let Ok(value) = std::env::var("LIVEHUB_CHROME_ROOT") {
+        if !value.trim().is_empty() {
+            return Some(PathBuf::from(value));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let root = {
+        let home = std::env::var_os("HOME")?;
+        Some(
+            PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("Google")
+                .join("Chrome"),
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let root = {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join(".config").join("google-chrome"))
+    };
+    #[cfg(target_os = "windows")]
+    let root = {
+        let local = std::env::var_os("LOCALAPPDATA")?;
+        Some(
+            PathBuf::from(local)
+                .join("Google")
+                .join("Chrome")
+                .join("User Data"),
+        )
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let root = None;
+    root
+}
+
+pub fn scan_default() -> Result<ScanReport, ScanError> {
+    let root = default_chrome_root().ok_or_else(|| {
+        ScanError::RootNotFound(PathBuf::from(
+            "could not determine a Chrome user data directory",
+        ))
+    })?;
+    scan_root(&root)
+}
+
+pub fn scan_root(root: &Path) -> Result<ScanReport, ScanError> {
+    if !root.is_dir() {
+        return Err(ScanError::RootNotFound(root.to_path_buf()));
+    }
+    let local_state = read_local_state(root);
+    let mut profile_paths = fs::read_dir(root)
+        .map_err(|source| ScanError::Read {
+            path: root.to_path_buf(),
+            source,
+        })?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir() && path.join("Bookmarks").is_file())
+        .collect::<Vec<_>>();
+    profile_paths.sort();
+
+    let mut profiles = Vec::new();
+    let mut all_entries = Vec::new();
+    let mut warnings = Vec::new();
+    for profile_path in profile_paths {
+        let profile = profile_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("unknown")
+            .to_owned();
+        let bookmarks_path = profile_path.join("Bookmarks");
+        let display_name = local_state
+            .get("profile")
+            .and_then(|value| value.get("info_cache"))
+            .and_then(|value| value.get(&profile))
+            .and_then(|value| value.get("name"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let report = match read_profile(&profile, &bookmarks_path) {
+            Ok(result) => {
+                let mut report =
+                    summarize_profile(&profile, display_name, result, &mut all_entries);
+                report.warnings.shrink_to_fit();
+                report
+            }
+            Err(error) => {
+                warnings.push(format!("{profile}: {error}"));
+                continue;
+            }
+        };
+        profiles.push(report);
+    }
+
+    if profiles.is_empty() {
+        return Err(ScanError::NoProfiles(root.to_path_buf()));
+    }
+
+    let duplicate_groups = duplicate_groups(&all_entries);
+    let duplicate_url_groups = duplicate_groups.len();
+    let duplicate_occurrences = duplicate_groups.iter().map(|group| group.count).sum();
+    let mut protocols = BTreeMap::new();
+    let mut date_min: Option<String> = None;
+    let mut date_max: Option<String> = None;
+    for entry in &all_entries {
+        *protocols.entry(protocol_of(&entry.url)).or_insert(0) += 1;
+        if let Some(date) = &entry.date_added {
+            date_min = Some(match date_min.take() {
+                Some(current) if current <= *date => current,
+                _ => date.clone(),
+            });
+            date_max = Some(match date_max.take() {
+                Some(current) if current >= *date => current,
+                _ => date.clone(),
+            });
+        }
+    }
+    let flagged_protocols = protocols
+        .keys()
+        .filter(|protocol| !matches!(protocol.as_str(), "http" | "https"))
+        .cloned()
+        .collect::<Vec<_>>();
+    let total_folders = profiles.iter().map(|profile| profile.folders).sum();
+    let total_bookmarks = all_entries.len();
+    let duplicate_groups = duplicate_groups
+        .into_iter()
+        .take(MAX_DUPLICATE_GROUPS)
+        .collect();
+
+    Ok(ScanReport {
+        root: root.display().to_string(),
+        scanned_at: now_rfc3339(),
+        profiles,
+        total_bookmarks,
+        total_folders,
+        unique_urls: unique_url_count(&all_entries),
+        duplicate_url_groups,
+        duplicate_occurrences,
+        duplicate_groups,
+        protocols,
+        flagged_protocols,
+        date_added_min: date_min,
+        date_added_max: date_max,
+        warnings,
+    })
+}
+
+fn read_profile(profile: &str, path: &Path) -> Result<WalkResult, ScanError> {
+    let text = fs::read_to_string(path).map_err(|source| ScanError::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let value: Value = serde_json::from_str(&text).map_err(|source| ScanError::Json {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let mut result = WalkResult::default();
+    let roots = value.get("roots").and_then(Value::as_object);
+    let Some(roots) = roots else {
+        result
+            .warnings
+            .push("Bookmarks file has no roots object".to_owned());
+        return Ok(result);
+    };
+    for (root_key, node) in roots {
+        let before = result.bookmarks.len();
+        walk_node(node, root_key, &mut Vec::new(), profile, &mut result);
+        result
+            .roots
+            .insert(root_key.clone(), result.bookmarks.len() - before);
+    }
+    Ok(result)
+}
+
+fn walk_node(
+    node: &Value,
+    root_key: &str,
+    path: &mut Vec<String>,
+    profile: &str,
+    result: &mut WalkResult,
+) {
+    match node.get("type").and_then(Value::as_str) {
+        Some("url") => {
+            let Some(url) = node.get("url").and_then(Value::as_str) else {
+                result.warnings.push(format!(
+                    "url node without url in {}: {}",
+                    root_key,
+                    node.get("name").and_then(Value::as_str).unwrap_or("?")
+                ));
+                return;
+            };
+            result.bookmarks.push(BookmarkEntry {
+                profile: profile.to_owned(),
+                url: url.to_owned(),
+                date_added: parse_chrome_time(node.get("date_added")),
+            });
+        }
+        Some("folder") => {
+            let name = node
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or("未命名文件夹")
+                .to_owned();
+            path.push(name);
+            let before = result.bookmarks.len();
+            if let Some(children) = node.get("children").and_then(Value::as_array) {
+                for child in children {
+                    walk_node(child, root_key, path, profile, result);
+                }
+            }
+            let count = result.bookmarks.len() - before;
+            result.folders.push(FolderReport {
+                root: root_key.to_owned(),
+                path: path.clone(),
+                count,
+            });
+            path.pop();
+        }
+        Some(other) => result
+            .warnings
+            .push(format!("unknown bookmark node type in {root_key}: {other}")),
+        None => result
+            .warnings
+            .push(format!("bookmark node without type in {root_key}")),
+    }
+}
+
+fn summarize_profile(
+    profile: &str,
+    display_name: Option<String>,
+    result: WalkResult,
+    all_entries: &mut Vec<BookmarkEntry>,
+) -> ProfileReport {
+    let mut protocols = BTreeMap::new();
+    let mut date_min: Option<String> = None;
+    let mut date_max: Option<String> = None;
+    for entry in &result.bookmarks {
+        *protocols.entry(protocol_of(&entry.url)).or_insert(0) += 1;
+        if let Some(date) = &entry.date_added {
+            date_min = Some(match date_min.take() {
+                Some(current) if current <= *date => current,
+                _ => date.clone(),
+            });
+            date_max = Some(match date_max.take() {
+                Some(current) if current >= *date => current,
+                _ => date.clone(),
+            });
+        }
+    }
+    let flagged_protocols = protocols
+        .keys()
+        .filter(|protocol| !matches!(protocol.as_str(), "http" | "https"))
+        .cloned()
+        .collect::<Vec<_>>();
+    let duplicate_url_groups = duplicate_groups(&result.bookmarks).len();
+    let bookmarks = result.bookmarks.len();
+    all_entries.extend(result.bookmarks);
+    ProfileReport {
+        profile: profile.to_owned(),
+        display_name,
+        source: "chrome-json".to_owned(),
+        bookmarks,
+        folders: result.folders.len(),
+        roots: result.roots,
+        folder_list: result.folders,
+        protocols,
+        duplicate_url_groups,
+        flagged_protocols,
+        date_added_min: date_min,
+        date_added_max: date_max,
+        warnings: result.warnings,
+    }
+}
+
+fn read_local_state(root: &Path) -> Value {
+    fs::read_to_string(root.join("Local State"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn duplicate_groups(entries: &[BookmarkEntry]) -> Vec<DuplicateGroup> {
+    let mut by_url: HashMap<&str, Vec<&BookmarkEntry>> = HashMap::new();
+    for entry in entries {
+        by_url.entry(entry.url.as_str()).or_default().push(entry);
+    }
+    let mut groups = by_url
+        .into_iter()
+        .filter(|(_, entries)| entries.len() > 1)
+        .map(|(url, entries)| {
+            let mut profiles = entries
+                .iter()
+                .map(|entry| entry.profile.as_str())
+                .collect::<Vec<_>>();
+            profiles.sort_unstable();
+            profiles.dedup();
+            DuplicateGroup {
+                url: redact_url(url),
+                count: entries.len(),
+                profiles: profiles.into_iter().map(str::to_owned).collect(),
+            }
+        })
+        .collect::<Vec<_>>();
+    groups.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.url.cmp(&b.url)));
+    groups
+}
+
+fn unique_url_count(entries: &[BookmarkEntry]) -> usize {
+    entries
+        .iter()
+        .map(|entry| entry.url.as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
+
+fn protocol_of(url: &str) -> String {
+    let lower = url.trim().to_ascii_lowercase();
+    lower
+        .split_once(':')
+        .map(|(protocol, _)| protocol.trim())
+        .filter(|protocol| !protocol.is_empty())
+        .unwrap_or("unknown")
+        .to_owned()
+}
+
+fn redact_url(url: &str) -> String {
+    match url.split_once('?') {
+        Some((base, _)) => format!("{base}?<redacted>"),
+        None => match url.split_once('#') {
+            Some((base, _)) => format!("{base}#<redacted>"),
+            None => url.to_owned(),
+        },
+    }
+}
+
+fn parse_chrome_time(value: Option<&Value>) -> Option<String> {
+    let value = value?;
+    let micros = value
+        .as_i64()
+        .or_else(|| value.as_str().and_then(|text| text.parse::<i64>().ok()))?;
+    if micros <= 0 {
+        return None;
+    }
+    let unix_seconds = micros / 1_000_000 - CHROME_EPOCH_UNIX_SECONDS;
+    OffsetDateTime::from_unix_timestamp(unix_seconds)
+        .ok()
+        .and_then(|date| date.format(&Rfc3339).ok())
+}
+
+fn now_rfc3339() -> String {
+    OffsetDateTime::now_utc()
+        .format(&Rfc3339)
+        .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile_json() -> Value {
+        serde_json::json!({
+            "roots": {
+                "bookmark_bar": {
+                    "type": "folder",
+                    "name": "Bookmarks bar",
+                    "children": [
+                        {
+                            "type": "folder",
+                            "name": "Design",
+                            "children": [
+                                {"type": "url", "name": "A", "url": "https://example.com/a", "date_added": "13350000000000000"},
+                                {"type": "url", "name": "A duplicate", "url": "https://example.com/a"}
+                            ]
+                        },
+                        {"type": "url", "name": "Script", "url": "javascript:alert(1)"}
+                    ]
+                },
+                "other": {
+                    "type": "folder",
+                    "name": "Other bookmarks",
+                    "children": [{"type": "url", "name": "B", "url": "https://example.com/b"}]
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn scans_profiles_folders_and_duplicates() {
+        let root = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(root.path().join("Default")).expect("profile");
+        fs::create_dir_all(root.path().join("Profile 1")).expect("profile");
+        fs::write(
+            root.path().join("Default/Bookmarks"),
+            serde_json::to_string(&profile_json()).expect("json"),
+        )
+        .expect("write");
+        fs::write(
+            root.path().join("Profile 1/Bookmarks"),
+            serde_json::to_string(&profile_json()).expect("json"),
+        )
+        .expect("write");
+        fs::write(
+            root.path().join("Local State"),
+            serde_json::json!({"profile":{"info_cache":{"Default":{"name":"Personal"}}}})
+                .to_string(),
+        )
+        .expect("local state");
+
+        let report = scan_root(root.path()).expect("scan");
+        assert_eq!(report.profiles.len(), 2);
+        assert_eq!(report.total_bookmarks, 8);
+        assert_eq!(report.unique_urls, 3);
+        assert_eq!(report.duplicate_url_groups, 3);
+        assert_eq!(report.duplicate_occurrences, 8);
+        assert_eq!(report.protocols.get("https"), Some(&6));
+        assert_eq!(report.protocols.get("javascript"), Some(&2));
+        assert!(report.flagged_protocols.contains(&"javascript".to_owned()));
+        let default = report
+            .profiles
+            .iter()
+            .find(|profile| profile.profile == "Default")
+            .expect("default");
+        assert_eq!(default.display_name.as_deref(), Some("Personal"));
+        assert_eq!(default.bookmarks, 4);
+        assert_eq!(default.folders, 3);
+        assert!(
+            default
+                .folder_list
+                .iter()
+                .any(|folder| folder.path == ["Bookmarks bar", "Design"] && folder.count == 2)
+        );
+    }
+}

@@ -711,6 +711,110 @@ export async function importSnapshot(file: File): Promise<{
   return (await response.json()) as { items: number; events: number };
 }
 
+
+
+export type PluginCapability = {
+  id: string;
+  label: string;
+  description: string;
+};
+
+export type PluginAction = {
+  id: string;
+  label: string;
+  capability: string;
+  handler: string;
+};
+
+export type PluginView = {
+  id: string;
+  label: string;
+  location: string;
+  action?: string;
+  description: string;
+};
+
+export type PluginManifest = {
+  schema_version: number;
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  capabilities: PluginCapability[];
+  actions: PluginAction[];
+  views: PluginView[];
+};
+
+export type PluginCatalog = {
+  plugins: PluginManifest[];
+  errors: { plugin: string; error: string }[];
+};
+
+export type ChromeBookmarkDuplicateGroup = {
+  url: string;
+  count: number;
+  profiles: string[];
+};
+
+export type ChromeBookmarkFolderReport = {
+  root: string;
+  path: string[];
+  count: number;
+};
+
+export type ChromeBookmarkProfileReport = {
+  profile: string;
+  display_name: string | null;
+  source: string;
+  bookmarks: number;
+  folders: number;
+  roots: Record<string, number>;
+  folder_list: ChromeBookmarkFolderReport[];
+  protocols: Record<string, number>;
+  duplicate_url_groups: number;
+  flagged_protocols: string[];
+  date_added_min: string | null;
+  date_added_max: string | null;
+  warnings: string[];
+};
+
+export type ChromeBookmarkScanReport = {
+  root: string;
+  scanned_at: string;
+  profiles: ChromeBookmarkProfileReport[];
+  total_bookmarks: number;
+  total_folders: number;
+  unique_urls: number;
+  duplicate_url_groups: number;
+  duplicate_occurrences: number;
+  duplicate_groups: ChromeBookmarkDuplicateGroup[];
+  protocols: Record<string, number>;
+  flagged_protocols: string[];
+  date_added_min: string | null;
+  date_added_max: string | null;
+  warnings: string[];
+};
+
+export async function listPlugins(): Promise<PluginCatalog> {
+  const result = await rpc<PluginCatalog | null>("plugins.list", {});
+  return {
+    plugins: Array.isArray(result?.plugins) ? result.plugins : [],
+    errors: Array.isArray(result?.errors) ? result.errors : [],
+  };
+}
+
+export function runPluginAction<T>(
+  pluginId: string,
+  action: string,
+  params: Record<string, unknown> = {},
+): Promise<{ plugin_id: string; action: string; result: T }> {
+  return rpc("plugins.run", {
+    plugin_id: pluginId,
+    action,
+    params,
+  });
+}
+
 export function formatDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {

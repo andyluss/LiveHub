@@ -17,6 +17,8 @@ rand.workspace = true
 ureq = { version = "3", features = ["json"] }
 lh-app = { path = "../lh-app" }
 lh-blocks = { path = "../lh-blocks" }
+lh-chrome-bookmarks = { path = "../lh-chrome-bookmarks" }
+lh-plugin = { path = "../lh-plugin" }
 lh-domain = { path = "../lh-domain" }
 lh-ports = { path = "../lh-ports" }
 serde.workspace = true

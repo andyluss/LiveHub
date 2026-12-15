@@ -3,7 +3,9 @@
 > 状态：Proposed（2026-12-15）  
 > 优先级：P1  
 > 依赖：[P-007](007-import-connectors.md)  
-> 关联：[API 参考](../api.md) · [当前可用](../01-当前可用.md) · [规则中心](../../rules/README.md) · [P-001](001-event-upcasting.md)
+> 关联：[API 参考](../api.md) · [当前可用](../01-当前可用.md) · [规则中心](../../rules/README.md) · [P-001](001-event-upcasting.md) · [ADR-0013](../adr/0013-declarative-plugins-first.md)
+
+> 实施记录（2026-12-15）：Phase 1 的只读扫描（Chrome `Bookmarks` JSON，多 profile）与声明式插件入口已落地；HTML 兜底、暂存库、分类和提升尚未实现。
 
 ## 结论
 

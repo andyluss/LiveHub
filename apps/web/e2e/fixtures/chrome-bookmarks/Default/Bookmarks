@@ -1,0 +1,1 @@
+{"roots":{"bookmark_bar":{"type":"folder","name":"Bookmarks bar","children":[{"type":"folder","name":"Design","children":[{"type":"url","name":"A","url":"https://example.com/a?token=secret","date_added":"13350000000000000"},{"type":"url","name":"A2","url":"https://example.com/a?token=secret"}]},{"type":"url","name":"Script","url":"javascript:alert(1)"}]}}}

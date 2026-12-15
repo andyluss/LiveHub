@@ -73,6 +73,20 @@ cargo build -p lh-cli --release
 
 默认从 `vault/session-token` 读取 token；也支持 `--url` / `--vault` / `--token` 和环境变量 `LIVEHUB_URL` / `LIVEHUB_VAULT` / `LIVEHUB_TOKEN`。完整用法见 [CLI 文档](crates/lh-cli/README.md)。
 
+## 插件
+
+当前提供声明式插件入口：插件目录位于 `extensions/`（可用 `LIVEHUB_PLUGINS_DIR` 覆盖），清单声明能力、动作和视图；宿主只执行已实现的动作，不执行任意插件代码。
+
+内置「Chrome 书签」插件可只读扫描本机所有 Chrome profile 的 `Bookmarks` JSON，输出 profile、文件夹、重复 URL 与协议报告。Web 右栏有插件入口，也可用 CLI：
+
+```bash
+livehub plugins list
+livehub bookmarks scan
+livehub bookmarks scan --root "/path/to/Chrome/User Data"
+```
+
+当前不写入 vault；详细清单与限制见 [extensions/README.md](extensions/README.md)，架构决策见 [ADR-0013](docs/adr/0013-declarative-plugins-first.md)。
+
 ## API 速查
 
 ```bash

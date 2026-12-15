@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "chrome-bookmarks",
+  "name": "Chrome 书签",
+  "version": "0.1.0",
+  "description": "只读扫描本机所有 Chrome profile 的书签，先报告 profile、文件夹、重复 URL 与异常协议；当前版本不写入 vault。",
+  "capabilities": [
+    {
+      "id": "fs.read.chrome-bookmarks",
+      "label": "只读 Chrome 书签文件",
+      "description": "读取 Chrome 用户目录下各 profile 的 Bookmarks JSON 与 Local State 显示名；不联网、不修改 Chrome 文件。"
+    }
+  ],
+  "actions": [
+    {
+      "id": "scan",
+      "label": "只读扫描 Chrome 书签",
+      "capability": "fs.read.chrome-bookmarks",
+      "handler": "builtin:chrome-bookmarks.scan"
+    }
+  ],
+  "views": [
+    {
+      "id": "chrome-bookmarks",
+      "label": "Chrome 书签",
+      "location": "right-rail",
+      "action": "scan",
+      "description": "查看本机 Chrome profile 书签的只读扫描报告。"
+    }
+  ]
+}

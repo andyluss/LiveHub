@@ -110,6 +110,8 @@ fn run() -> Result<()> {
         "export" => cmd_export(rest, &global, &client),
         "import" => cmd_import(rest, &global, &client),
         "request" => cmd_request(rest, &global, &client),
+        "plugins" => cmd_plugins(rest, &global, &client),
+        "bookmarks" => cmd_bookmarks(rest, &global, &client),
         "sync" => cmd_sync(rest, &global, &client),
         "rss" => cmd_rss(rest, &global, &client),
         "reindex" => cmd_reindex(rest, &global, &client),
@@ -513,6 +515,8 @@ LiveHub CLI {VERSION}
   audit verify|checkpoint|list
   backups list|create|inspect
   export, import, request
+  plugins list|run
+  bookmarks scan
   sync status|pack|peers|push|pull|apply-pack
   rss, reindex, reindex-status, reindex-cancel
   help <命令>
@@ -565,6 +569,8 @@ fn print_command_help(topic: &str) {
             "livehub sync status|pack [--since N]|peers|push <id>|pull <url> <token> [--since N] [--policy POLICY]|apply-pack <file> [--policy POLICY]"
         }
         "rss" => "livehub rss <url>",
+        "plugins" => "livehub plugins list|run <plugin> <action> [params-json]",
+        "bookmarks" => "livehub bookmarks scan [--root PATH]",
         _ => "未知命令。运行 `livehub help` 查看命令列表。",
     };
     println!("{text}");
@@ -1483,6 +1489,227 @@ fn cmd_reindex(args: &[String], global: &Global, client: &Client) -> Result<()> 
     } else {
         println!("{}", serde_json::to_string_pretty(&value)?);
         Ok(())
+    }
+}
+
+fn cmd_plugins(args: &[String], global: &Global, client: &Client) -> Result<()> {
+    let Some(sub) = args.first() else {
+        print_command_help("plugins");
+        return Ok(());
+    };
+    let rest = &args[1..];
+    match sub.as_str() {
+        "list" => {
+            let options = ensure_help(rest, "plugins")?;
+            ensure_no_positionals(&options, "plugins list")?;
+            let value = client.rpc("plugins.list", json!({}))?;
+            if global.json {
+                return output::print_json(&value);
+            }
+            for error in value
+                .get("errors")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                println!(
+                    "load error: {}: {}",
+                    error.get("plugin").and_then(Value::as_str).unwrap_or("?"),
+                    error.get("error").and_then(Value::as_str).unwrap_or("?")
+                );
+            }
+            for plugin in value
+                .get("plugins")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                println!(
+                    "{}  {}  {}",
+                    plugin.get("id").and_then(Value::as_str).unwrap_or("?"),
+                    plugin.get("name").and_then(Value::as_str).unwrap_or("?"),
+                    plugin.get("version").and_then(Value::as_str).unwrap_or("?")
+                );
+                for capability in plugin
+                    .get("capabilities")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    println!(
+                        "  capability: {} — {}",
+                        capability.get("id").and_then(Value::as_str).unwrap_or("?"),
+                        capability
+                            .get("label")
+                            .and_then(Value::as_str)
+                            .unwrap_or("?")
+                    );
+                }
+                for action in plugin
+                    .get("actions")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    println!(
+                        "  action: {} — {}",
+                        action.get("id").and_then(Value::as_str).unwrap_or("?"),
+                        action.get("label").and_then(Value::as_str).unwrap_or("?")
+                    );
+                }
+            }
+            Ok(())
+        }
+        "run" => {
+            let options = command_options(rest, &["params"], &[], "plugins")?;
+            if options.positionals.len() < 2 {
+                bail!("plugins run requires <plugin> <action> [params-json]");
+            }
+            let raw = if options.positionals.len() > 2 {
+                options.positionals[2..].join(" ")
+            } else if let Some(params) = options.one("params") {
+                params.to_owned()
+            } else {
+                "{}".to_owned()
+            };
+            let params: Value = serde_json::from_str(&raw).context("params must be valid JSON")?;
+            let value = client.rpc(
+                "plugins.run",
+                json!({
+                    "plugin_id": options.positionals[0],
+                    "action": options.positionals[1],
+                    "params": params,
+                }),
+            )?;
+            output::print_json(&value)
+        }
+        other => bail!("unknown plugins command `{other}`"),
+    }
+}
+
+fn cmd_bookmarks(args: &[String], global: &Global, client: &Client) -> Result<()> {
+    let Some(sub) = args.first() else {
+        print_command_help("bookmarks");
+        return Ok(());
+    };
+    let rest = &args[1..];
+    match sub.as_str() {
+        "scan" => {
+            let options = command_options(rest, &["root"], &[], "bookmarks")?;
+            ensure_no_positionals(&options, "bookmarks scan")?;
+            let mut params = Map::new();
+            if let Some(root) = options.one("root") {
+                params.insert("root".to_owned(), Value::String(root.to_owned()));
+            }
+            let value = client.rpc(
+                "plugins.run",
+                json!({
+                    "plugin_id": "chrome-bookmarks",
+                    "action": "scan",
+                    "params": Value::Object(params),
+                }),
+            )?;
+            if global.json {
+                return output::print_json(&value);
+            }
+            print_scan_report(
+                value
+                    .get("result")
+                    .ok_or_else(|| anyhow!("plugin run returned no result"))?,
+            );
+            Ok(())
+        }
+        other => bail!("unknown bookmarks command `{other}`"),
+    }
+}
+
+fn print_scan_report(report: &Value) {
+    println!(
+        "root: {}",
+        report.get("root").and_then(Value::as_str).unwrap_or("?")
+    );
+    println!(
+        "bookmarks: {}  unique URLs: {}  duplicate groups: {}  folders: {}",
+        report
+            .get("total_bookmarks")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        report
+            .get("unique_urls")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        report
+            .get("duplicate_url_groups")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        report
+            .get("total_folders")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    );
+    for profile in report
+        .get("profiles")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        println!(
+            "profile {} ({}) — {} bookmarks, {} folders",
+            profile
+                .get("profile")
+                .and_then(Value::as_str)
+                .unwrap_or("?"),
+            profile
+                .get("display_name")
+                .and_then(Value::as_str)
+                .unwrap_or("-"),
+            profile
+                .get("bookmarks")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            profile.get("folders").and_then(Value::as_u64).unwrap_or(0)
+        );
+    }
+    if let Some(protocols) = report.get("protocols").and_then(Value::as_object) {
+        let summary = protocols
+            .iter()
+            .map(|(protocol, count)| format!("{protocol}={count}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!("protocols: {summary}");
+    }
+    if let Some(flagged) = report.get("flagged_protocols").and_then(Value::as_array) {
+        if !flagged.is_empty() {
+            println!(
+                "flagged protocols: {}",
+                flagged
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+    }
+    for group in report
+        .get("duplicate_groups")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(10)
+    {
+        println!(
+            "duplicate x{}: {}",
+            group.get("count").and_then(Value::as_u64).unwrap_or(0),
+            group.get("url").and_then(Value::as_str).unwrap_or("?")
+        );
+    }
+    for warning in report
+        .get("warnings")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        eprintln!("warning: {}", warning.as_str().unwrap_or("?"));
     }
 }
 

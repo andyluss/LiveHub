@@ -33,6 +33,8 @@ test.describe("real daemon", () => {
         LIVEHUB_VAULT: vault,
         LIVEHUB_WEB_DIR: path.resolve("dist"),
         LIVEHUB_ADDR: `127.0.0.1:${port}`,
+        LIVEHUB_PLUGINS_DIR: path.resolve("../../extensions"),
+        LIVEHUB_CHROME_ROOT: path.resolve("e2e/fixtures/chrome-bookmarks"),
         RUST_LOG: "warn",
       },
       stdio: "ignore",
@@ -40,10 +42,20 @@ test.describe("real daemon", () => {
     await waitForHealth();
   });
 
-  test.afterAll(() => {
-    daemon?.kill("SIGTERM");
+  test.afterAll(async () => {
+    const process = daemon;
     daemon = null;
-    rmSync(vault, { recursive: true, force: true });
+    if (process && process.exitCode === null) {
+      process.kill("SIGTERM");
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 3_000);
+        process.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    rmSync(vault, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   test("creates an item through the capture form", async ({ page }) => {
@@ -222,6 +234,22 @@ test.describe("real daemon", () => {
     await picker.getByRole("button", { name: "完成" }).click();
     await page.locator("#capture-form").getByRole("button", { name: "保存修改" }).first().click();
     await expect(card).toContainText("picker-e2e");
+  });
+
+  test("opens the declarative Chrome bookmarks plugin and shows a read-only report", async ({ page }) => {
+    await page.goto(baseURL);
+    const trigger = page.getByRole("button", { name: /Chrome 书签/ });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    const dialog = page.locator(".plugin-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "扫描书签" }).click();
+    const summary = dialog.locator(".plugin-summary-grid");
+    await expect(summary).toContainText("4");
+    await expect(summary).toContainText("重复 URL 组");
+    await expect(dialog).toContainText("Personal");
+    await expect(dialog).toContainText("javascript");
+    await expect(dialog).toContainText("https://example.com/a?<redacted>");
   });
 
   test("opens detailed capture with metadata and relations", async ({ page }) => {

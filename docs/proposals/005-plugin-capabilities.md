@@ -3,7 +3,7 @@
 > 状态：Proposed（2026-12-13）  
 > 优先级：P2  
 > 依赖：安全边界、API 稳定  
-> 关联：[ADR-0004](../adr/0004-wasm-extensions-capabilities.md) · [理论 08](../theory/08-security-boundary.md)
+> 关联：[ADR-0004](../adr/0004-wasm-extensions-capabilities.md) · [ADR-0013](../adr/0013-declarative-plugins-first.md) · [理论 08](../theory/08-security-boundary.md)
 
 ## 背景与问题
 

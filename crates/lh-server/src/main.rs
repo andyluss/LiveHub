@@ -65,12 +65,23 @@ async fn main() -> Result<()> {
         tracing::info!("rebuilding search index from SQLite");
         service.rebuild_search()?;
     }
+    let plugins_dir = env_path("LIVEHUB_PLUGINS_DIR", "extensions");
+    let plugins = lh_plugin::PluginRegistry::load_dir(&plugins_dir);
+    for error in plugins.errors() {
+        tracing::warn!(plugin = %error.plugin, error = %error.error, "plugin load failed");
+    }
+    tracing::info!(
+        dir = %plugins_dir.display(),
+        count = plugins.plugins().len(),
+        "declarative plugins loaded"
+    );
     let app = router(
         ApiState::new(
             service,
             VERSION,
             SessionAuth::with_path(token, vault.join(TOKEN_FILE)),
-        ),
+        )
+        .with_plugins(plugins),
         web_dir.clone(),
     );
 

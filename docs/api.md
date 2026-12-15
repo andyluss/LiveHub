@@ -72,7 +72,21 @@ X-LiveHub-Request: 1
 |---|---|---|
 | `health` | `{}` | `{status, service, version}` |
 
-### 3.2 条目
+### 3.2 插件
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `plugins.list` | `{}` | `{plugins, errors}` |
+| `plugins.run` | `{plugin_id, action, params?}` | `{plugin_id, action, result}` |
+
+说明：
+
+- 当前为声明式插件，清单位于 `extensions/<id>/plugin.json`；`LIVEHUB_PLUGINS_DIR` 可覆盖目录。
+- `plugins.run` 只执行宿主已实现并已声明的 handler；未知 handler 返回 `-32014`。
+- 首个动作 `chrome-bookmarks/scan` 只读扫描本机 Chrome profile 的 `Bookmarks` JSON，返回 profile / 文件夹 / 重复 URL / 协议报告；不写入 vault、不联网。
+- 第一阶段不支持 WASM 执行、插件安装/启用/禁用；详见 [ADR-0013](adr/0013-declarative-plugins-first.md)。
+
+### 3.3 条目
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -98,7 +112,7 @@ X-LiveHub-Request: 1
 - `items.import_bulk` 限制 1..=10000 条。
 - `items.undo` 恢复到上一版并生成新事件。
 
-### 3.3 事件、统计、审计
+### 3.4 事件、统计、审计
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -109,7 +123,7 @@ X-LiveHub-Request: 1
 | `audit.checkpoints` | `{limit?}` | `AuditCheckpoint[]` |
 | `audit.verify_checkpoint` | `AuditCheckpoint` | `CheckpointVerification` |
 
-### 3.4 集合、关系
+### 3.5 集合、关系
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -119,7 +133,7 @@ X-LiveHub-Request: 1
 | `collections.delete` | `{id}` | `{deleted}` |
 | `relations.backlinks` | `{item_id}` | `Backlink[]` |
 
-### 3.5 视图
+### 3.6 视图
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -127,7 +141,7 @@ X-LiveHub-Request: 1
 | `views.create` | `{name, query?, lifecycle?, tag?, collection?, sort?}` | `SavedView` |
 | `views.delete` | `{id}` | `{deleted}` |
 
-### 3.6 资产
+### 3.7 资产
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -137,7 +151,7 @@ X-LiveHub-Request: 1
 - 单文件上限 10 MB；HTTP body 上限 16 MB。
 - 资产按 BLAKE3 内容哈希去重。
 
-### 3.7 备份、诊断
+### 3.8 备份、诊断
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -165,7 +179,7 @@ X-LiveHub-Request: 1
 - `plan_token` 不匹配返回 `-32009 stale_manifest`。
 - `diagnostics` 返回 items/events/assets/asset_bytes/backups/db_bytes。
 
-### 3.8 导入导出
+### 3.9 导入导出
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
@@ -218,6 +232,7 @@ X-LiveHub-Request: 1
 | `-32006` | 非法生命周期转换 |
 | `-32008` | 搜索 cursor 过期 |
 | `-32009` | 恢复预览过期 |
+| `-32014` | 插件动作/能力错误 |
 
 ---
 

@@ -10,6 +10,7 @@ import {
 } from "react";
 import BlockEditor from "./BlockEditor";
 import CollectionPicker from "./CollectionPicker";
+import ChromeBookmarkReport from "./ChromeBookmarkReport";
 import ItemMedia from "./ItemMedia";
 import BoardView, { type BoardGroupBy } from "./BoardView";
 import {
@@ -86,11 +87,13 @@ import {
   listBackups,
   listCollections,
   listItems,
+  listPlugins,
   listViews,
   restoreBackup,
   restoreItemVersion,
   undoItem,
   uploadAsset,
+  runPluginAction as runPluginActionRequest,
   renameCollection,
   recentEvents,
   restoreItem,
@@ -99,6 +102,10 @@ import {
   trashItem,
   updateItem,
   verifyAudit,
+  type ChromeBookmarkScanReport,
+  type PluginCatalog,
+  type PluginManifest,
+  type PluginView,
   type AuditEvent,
   type AuditVerification,
   type Backup,
@@ -331,6 +338,17 @@ export default function App() {
   const [paletteQuery, setPaletteQuery] = useState("");
   const [historyItem, setHistoryItem] = useState<Item | null>(null);
   const [detailedCaptureOpen, setDetailedCaptureOpen] = useState(false);
+  const [pluginCatalog, setPluginCatalog] = useState<PluginCatalog>({
+    plugins: [],
+    errors: [],
+  });
+  const [pluginDialog, setPluginDialog] = useState<{
+    plugin: PluginManifest;
+    view: PluginView;
+  } | null>(null);
+  const [pluginReport, setPluginReport] = useState<ChromeBookmarkScanReport | null>(null);
+  const [pluginBusy, setPluginBusy] = useState(false);
+  const [pluginError, setPluginError] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<MediaImage | null>(null);
   const [historyVersions, setHistoryVersions] = useState<ItemVersion[]>([]);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -405,6 +423,12 @@ export default function App() {
     document.documentElement.dataset.palette = palette;
     window.localStorage.setItem("livehub.palette", palette);
   }, [palette]);
+
+  useEffect(() => {
+    void listPlugins()
+      .then((catalog) => setPluginCatalog(catalog))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.density = density;
@@ -1899,6 +1923,35 @@ export default function App() {
   const providerTheme =
     palette === "livehub" ? theme : (`${palette}_${theme}` as string);
 
+  function openPluginView(plugin: PluginManifest, view: PluginView) {
+    setPluginDialog({ plugin, view });
+    setPluginReport(null);
+    setPluginError(null);
+  }
+
+  async function runPluginScan() {
+    if (!pluginDialog) return;
+    const actionId =
+      pluginDialog.view.action ?? pluginDialog.plugin.actions[0]?.id;
+    if (!actionId) {
+      setPluginError("插件没有可执行的动作。");
+      return;
+    }
+    setPluginBusy(true);
+    setPluginError(null);
+    try {
+      const response = await runPluginActionRequest<ChromeBookmarkScanReport>(
+        pluginDialog.plugin.id,
+        actionId,
+      );
+      setPluginReport(response.result);
+    } catch (err) {
+      setPluginError(asMessage(err));
+    } finally {
+      setPluginBusy(false);
+    }
+  }
+
   const renderCaptureForm = (showMetadata: boolean) => (
     <>
           {editing ? (
@@ -2894,6 +2947,26 @@ export default function App() {
             )}
           </div>
           </section>
+        {pluginCatalog.plugins.flatMap((plugin) =>
+          plugin.views
+            .filter((view) => view.location === "right-rail")
+            .map((view) => (
+              <button
+                key={`${plugin.id}-${view.id}`}
+                type="button"
+                className="utility-trigger plugin-trigger"
+                onClick={() => openPluginView(plugin, view)}
+                title={view.description}
+              >
+                <span className="utility-trigger-icon" aria-hidden="true">◈</span>
+                <span className="utility-trigger-copy">
+                  <span className="eyebrow">Plugin</span>
+                  <strong>{view.label}</strong>
+                </span>
+                <span className="utility-trigger-arrow" aria-hidden="true">→</span>
+              </button>
+            )),
+        )}
         <button
           type="button"
           className="utility-trigger data-trigger"
@@ -3704,6 +3777,66 @@ export default function App() {
           </div>
           <div className="capture-dialog-body">
             {renderCaptureForm(true)}
+          </div>
+        </Modal>
+      ) : null}
+
+      {pluginDialog ? (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setPluginDialog(null);
+              setPluginReport(null);
+              setPluginError(null);
+            }
+          }}
+          className="plugin-dialog"
+          ariaLabel={`${pluginDialog.plugin.name} 插件`}
+        >
+          <div className="plugin-dialog-head">
+            <div>
+              <p className="eyebrow">Declarative plugin</p>
+              <h3>{pluginDialog.plugin.name}</h3>
+              <p>{pluginDialog.view.description}</p>
+            </div>
+            <button
+              type="button"
+              className="small"
+              onClick={() => {
+                setPluginDialog(null);
+                setPluginReport(null);
+                setPluginError(null);
+              }}
+            >
+              关闭
+            </button>
+          </div>
+          <div className="plugin-dialog-body">
+            <div className="plugin-capabilities">
+              {pluginDialog.plugin.capabilities.map((capability) => (
+                <span key={capability.id} className="plugin-chip" title={capability.description}>
+                  {capability.label}
+                </span>
+              ))}
+            </div>
+            <p className="hint">
+              当前是只读扫描：读取本机 Chrome 书签并生成报告，不写入 vault、不联网、不修改 Chrome 文件。
+            </p>
+            <button
+              type="button"
+              className="primary"
+              disabled={pluginBusy}
+              onClick={() => void runPluginScan()}
+            >
+              {pluginBusy ? "扫描中…" : pluginDialog.view.action ? "扫描书签" : "运行"}
+            </button>
+            {pluginError ? (
+              <Banner tone="error" role="alert">
+                {pluginError}
+              </Banner>
+            ) : null}
+            {pluginReport ? <ChromeBookmarkReport report={pluginReport} /> : null}
           </div>
         </Modal>
       ) : null}

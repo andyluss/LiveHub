@@ -1445,7 +1445,9 @@ dependencies = [
  "futures-util",
  "lh-app",
  "lh-blocks",
+ "lh-chrome-bookmarks",
  "lh-domain",
+ "lh-plugin",
  "lh-ports",
  "rand 0.9.5",
  "serde",
@@ -1496,6 +1498,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lh-chrome-bookmarks"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
 name = "lh-cli"
 version = "0.1.0"
 dependencies = [
@@ -1526,6 +1539,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lh-plugin"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lh-ports"
 version = "0.1.0"
 dependencies = [
@@ -1543,6 +1566,7 @@ dependencies = [
  "lh-api",
  "lh-app",
  "lh-index-tantivy",
+ "lh-plugin",
  "lh-store-sqlite",
  "rand 0.9.5",
  "serde_json",

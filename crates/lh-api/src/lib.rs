@@ -25,7 +25,9 @@ use flate2::write::GzEncoder;
 use futures_util::stream;
 use lh_app::{AppError, ItemService, MetadataUpdate};
 use lh_blocks::BlockDocument;
+use lh_chrome_bookmarks::{scan_default, scan_root};
 use lh_domain::{DomainError, ItemRelation, Lifecycle};
+use lh_plugin::PluginRegistry;
 use lh_ports::{
     Asset, AuditCheckpoint, AuditEvent, AuditVerification, ImportReport, ItemStore, Snapshot,
     Stats, StoreError,
@@ -109,6 +111,7 @@ pub struct ApiState<S: ItemStore> {
     pub service: Arc<ItemService<S>>,
     pub version: &'static str,
     pub auth: SessionAuth,
+    pub plugins: PluginRegistry,
 }
 
 impl<S: ItemStore> Clone for ApiState<S> {
@@ -117,6 +120,7 @@ impl<S: ItemStore> Clone for ApiState<S> {
             service: Arc::clone(&self.service),
             version: self.version,
             auth: self.auth.clone(),
+            plugins: self.plugins.clone(),
         }
     }
 }
@@ -127,7 +131,13 @@ impl<S: ItemStore> ApiState<S> {
             service: Arc::new(service),
             version,
             auth,
+            plugins: PluginRegistry::empty(),
         }
+    }
+
+    pub fn with_plugins(mut self, plugins: PluginRegistry) -> Self {
+        self.plugins = plugins;
+        self
     }
 }
 
@@ -402,6 +412,56 @@ fn dispatch<S: ItemStore + 'static>(
             "service": "livehubd",
             "version": state.version,
         })),
+        "plugins.list" => to_value(state.plugins.catalog()),
+        "plugins.run" => {
+            let params: PluginRunParams = parse_params(params)?;
+            let (plugin, action) = state
+                .plugins
+                .find_action(&params.plugin_id, &params.action)
+                .ok_or_else(|| {
+                    RpcError::new(
+                        -32014,
+                        format!(
+                            "plugin action not found: {}/{}",
+                            params.plugin_id, params.action
+                        ),
+                        Some(json!({ "kind": "plugin", "plugin": params.plugin_id, "action": params.action })),
+                    )
+                })?;
+            match action.handler.as_str() {
+                "builtin:chrome-bookmarks.scan" => {
+                    let root = params
+                        .params
+                        .get("root")
+                        .and_then(Value::as_str)
+                        .filter(|value| !value.trim().is_empty());
+                    let report = match root {
+                        Some(root) => scan_root(std::path::Path::new(root)),
+                        None => scan_default(),
+                    }
+                    .map_err(|error| {
+                        RpcError::new(
+                            -32014,
+                            error.to_string(),
+                            Some(json!({ "kind": "plugin", "plugin": plugin.id, "action": action.id })),
+                        )
+                    })?;
+                    to_value(json!({
+                        "plugin_id": plugin.id,
+                        "action": action.id,
+                        "result": report,
+                    }))
+                }
+                _ => Err(RpcError::new(
+                    -32014,
+                    format!(
+                        "plugin action handler is not available in this host: {}",
+                        action.handler
+                    ),
+                    Some(json!({ "kind": "plugin", "plugin": plugin.id, "action": action.id })),
+                )),
+            }
+        }
         "items.create" => {
             let params: CreateParams = parse_params(params)?;
             let item = state
@@ -1132,6 +1192,14 @@ fn map_app_error(error: AppError) -> RpcError {
             Some(json!({ "kind": "stale_cursor" })),
         ),
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct PluginRunParams {
+    plugin_id: String,
+    action: String,
+    #[serde(default)]
+    params: Value,
 }
 
 #[derive(Debug, Deserialize)]
