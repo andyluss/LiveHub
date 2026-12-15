@@ -5,7 +5,7 @@
 > 依赖：[P-007](007-import-connectors.md)  
 > 关联：[API 参考](../api.md) · [当前可用](../01-当前可用.md) · [规则中心](../../rules/README.md) · [P-001](001-event-upcasting.md) · [ADR-0013](../adr/0013-declarative-plugins-first.md)
 
-> 实施记录（2026-12-15）：Phase 1 只读扫描与声明式插件入口已落地；Phase 2 的幂等暂存导入、导入 run、快照 v6 和 CLI 已落地；Phase 3 的 Web 审阅、筛选、分类、忽略与提升为条目已落地。HTML 兜底、后台异步导入/取消、重复合并和增量 missing 处理尚未实现。
+> 实施记录（2026-12-15）：Phase 1 只读扫描与声明式插件入口已落地（包含 Chrome `AccountBookmarks` 与 `Bookmarks` 合并）；Phase 2 的幂等暂存导入、导入 run、快照 v6 和 CLI 已落地；Phase 3 的 Web 审阅、筛选、分类、忽略与提升为条目已落地。HTML 兜底、后台异步导入/取消、重复合并和增量 missing 处理尚未实现。
 
 ## 结论
 

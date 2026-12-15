@@ -215,6 +215,7 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
             let path = entry.path();
             path.is_dir()
                 && (path.join("Bookmarks").is_file()
+                    || path.join("AccountBookmarks").is_file()
                     || entry
                         .file_name()
                         .to_str()
@@ -232,14 +233,22 @@ pub fn scan_root_full(root: &Path) -> Result<ScanOutput, ScanError> {
     for profile in profile_names {
         let profile_path = root.join(&profile);
         let bookmarks_path = profile_path.join("Bookmarks");
+        let account_path = profile_path.join("AccountBookmarks");
         let display_name = info_cache
             .and_then(|object| object.get(&profile))
             .and_then(|value| value.get("name"))
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let bookmarks_file = bookmarks_path.is_file();
+        let mut source_paths = Vec::new();
+        if bookmarks_path.is_file() {
+            source_paths.push(bookmarks_path.clone());
+        }
+        if account_path.is_file() {
+            source_paths.push(account_path.clone());
+        }
+        let bookmarks_file = !source_paths.is_empty();
         if bookmarks_file {
-            match read_profile(&profile, display_name.as_deref(), &bookmarks_path) {
+            match read_profile(&profile, display_name.as_deref(), &source_paths) {
                 Ok(result) => {
                     let profile_warnings = result.warnings.clone();
                     let mut report =
@@ -374,15 +383,37 @@ fn read_error(path: PathBuf, source: std::io::Error) -> ScanError {
 fn read_profile(
     profile: &str,
     profile_name: Option<&str>,
-    path: &Path,
+    paths: &[PathBuf],
 ) -> Result<WalkResult, ScanError> {
-    let text = fs::read_to_string(path).map_err(|source| read_error(path.to_path_buf(), source))?;
-    let value: Value = serde_json::from_str(&text).map_err(|source| ScanError::Json {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let mut result = WalkResult::default();
-    let roots = value.get("roots").and_then(Value::as_object);
+    let mut documents = Vec::new();
+    let mut first_error: Option<ScanError> = None;
+    let mut warnings = Vec::new();
+    for path in paths {
+        match read_json_document(path) {
+            Ok(document) => documents.push(document),
+            Err(error) => {
+                warnings.push(error.to_string());
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+    }
+    let mut documents = documents.into_iter();
+    let Some(mut document) = documents.next() else {
+        return Err(first_error.unwrap_or_else(|| ScanError::Read {
+            path: paths.first().cloned().unwrap_or_default(),
+            source: std::io::Error::new(std::io::ErrorKind::InvalidData, "no bookmark documents"),
+        }));
+    };
+    for incoming in documents {
+        merge_roots(&mut document, &incoming, &mut warnings);
+    }
+    let mut result = WalkResult {
+        warnings,
+        ..WalkResult::default()
+    };
+    let roots = document.get("roots").and_then(Value::as_object);
     let Some(roots) = roots else {
         result
             .warnings
@@ -404,6 +435,69 @@ fn read_profile(
             .insert(root_key.clone(), result.bookmarks.len() - before);
     }
     Ok(result)
+}
+
+fn read_json_document(path: &Path) -> Result<Value, ScanError> {
+    let text = fs::read_to_string(path).map_err(|source| read_error(path.to_path_buf(), source))?;
+    serde_json::from_str(&text).map_err(|source| ScanError::Json {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+fn merge_roots(base: &mut Value, incoming: &Value, warnings: &mut Vec<String>) {
+    let Some(base_roots) = base.get_mut("roots").and_then(Value::as_object_mut) else {
+        warnings.push("base bookmark file had no roots; using the other file".to_owned());
+        *base = incoming.clone();
+        return;
+    };
+    let Some(incoming_roots) = incoming.get("roots").and_then(Value::as_object) else {
+        warnings.push("cannot merge bookmark file without roots".to_owned());
+        return;
+    };
+    for (root_key, incoming_node) in incoming_roots {
+        if let Some(existing) = base_roots.get_mut(root_key) {
+            merge_folder(existing, incoming_node, warnings);
+        } else {
+            base_roots.insert(root_key.clone(), incoming_node.clone());
+        }
+    }
+}
+
+fn merge_folder(base: &mut Value, incoming: &Value, warnings: &mut Vec<String>) {
+    if base.get("type").and_then(Value::as_str) != Some("folder")
+        || incoming.get("type").and_then(Value::as_str) != Some("folder")
+    {
+        warnings.push("skipped merging a non-folder root".to_owned());
+        return;
+    }
+    let incoming_children = incoming
+        .get("children")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !base.get("children").is_some_and(Value::is_array) {
+        if let Some(object) = base.as_object_mut() {
+            object.insert("children".to_owned(), Value::Array(Vec::new()));
+        }
+    }
+    let Some(base_children) = base.get_mut("children").and_then(Value::as_array_mut) else {
+        warnings.push("skipped merging a folder without children".to_owned());
+        return;
+    };
+    for child in incoming_children {
+        if child.get("type").and_then(Value::as_str) == Some("folder") {
+            let name = child.get("name").and_then(Value::as_str);
+            if let Some(existing) = base_children.iter_mut().find(|candidate| {
+                candidate.get("type").and_then(Value::as_str) == Some("folder")
+                    && candidate.get("name").and_then(Value::as_str) == name
+            }) {
+                merge_folder(existing, &child, warnings);
+                continue;
+            }
+        }
+        base_children.push(child);
+    }
 }
 
 fn walk_node(
@@ -679,6 +773,79 @@ mod tests {
         let error = ScanError::PermissionDenied(PathBuf::from("/protected/Chrome"));
         assert!(error.remediation().is_some());
         assert!(error.to_string().contains("完全磁盘访问权限"));
+    }
+
+    #[test]
+    fn reads_account_bookmarks_when_bookmarks_is_missing() {
+        let root = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(root.path().join("Profile 17")).expect("profile");
+        fs::write(
+            root.path().join("Profile 17/AccountBookmarks"),
+            serde_json::to_string(&profile_json()).expect("json"),
+        )
+        .expect("write account bookmarks");
+        fs::write(
+            root.path().join("Local State"),
+            serde_json::json!({"profile":{"info_cache":{"Profile 17":{"name":"Account"}}}})
+                .to_string(),
+        )
+        .expect("local state");
+
+        let output = scan_root_full(root.path()).expect("scan");
+        assert_eq!(output.entries.len(), 4);
+        assert_eq!(output.report.profiles.len(), 1);
+        assert_eq!(output.report.profiles[0].profile, "Profile 17");
+        assert_eq!(output.report.profiles[0].bookmarks, 4);
+        assert!(
+            output
+                .report
+                .profile_inventory
+                .iter()
+                .any(|profile| profile.profile == "Profile 17"
+                    && profile.status == "scanned"
+                    && profile.included)
+        );
+    }
+
+    #[test]
+    fn merges_local_and_account_bookmarks() {
+        let root = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(root.path().join("Default")).expect("profile");
+        let local = serde_json::json!({"roots":{
+            "bookmark_bar":{"type":"folder","name":"Bookmarks bar","children":[
+                {"type":"url","name":"Local A","url":"https://example.com/a"},
+                {"type":"folder","name":"Shared","children":[
+                    {"type":"url","name":"Shared X","url":"https://example.com/x"}
+                ]}
+            ]}
+        }});
+        let account = serde_json::json!({"roots":{
+            "bookmark_bar":{"type":"folder","name":"Bookmarks bar","children":[
+                {"type":"url","name":"Account B","url":"https://example.com/b"},
+                {"type":"folder","name":"Shared","children":[
+                    {"type":"url","name":"Shared Y","url":"https://example.com/y"}
+                ]}
+            ]}
+        }});
+        fs::write(
+            root.path().join("Default/Bookmarks"),
+            serde_json::to_string(&local).expect("json"),
+        )
+        .expect("write local");
+        fs::write(
+            root.path().join("Default/AccountBookmarks"),
+            serde_json::to_string(&account).expect("json"),
+        )
+        .expect("write account");
+
+        let output = scan_root_full(root.path()).expect("scan");
+        assert_eq!(output.report.total_bookmarks, 4);
+        assert!(
+            output.report.profiles[0]
+                .folder_list
+                .iter()
+                .any(|folder| folder.path == ["Bookmarks bar", "Shared"] && folder.count == 2)
+        );
     }
 
     #[test]

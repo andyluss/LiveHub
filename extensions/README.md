@@ -57,6 +57,16 @@ extensions/
 - `handler` 必须是宿主实现的动作；未知 handler 不能执行；
 - 加载失败会出现在 `plugins.list` 的 `errors` 中，不阻塞其他插件或核心功能。
 
+## Chrome 书签文件
+
+扫描器会读取每个 profile 下的：
+
+- `Bookmarks`：本地书签；
+- `AccountBookmarks`：Chrome 登录账号后的账号书签（较新 Chrome 可能只写这个文件）；
+- 两者都存在时合并 `bookmark_bar` / `other` / `synced` 根，并按同名文件夹递归合并子项。
+
+因此只有 `AccountBookmarks` 的 profile 不会再被报告为“没有书签”。`Bookmarks.bak` 仍作为诊断信息提示，不会自动导入。
+
 ## macOS 权限
 
 若扫描报：
