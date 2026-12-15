@@ -9,6 +9,7 @@
 
 ### 新增
 
+- 配色新增 10 套复古未来风格：蒸汽朋克、柴油朋克、原子朋克、赛博朋克、磁带未来主义、太空未来主义、合成器浪潮、蒸汽波、Y2K、Frutiger Aero。
 - `lh-cli` / `livehub` CLI 客户端：JSON-RPC 条目、搜索、生命周期、集合、视图、资产、审计、备份、导入导出与通用 request。
 - `brief/API.html`：无前端 API 参考与在线 JSON-RPC 测试器；配套 `brief/api-gateway.mjs` 本地网关。
 - 本地 session 认证：仅 loopback 的 Bearer token + HttpOnly/SameSite cookie，

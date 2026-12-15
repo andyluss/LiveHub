@@ -122,7 +122,23 @@ import {
 
 type Theme = "dark" | "light";
 type ThemeMode = Theme | "auto";
-type Palette = "livehub" | "nord" | "catppuccin" | "tokyo" | "solarized" | "rosepine";
+type Palette =
+  | "livehub"
+  | "nord"
+  | "catppuccin"
+  | "tokyo"
+  | "solarized"
+  | "rosepine"
+  | "steampunk"
+  | "dieselpunk"
+  | "atompunk"
+  | "cyberpunk"
+  | "cassette-futurism"
+  | "space-futurism"
+  | "synthwave"
+  | "vaporwave"
+  | "y2k"
+  | "frutiger-aero";
 type Liveliness = "calm" | "lively";
 
 const PALETTE_OPTIONS: { value: Palette; label: string }[] = [
@@ -132,6 +148,16 @@ const PALETTE_OPTIONS: { value: Palette; label: string }[] = [
   { value: "tokyo", label: "Tokyo Night" },
   { value: "solarized", label: "Solarized" },
   { value: "rosepine", label: "Rosé Pine" },
+  { value: "steampunk", label: "蒸汽朋克" },
+  { value: "dieselpunk", label: "柴油朋克" },
+  { value: "atompunk", label: "原子朋克" },
+  { value: "cyberpunk", label: "赛博朋克" },
+  { value: "cassette-futurism", label: "磁带未来主义" },
+  { value: "space-futurism", label: "太空未来主义" },
+  { value: "synthwave", label: "合成器浪潮" },
+  { value: "vaporwave", label: "蒸汽波" },
+  { value: "y2k", label: "Y2K 美学" },
+  { value: "frutiger-aero", label: "Frutiger Aero 美学" },
 ];
 type View = Lifecycle | "all";
 
