@@ -53,6 +53,7 @@
 | [P-009](009-external-audit-anchor.md) | 外部审计锚定与签名 | P2 | 中 | 审计链 |
 | [P-010](010-workspaces-sharing.md) | 工作区、共享与权限 | P2 | 高 | 同步/安全 |
 | [P-011](011-rich-media-input-display.md) | 信息输入与图片/附件展示 | P1 | 中 | BlockDocument/assets |
+| [P-012](012-chrome-bookmark-import.md) | Chrome 书签导入与分类 | P1 | 中高 | P-007 |
 
 ## 4. 建议顺序
 
