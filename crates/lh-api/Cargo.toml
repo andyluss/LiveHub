@@ -12,7 +12,7 @@ flate2 = "1.1"
 futures-util = "0.3"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "time"] }
-age = "0.11"
+age = "0.12"
 rand.workspace = true
 ureq = { version = "3", features = ["json"] }
 lh-app = { path = "../lh-app" }
